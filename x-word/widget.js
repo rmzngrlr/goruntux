@@ -6978,6 +6978,51 @@
     // Davranış: 120 sn geri sayım -> aynı URL'yi yeniden dener (location.reload). "Şimdi
     // Yenile" beklemeden dener; "Atla" bu öğeyi kuyruktan çıkarıp sonrakine geçer (profil
     // yolunun ESKİ davranışı artık bu butonun arkasında, tek tık uzakta).
+    // [SPLASH KURTARMA] Ortada-yüzen, bağımsız geri-sayım kartı. Eski geri-sayım gizli Dock'un
+    // (#x-downloader-widget) içine çiziliyordu -> Dock nav'a taşınıp gizlenince kart GÖRÜNMÜYORDU
+    // ("160. linkte siyah X-splash'ta sayma ekranı gelmiyor"). Bu kart <html>'e sabit/merkez eklenir,
+    // Dock'tan ve X'in nav'ından BAĞIMSIZ -> splash yüklenmese bile görünür.
+    function _xGxSplashKartKaldir() {
+        try { var o = document.getElementById('x-gx-splash-kart'); if (o) { if (o.__iv) { clearInterval(o.__iv); } if (o.parentNode) o.parentNode.removeChild(o); } } catch (e) {}
+    }
+    function _xGxSplashKartGoster(sebep, deneme, saniye, onYenile, onAtla) {
+        try {
+            _xGxSplashKartKaldir();
+            var toplam = saniye || 120;
+            var kalan = toplam;
+            var C = 2 * Math.PI * 30;
+            var root = document.documentElement || document.body;
+            var ov = document.createElement('div');
+            ov.id = 'x-gx-splash-kart';
+            ov.setAttribute('style', 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;width:180px;box-sizing:border-box;background:#15202b;border:1.5px solid #1d9e75;border-radius:16px;padding:18px 14px 16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.55);text-align:center;');
+            ov.innerHTML =
+                '<div style="color:#1d9e75;font-size:13px;font-weight:700;margin-bottom:12px;">GörüntüX</div>' +
+                '<div style="position:relative;width:72px;height:72px;margin:0 auto 10px;">' +
+                    '<svg width="72" height="72" viewBox="0 0 72 72" style="display:block;">' +
+                        '<circle cx="36" cy="36" r="30" fill="none" stroke="#2f3b47" stroke-width="4"></circle>' +
+                        '<circle id="x-gx-sk-ring" cx="36" cy="36" r="30" fill="none" stroke="#f7ba14" stroke-width="4" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="0" transform="rotate(-90 36 36)"></circle>' +
+                    '</svg>' +
+                    '<div id="x-gx-sk-num" style="position:absolute;left:0;top:0;width:72px;height:72px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:700;">' + kalan + '</div>' +
+                '</div>' +
+                '<div style="color:#8b98a5;font-size:12px;line-height:1.4;">' + (sebep || 'Sayfa yüklenemedi') + (deneme ? (' (Deneme ' + deneme + ')') : '') + '</div>' +
+                '<div style="color:#f7ba14;font-size:12px;margin:3px 0 14px;">saniye sonra yenilenecek</div>' +
+                '<button id="x-gx-sk-yenile" style="display:block;width:100%;margin:0 0 8px;background:#1d9e75;color:#fff;border:none;border-radius:12px;padding:8px 0;font-size:12px;font-weight:700;cursor:pointer;">Şimdi Yenile</button>' +
+                '<button id="x-gx-sk-atla" style="display:block;width:100%;background:#38444d;color:#fff;border:none;border-radius:12px;padding:8px 0;font-size:12px;font-weight:700;cursor:pointer;">Atla</button>';
+            root.appendChild(ov);
+            var numEl = ov.querySelector('#x-gx-sk-num');
+            var ringEl = ov.querySelector('#x-gx-sk-ring');
+            var bitir = function () { try { if (ov.__iv) { clearInterval(ov.__iv); ov.__iv = null; } } catch (e) {} };
+            ov.__iv = setInterval(function () {
+                kalan--;
+                if (numEl) numEl.textContent = (kalan > 0 ? kalan : 0);
+                if (ringEl) ringEl.setAttribute('stroke-dashoffset', (C * (1 - Math.max(0, kalan) / toplam)).toFixed(1));
+                if (kalan <= 0) { bitir(); try { if (onYenile) onYenile(); } catch (e) {} }
+            }, 1000);
+            var by = ov.querySelector('#x-gx-sk-yenile'); if (by) by.onclick = function () { bitir(); try { if (onYenile) onYenile(); } catch (e) {} };
+            var ba = ov.querySelector('#x-gx-sk-atla'); if (ba) ba.onclick = function () { bitir(); _xGxSplashKartKaldir(); try { if (onAtla) onAtla(); } catch (e) {} };
+        } catch (e) { try { printLog('[splash-kart] hata: ' + (e && e.message)); } catch (_) {} }
+    }
+
     function limitEngeliGoster(gorev, storageKey, sebepMetni) {
         gorev.retry_count = (gorev.retry_count || 0) + 1;
         printLog(`Hata: ${sebepMetni} Yeniden deneme adımı: ${gorev.retry_count}`);
@@ -6985,6 +7030,25 @@
         // Dock'u KENARDA tutarak ANLIK genislet: durum karti + Yenile/Atla gorunur olsun.
         // (Cozum yolu location.reload/navigate oldugu icin sinif sonrasinda kendiliginden temizlenir.)
         try { const _w = document.getElementById('x-downloader-widget'); if (_w) { _w.classList.remove('scanning'); _w.classList.add('xdock-dialog'); } } catch (e) {}
+
+        // ORTAK EYLEMLER (hem yüzen kart hem eski Dock geri-sayımı bunları kullanır).
+        const _reloadEt = () => { let u = {}; u[storageKey] = gorev; chrome.storage.local.set(u, () => { location.reload(); }); };
+        const _atlaEt = () => {
+            gorev.retry_count = 0; gorev.kuyruk.shift();
+            let u = {}; u[storageKey] = gorev;
+            chrome.storage.local.set(u, () => {
+                if (gorev.kuyruk.length > 0) { const nextUrl = gorev.kuyruk[0].url || gorev.kuyruk[0]; setTimeout(() => { window.location.href = nextUrl; }, 100); }
+                else { location.reload(); }
+            });
+        };
+
+        // [SPLASH KURTARMA] Varsayılan: görünür ortada-yüzen kart. Flag x_splash_kart==='0' -> eski Dock-içi
+        // geri-sayım (aşağıdaki fallback). Böylece Dock gizliyken/splash'ta da sayma ekranı GÖRÜNÜR.
+        let _splashKart = true; try { _splashKart = (localStorage.getItem('x_splash_kart') !== '0'); } catch (e) {}
+        if (_splashKart) {
+            _xGxSplashKartGoster(sebepMetni, gorev.retry_count, 120, _reloadEt, _atlaEt);
+            return;
+        }
 
         let saniyeKalan = 120;
         durumText.innerHTML = `
