@@ -500,12 +500,18 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
           // temizlenir, reload OLMAZ. Yalnız GERÇEKTEN takılan sekme reload edilir (en çok 8 kez ~13 dk).
           try {
             if (_xSplashNobetAcik) {
-              var _wtTweet = /^https?:\/\/(?:x|twitter)\.com\/[^/]+\/status\/\d+/i.test(temizUrl);
+              // Kapsam: tweet (/status/) VE profil (x.com/<handle>) + her X sayfası -> scan hangi tür
+              // hedefte takılırsa takılsın yakala (kullanıcı örneği: x.com/nafizane profili splash'ta asılı).
+              var _wtXSayfa = /^https?:\/\/(?:x|twitter)\.com\//i.test(temizUrl);
               var _wtAktif = !!(gorev && gorev.aktif && gorev.asama === "word_taramasi");
-              if (_wtAktif && _wtTweet) {
+              if (_wtAktif && _wtXSayfa) {
                 if (changeInfo.status === 'complete') {
                   _xSplashNobetTemizle(tabId);   // sayfa yüklendi -> nöbet biter (reload yok)
                 } else {
+                  // hedef = kuyruğun başındaki link (profil VEYA tweet). Takılınca ORAYA yeniden-git:
+                  // splash'ta ise aynı URL = reload; /home'a bounce olduysa hedefe geri döner (v3.67'de
+                  // silinen "anasayfadan hedefe yönlendir" toparlamasının yükleme-nöbetçili karşılığı).
+                  var _hedef = (gorev.kuyruk && gorev.kuyruk.length > 0) ? (gorev.kuyruk[0].url || gorev.kuyruk[0]) : (gorev.aktifTivitUrl || "");
                   var _w = _xSplashWatch[tabId] || (_xSplashWatch[tabId] = { reloads: 0, timer: null });
                   if (_w.timer) clearTimeout(_w.timer);
                   var _sure = Math.min(120000, 45000 + _w.reloads * 25000);   // 45s,70s,95s,120s... backoff
@@ -513,16 +519,16 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
                     _w.timer = null;
                     if (_w.reloads < 8) {
                       _w.reloads++;
-                      logToServer(`[splash-nobet] X tweet sekmesi yuklenemeden takildi -> reload (${_w.reloads}/8). URL: ${temizUrl}`);
-                      try { chrome.tabs.reload(tabId); } catch (e) {}
+                      logToServer(`[splash-nobet] X sayfasi yuklenemeden takildi -> hedefe yeniden-git (${_w.reloads}/8). hedef: ${_hedef || temizUrl}`);
+                      try { if (_hedef) chrome.tabs.update(tabId, { url: _hedef }); else chrome.tabs.reload(tabId); } catch (e) {}
                     } else {
-                      logToServer(`[splash-nobet] 8 reload yetmedi -> nobet birakildi. URL: ${temizUrl}`);
+                      logToServer(`[splash-nobet] 8 deneme yetmedi -> nobet birakildi. URL: ${temizUrl}`);
                       _xSplashNobetTemizle(tabId);
                     }
                   }, _sure);
                 }
               } else {
-                _xSplashNobetTemizle(tabId);   // bu sekmede aktif word_taramasi/tweet yok -> nöbeti bırak
+                _xSplashNobetTemizle(tabId);   // bu sekmede aktif word_taramasi yok -> nöbeti bırak
               }
             }
           } catch (e) {}
