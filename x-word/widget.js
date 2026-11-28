@@ -4854,6 +4854,15 @@
             .x-gx-nav-cancel{ display:none; flex:0 0 auto; margin:0 8px 0 4px; width:26px; height:26px; border:none; border-radius:9999px;
                 background:#e0245e; color:#fff; font-size:13px; cursor:pointer; align-items:center; justify-content:center; }
             .x-gx-nav.scanning:not(.collapsed) .x-gx-nav-cancel{ display:inline-flex; }
+            /* [NAV DURDURMA ROZETİ] Kompakt (collapsed/logo-yani) modda stop eskiden yalnız HOVER flyout'taydı
+               (.x-gx-nav-pop). Kullanıcı isteği: tarama halkasının yanında DAİMA görünür durdurma. Yeşil
+               halkanın sağ-üst köşesinde küçük ✕ rozet; tarama sürerken (.scanning) görünür, SS'te gizli. */
+            .x-gx-nav-dur{ position:absolute; top:-5px; right:-5px; display:none; width:18px; height:18px; border-radius:9999px;
+                background:#e0245e; color:#fff; font-size:11px; font-weight:800; line-height:1; align-items:center; justify-content:center;
+                cursor:pointer; box-shadow:0 0 0 2px var(--w-bg,#000); z-index:6; }
+            .x-gx-nav.scanning .x-gx-nav-dur{ display:flex; }
+            .x-gx-nav-dur:hover{ background:#c81e4f; }
+            html.x-gx-capturing .x-gx-nav-dur{ visibility:hidden !important; opacity:0 !important; }
             .x-gx-nav-pop{ display:none; position:absolute; left:calc(100% + 10px); top:50%; transform:translateY(-50%);
                 background:rgba(15,20,25,.97); color:#fff; font-size:13px; line-height:1.3; padding:10px 12px; border-radius:10px;
                 white-space:nowrap; z-index:99999; box-shadow:0 2px 12px rgba(0,0,0,.45); align-items:center; gap:10px; }
@@ -4912,7 +4921,7 @@
             +     '<span class="x-gx-nav-badge">!</span>'
             +   '</span>'
             +   '<span class="x-gx-nav-lbl">GörüntüX</span>'
-            +   '<span id="x-gx-nav-ekle" class="x-gx-nav-ekle x-gx-ssbtn" role="button" tabindex="0" aria-label="Bu paylaşımı GörüntüX Raporu\'na ekle!"><span class="x-gx-tw-ic"><svg width="25" height="25" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M16 11.5v9M11.5 16h9"/></g></svg></span><span class="x-gx-nav-ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"></circle><circle class="fil" cx="20" cy="20" r="16" stroke-dasharray="100.53" stroke-dashoffset="100.53"></circle></svg></span><span class="x-gx-nav-cnt">0/0</span><span class="x-gx-rec-sayac"></span><span class="x-gx-tw-tip x-gx-nav-tip">Bu paylaşımı GörüntüX Raporu\'na ekle!</span></span>'
+            +   '<span id="x-gx-nav-ekle" class="x-gx-nav-ekle x-gx-ssbtn" role="button" tabindex="0" aria-label="Bu paylaşımı GörüntüX Raporu\'na ekle!"><span class="x-gx-tw-ic"><svg width="25" height="25" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M16 11.5v9M11.5 16h9"/></g></svg></span><span class="x-gx-nav-ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"></circle><circle class="fil" cx="20" cy="20" r="16" stroke-dasharray="100.53" stroke-dashoffset="100.53"></circle></svg></span><span class="x-gx-nav-cnt">0/0</span><span class="x-gx-rec-sayac"></span><span class="x-gx-nav-dur" role="button" tabindex="0" aria-label="Taramayı durdur" title="Taramayı durdur">✕</span><span class="x-gx-tw-tip x-gx-nav-tip">Bu paylaşımı GörüntüX Raporu\'na ekle!</span></span>'
             +   '<button type="button" class="x-gx-nav-cancel" aria-label="Taramayı durdur">✕</button>'
             + '</span>'
             + '<span class="x-gx-nav-pop"><span class="pop-msg"></span><button type="button" class="pop-cancel" aria-label="Taramayı durdur">✕</button></span>';
@@ -4949,6 +4958,16 @@
                 if (ekle.classList.contains('x-gx-videomod') && xVideoTweetDetayMi()) { try { xVideoBaslatNav(); } catch (e) {} return; }
                 xNavEkleTikla(ekle);
             });
+            // [NAV DURDURMA ROZETİ] halka üstündeki ✕ rozet -> taramayı durdur (profil + Rapor'matik; _fwd ile).
+            // ekle'nin kendi tıklamasını TETİKLEMESİN diye mousedown+click stopPropagation.
+            try {
+                var _dur = ekle.querySelector('.x-gx-nav-dur');
+                if (_dur) {
+                    _dur.addEventListener('mousedown', function (ev) { ev.stopPropagation(); });
+                    _dur.addEventListener('click', _fwd);
+                    _dur.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); _fwd(ev); } });
+                }
+            } catch (e) {}
             // [RT VİDEO] Sağ-tık: YALNIZ tweet detay sayfasında butonu video moduna sok / normale döndür.
             // Mod butonun class'ında tutulur -> SPA navigasyonunda buton yeniden kurulunca kendiliğinden sıfırlanır.
             ekle.addEventListener('contextmenu', function (ev) {
