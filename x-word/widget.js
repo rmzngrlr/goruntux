@@ -7202,6 +7202,12 @@
                             break;
                         }
                     }
+                    // [SPLASH ERKEN ÇIK] ~6sn sonra X uygulaması HİÇ render olmadıysa (bare splash) -> 30sn
+                    // beklemeden erken çık (kart hızlı gelsin). primaryColumn/nav/banner/main varsa (yavaş
+                    // yükleme) yanlış-pozitif olmasın diye beklemeye DEVAM.
+                    if (!isInstagram && i >= 11 && !document.querySelector('[data-testid="primaryColumn"], main[role="main"], [role="navigation"], header[role="banner"], article')) {
+                        break;
+                    }
                     await new Promise(r => setTimeout(r, 500));
                 }
                 
@@ -8625,6 +8631,12 @@
                         articleLoaded = true;
                         break;
                     }
+                }
+                // [SPLASH ERKEN ÇIK] ~6sn sonra X uygulaması HİÇ render olmadıysa (siyah splash: ne article, ne
+                // primaryColumn, ne nav, ne banner, ne main) = bare-splash -> 30sn beklemeden erken çık ki kart
+                // ~6sn'de gelsin. App render oluyorsa (yavaş yükleme) yanlış-pozitif olmasın diye beklemeye DEVAM.
+                if (!isInstagram && i >= 11 && !document.querySelector('article, [data-testid="primaryColumn"], main[role="main"], [role="navigation"], header[role="banner"]')) {
+                    break;
                 }
                 await new Promise(r => setTimeout(r, 500));
             }
