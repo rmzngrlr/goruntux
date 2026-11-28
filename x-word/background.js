@@ -401,6 +401,17 @@ function xWebshotPopupOlmali(url, cb) {
 //  -> sayfa-ustu SAYDAM menu [GoruntuX'e Git + Ekran Goruntusu Al]; sosyal/panel'de panele gider.
 //  setPopup / Chrome action-popup yolu KALDIRILDI: popup opak/siyah ve konumu kontrol edilemiyordu.)
 
+// [SPLASH NÖBETÇİSİ] word_taramasi sırasında bir X tweet sekmesi 'complete'e ulaşmadan takılırsa
+// (siyah X-splash = hız bloku; widget enjekte OLMAZ -> widget-içi yüzen kart da çalışmaz) sekmeyi
+// SINIRLI kez + backoff ile reload ederiz (kullanıcının 10-15 dk sonra elle yenilemesinin otomatiği).
+// Widget-içi kart "yüklendi ama tweet yok" halini; bu nöbetçi "sayfa HİÇ yüklenmedi" halini kapatır.
+// Flag: chrome.storage.local x_splash_nobet !== false/'0' (varsayılan AÇIK). İş-kuyruğuna DOKUNMAZ.
+var _xSplashWatch = {};
+var _xSplashNobetAcik = true;
+try { chrome.storage.local.get({ x_splash_nobet: true }, function (r) { _xSplashNobetAcik = (r && r.x_splash_nobet !== false && r.x_splash_nobet !== '0'); }); } catch (e) {}
+try { chrome.storage.onChanged.addListener(function (ch, area) { if (area === 'local' && ch && ch.x_splash_nobet) { var v = ch.x_splash_nobet.newValue; _xSplashNobetAcik = (v !== false && v !== '0'); } }); } catch (e) {}
+function _xSplashNobetTemizle(tabId) { try { var w = _xSplashWatch[tabId]; if (w && w.timer) { clearTimeout(w.timer); } delete _xSplashWatch[tabId]; } catch (e) {} }
+
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   try {
     if ((changeInfo.status === 'complete' || changeInfo.url) && tab.url) {
@@ -483,6 +494,38 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       chrome.storage.local.get([storageKey], (result) => {
         try {
           let gorev = result[storageKey];
+
+          // [SPLASH NÖBETÇİSİ] Aktif word_taramasi + bir X /status/ sekmesi: 'complete' gelmeden takılırsa
+          // (siyah X-splash) sınırlı kez + backoff reload. Sağlıklı sayfa <5sn'de 'complete' verir -> nöbet
+          // temizlenir, reload OLMAZ. Yalnız GERÇEKTEN takılan sekme reload edilir (en çok 8 kez ~13 dk).
+          try {
+            if (_xSplashNobetAcik) {
+              var _wtTweet = /^https?:\/\/(?:x|twitter)\.com\/[^/]+\/status\/\d+/i.test(temizUrl);
+              var _wtAktif = !!(gorev && gorev.aktif && gorev.asama === "word_taramasi");
+              if (_wtAktif && _wtTweet) {
+                if (changeInfo.status === 'complete') {
+                  _xSplashNobetTemizle(tabId);   // sayfa yüklendi -> nöbet biter (reload yok)
+                } else {
+                  var _w = _xSplashWatch[tabId] || (_xSplashWatch[tabId] = { reloads: 0, timer: null });
+                  if (_w.timer) clearTimeout(_w.timer);
+                  var _sure = Math.min(120000, 45000 + _w.reloads * 25000);   // 45s,70s,95s,120s... backoff
+                  _w.timer = setTimeout(function () {
+                    _w.timer = null;
+                    if (_w.reloads < 8) {
+                      _w.reloads++;
+                      logToServer(`[splash-nobet] X tweet sekmesi yuklenemeden takildi -> reload (${_w.reloads}/8). URL: ${temizUrl}`);
+                      try { chrome.tabs.reload(tabId); } catch (e) {}
+                    } else {
+                      logToServer(`[splash-nobet] 8 reload yetmedi -> nobet birakildi. URL: ${temizUrl}`);
+                      _xSplashNobetTemizle(tabId);
+                    }
+                  }, _sure);
+                }
+              } else {
+                _xSplashNobetTemizle(tabId);   // bu sekmede aktif word_taramasi/tweet yok -> nöbeti bırak
+              }
+            }
+          } catch (e) {}
 
           // FB DOGRULAMA EKRANI -> TARAMAYI ANINDA DURDUR (kullanici onayi 2026-07-17).
           // Eslestirme mantigindan ONCE: checkpoint URL'i hedefle eslesmez, dolayisiyla
@@ -886,6 +929,7 @@ function widgetiFirlat(tabId) {
 chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
   let storageKey = `x_profil_gorevi_${tabId}`;
   chrome.storage.local.remove(storageKey);
+  try { _xSplashNobetTemizle(tabId); } catch (e) {}   // [SPLASH NÖBETÇİSİ] sekme kapandı -> bekleyen reload timer'ını iptal et
 });
 
 // ----------------- MV3 SERVIS WORKER KEEPALIVE -----------------
