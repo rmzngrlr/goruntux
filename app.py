@@ -16092,6 +16092,12 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       else _cizAna(bas,govde,alt);
       try{ _persist(); }catch(_){}
     }
+    // [YAKALAMA TEPSİSİ] Aktif rapor AUTHORITATIVE kaynağı = x_active_report_id (localStorage; routing ile AYNI sinyal).
+    // window.__xActiveReportName/Slug bellekte BAYAT kalabilir (rapor kapanınca global temizlenmezse); id boşsa aktif rapor YOK.
+    // Kullanıcı kanıtı: sayfa yenileyince düzeliyor (global sıfırlanıp id ile tutarlanıyor) -> authoritative kaynak id olmalı.
+    function _aktifRapor(){ var id=''; try{ id=localStorage.getItem('x_active_report_id')||''; }catch(_){}
+      if(!id) return {id:'',ad:'',slug:''};
+      return {id:id, ad:((typeof window.__xActiveReportName==='string')?window.__xActiveReportName.trim():''), slug:(window.__xActiveReportSlug||'')}; }
     function _cizAna(bas,govde,alt){
       var arr=window.__xPdfYakTepsi||[];
       var t=document.createElement('span'); t.textContent='Yakalananlar'; bas.appendChild(t);
@@ -16126,7 +16132,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         govde.appendChild(it);
       })(i); }
       var _ns=_secSay();
-      var _aktifAd=(typeof window.__xActiveReportName==='string')?window.__xActiveReportName.trim():'';
+      var _aktifAd=_aktifRapor().ad;   // [YAKALAMA TEPSİSİ] id boşsa '' -> "Bu Rapora Ekle" ÇIKMAZ (bayat __xActiveReportName'e GÜVENME)
       if(_aktifAd){ var bu=document.createElement('button'); bu.type='button'; bu.className='ed-yak-bu'; bu.disabled=!_ns; bu.textContent='Bu Rapora Ekle'+(_ns?(' ('+_ns+')'):''); bu.title='Açık rapora ekle: '+_aktifAd; bu.addEventListener('click',_buRaporaEkle); alt.appendChild(bu); }
       var ob=document.createElement('button'); ob.type='button'; ob.className='ed-yak-olustur'; ob.disabled=!_ns; ob.textContent='Rapor Oluştur'+(_ns?(' ('+_ns+')'):''); ob.addEventListener('click',_raporOlustur); alt.appendChild(ob);
       var re=document.createElement('button'); re.type='button'; re.className='ed-yak-ekle-rapor'; re.disabled=!_ns; re.textContent='Başka Rapora Ekle'+(_ns?(' ('+_ns+')'):''); re.addEventListener('click',_raporaEkleAc); alt.appendChild(re);
@@ -16139,7 +16145,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       Promise.resolve(window.XSavedReports&&window.XSavedReports.whenReady?window.XSavedReports.whenReady():null).then(function(){ return window.XSavedReports.list(); }).then(function(list){
         if(_view!=='rapor') return;
         while(govde.firstChild) govde.removeChild(govde.firstChild);
-        var aktifSlug=(window.__xActiveReportSlug||'');
+        var aktifSlug=_aktifRapor().slug;   // [YAKALAMA TEPSİSİ] aktif rapor yoksa hiçbir raporu listeden dışlama
         var uygun=(list||[]).filter(function(mt){ return !(aktifSlug && mt.slug===aktifSlug); });
         if(!uygun.length){ var bo=document.createElement('div'); bo.className='ed-yak-modal-bos'; bo.textContent=(list&&list.length)?'Başka (açık olmayan) rapor yok. Yeni için “Rapor Oluştur”.':'Henüz kayıtlı rapor yok.'; govde.appendChild(bo); return; }
         uygun.forEach(function(mt){ var row=document.createElement('button'); row.type='button'; row.className='ed-yak-rapor-sat'; var ad=document.createElement('span'); ad.className='ad'; ad.textContent=mt.name||'(adsız rapor)'; row.appendChild(ad); var meta=document.createElement('span'); meta.className='meta'; meta.textContent=((mt.itemCount||0)+' bölüm'); row.appendChild(meta); row.addEventListener('click',function(){ _raporSec(mt); }); govde.appendChild(row); });
@@ -16167,7 +16173,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var its=[],images={};
       for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; its.push({ title:_bt, link:_bl, image_b64:arr[i].b64, image_mime:mime }); images[nk(_bl)]={ dataUrl:'data:'+mime+';base64,'+arr[i].b64, mime:mime }; }   // [YAKALAMA TEPSİSİ] sosyal yakalama başlık+link taşırsa KULLAN (yoksa PDF gibi boş/sentetik)
       var d=new Date(); var tarih=('0'+d.getDate()).slice(-2)+'.'+('0'+(d.getMonth()+1)).slice(-2)+'.'+d.getFullYear();
-      var kaynak=(typeof window.__xActiveReportName==='string' && window.__xActiveReportName.trim()) ? window.__xActiveReportName.trim() : 'PDF Yakalama';
+      var kaynak=_aktifRapor().ad || 'PDF Yakalama';   // [YAKALAMA TEPSİSİ] aktif rapor yoksa bayat ada göre adlandırma; 'PDF Yakalama'
       var name=kaynak+' — '+tarih;
       var filename=(typeof window.xRaporDosyaAdi==='function') ? window.xRaporDosyaAdi(name) : (name+'.docx');
       var style=(typeof window.xBuildStyleOpts==='function') ? window.xBuildStyleOpts() : {};
@@ -16179,7 +16185,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     }
     function _buRaporaEkle(){
       var arr=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec!==false; }); if(!arr.length) return;
-      var ad=(typeof window.__xActiveReportName==='string'?window.__xActiveReportName.trim():'');
+      var ad=_aktifRapor().ad;   // [YAKALAMA TEPSİSİ] authoritative (id boşsa '' -> "Önce bir rapor açın")
       if(!ad){ if(window.showToast) window.showToast('Önce bir rapor açın — bu buton AÇIK rapora ekler.','danger'); return; }
       if(!(window.XLocalImages && window.XLocalImages.put)){ if(window.showToast) window.showToast('Yerel görsel deposu hazır değil (sayfayı yenileyin).','danger'); return; }
       var items=[];
