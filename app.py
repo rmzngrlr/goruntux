@@ -5627,7 +5627,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             // [TOOLTIP FIX] Özel tooltip (#ed-tip) data-tip okur; ilk hover'da title'ı data-tip'e taşıyıp native title'ı siler.
             // Eskiden burada native 'title' güncelleniyordu -> (1) özel tooltip BAYAT data-tip'i gösteriyor (hep "doğrudan rapora"),
             // (2) yeni native title + eski data-tip = AYNI ANDA 2 TOOLTIP. FIX: data-tip'i güncelle + native title'ı kaldır.
-            var _tip = on ? 'Sosyal medya tekil eklemeleri TASLAK RAFINA yazılıyor — kapatmak için tıkla' : 'Sosyal medya tekil eklemeleri Taslak Rafına yaz (şu an doğrudan rapora)';
+            // [TOOLTIP AYNI BİÇİM] iki durum da AYNI yapı: "Sosyal medya tekil eklemeleri <hedef> gidiyor — tıkla: <diğer hedef> çevir"; yalnız hedefler swap olur (kullanıcı: biçim aynı, kelime duruma göre).
+            var _tip = on ? 'Sosyal medya tekil eklemeleri Taslak Rafına gidiyor — tıkla: doğrudan rapora çevir' : 'Sosyal medya tekil eklemeleri doğrudan rapora gidiyor — tıkla: Taslak Rafına çevir';
             try { b.setAttribute('data-tip', _tip); b.removeAttribute('title'); } catch (e) { try { b.title = _tip; } catch (e2) {} }
         }
         window.xForceTrayDurumYansit = xForceTrayDurumYansit;
