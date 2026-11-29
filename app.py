@@ -7648,6 +7648,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // Update manual list section
                 const manualListSec = document.getElementById('manual-list-section');
                 const container = document.getElementById('manual-items-container');
+                try { _xPanelTrayDropKur(); } catch (e) {}   // [TEPSI SURUKLE-BIRAK] panel havuz drop hedefi (bir kez baglanir)
                 const titleEl = document.getElementById('manual-list-title');
                 // Not: Eski üst-sağ "Rapor Editörü" butonu KALDIRILDI. Elle rapor oluşturma artık
                 //      Raporlarım'daki "➕ Boş Rapor" kartından (yeni rapor + editör açılır).
@@ -8443,6 +8444,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 '.pool-item:active{cursor:grabbing;}' +
                 '.pool-item.dragging{opacity:0.45;}' +
                 '.pool-item.drop-target{border-color:var(--accent-color);border-style:dashed;}' +
+                '.pool-item.tray-ust{box-shadow:0 -3px 0 -1px var(--accent-color);}' +   /* [TEPSI SURUKLE-BIRAK] bu ogenin USTUNE birak */
+                '.pool-item.tray-alt{box-shadow:0 3px 0 -1px var(--accent-color);}' +    /* [TEPSI SURUKLE-BIRAK] en sona birak */
                 '.pool-grip{color:var(--text-secondary);font-size:18px;user-select:none;padding:0 4px;}' +
                 '.pool-item .item-thumb{width:56px;height:56px;object-fit:cover;border-radius:6px;flex-shrink:0;}' +
                 '.pool-item .item-thumb-ck{object-fit:contain;background:#17212e;border:1px solid rgba(136,153,166,0.25);}' +   /* [ÇİZİM] şeffaf -> koyu A4 zemin */
@@ -8726,6 +8729,35 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             });
         }
 
+        // [TEPSI SURUKLE-BIRAK] Panel "Havuzda Bekleyen" listesine tepsi ogesi birakma. #manual-items-container'a
+        // bir kez baglanir (delege; renderPoolGrouped re-render etse de kalir). Yalniz tray-drag'de (x-gx-tray)
+        // etkin. N = birakma boslugundan sonraki .pool-item'in data-pool-index'i (yoksa sona). Hesap-gruplamasi
+        // mevcut hesaplari birlestirir (konum yok sayilir); yeni hesap/manuel oge N konumuna gider.
+        function _xPanelTrayDragMi(e){ try{ return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types||[], "application/x-gx-tray")>=0; }catch(_){ return false; } }
+        function _xPanelTrayDropKur(){
+            var c=document.getElementById("manual-items-container");
+            if(!c || c._trayDropBound) return;
+            c._trayDropBound=true;
+            var _N=null;
+            function _temizle(){ var k=c.querySelectorAll(".pool-item.tray-ust,.pool-item.tray-alt"); for(var i=0;i<k.length;i++){ k[i].classList.remove("tray-ust","tray-alt"); } }
+            c.addEventListener("dragover", function(e){
+                if(!_xPanelTrayDragMi(e)) return;
+                e.preventDefault(); try{ e.dataTransfer.dropEffect="copy"; }catch(_){}
+                var items=c.querySelectorAll(".pool-item"); var y=e.clientY; var hedef=null;
+                for(var i=0;i<items.length;i++){ var r=items[i].getBoundingClientRect(); if(y < r.top + r.height/2){ hedef=items[i]; break; } }
+                _temizle();
+                if(hedef){ hedef.classList.add("tray-ust"); _N=parseInt(hedef.getAttribute("data-pool-index"),10); }
+                else { var son=items[items.length-1]; if(son){ son.classList.add("tray-alt"); _N=parseInt(son.getAttribute("data-pool-index"),10)+1; } else { _N=0; } }
+            });
+            c.addEventListener("dragleave", function(e){ if(!c.contains(e.relatedTarget)){ _temizle(); _N=null; } });
+            c.addEventListener("drop", function(e){
+                if(!_xPanelTrayDragMi(e)) return;
+                e.preventDefault(); var N=_N; _temizle(); _N=null;
+                var payload=(window.__xTraySuruk||[]).slice();
+                if(!payload.length || N==null || isNaN(N)) return;
+                try{ if(typeof window.__xTepsidenHavuzaEkle==="function") window.__xTepsidenHavuzaEkle(payload, N); }catch(_){}
+            });
+        }
         // İSTEK 1: Bir X hesabının profil kartını listeye ekler/çıkarır (hesap-hesap onay kutusu).
         // İşaretliyse x.com/<kullanıcı> profil linkini ekler; kaldırılırsa o hesabın profil linkini siler.
         function toggleProfileCardLink(username, checked) {
