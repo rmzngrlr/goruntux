@@ -7847,7 +7847,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     var _edAcik = !!(_edM && _edM.classList.contains('active') && window.XEditor && window.XEditor.ac);
                     var _simdikiSayi = (data.manuel_count || 0);
                     var _edDeb = true; try { _edDeb = (localStorage.getItem('x_ed_refresh_debounce') !== '0'); } catch (e) {}
-                    if (_edAcik && !window.__xEdAcCalisiyor) {
+                    var _ftAcik = false; try { _ftAcik = (typeof xForceTrayMi === 'function' && xForceTrayMi() && (!data.status || data.status === 'idle')); } catch (e) {}   // [FORCE-TRAY CASE 3 FIX] rafa ekleme açık + idle (Rapor'matik DEĞİL; divert'le tutarlı) ise dış yakalama RAFA gider -> editörü havuzdan yeniden-plan ETME (yoksa yakalama editör belgesine BÖLÜM olarak sızar = hem rapor hem raf). "Bu Rapora Ekle" o yolda AÇIKÇA re-render eder.
+                    if (_edAcik && !window.__xEdAcCalisiyor && !_ftAcik) {
                         var _ae = document.activeElement;
                         var _yaziyor = !!(_ae && (_ae.isContentEditable || _ae.tagName === 'INPUT' || _ae.tagName === 'TEXTAREA') && _ae.closest && _ae.closest('#editorModal'));
                         var _buyudu = _simdikiSayi > (window.__xSonHavuzSayi || 0);
@@ -16544,6 +16545,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(_){}
         window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return arr.indexOf(x)<0; }); _ciz();   // [TEKRAR UYARI] SADECE eklenenleri raftan düşür (atlanan tekrarlar + seçilmeyenler kalır)
         try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(_){}   // [TEPSİ] liste anında tazelensin
+        try{ var _em=document.getElementById('editorModal'); if(_em && _em.classList.contains('active') && window.XEditor && window.XEditor.ac && typeof window.xForceTrayMi==='function' && window.xForceTrayMi()){ Promise.resolve(window.XEditor.ac({})).catch(function(){}); } }catch(_){}   // [FORCE-TRAY CASE 3] poll re-plan force-tray'de KAPALI -> "Bu Rapora Ekle" eklenenleri editörde göstermek için AÇIKÇA yeniden kur
         if(window.showToast) window.showToast(items.length+' görsel “'+ad+'” raporuna eklendi.','success');
       }).catch(function(err){ if(window.showToast) window.showToast('Eklenemedi: '+((err&&err.message)||err),'danger'); });
     }
@@ -16577,6 +16579,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(_){}
         try{ _ciz(); }catch(_){}
         try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(_){}
+        try{ var _em=document.getElementById('editorModal'); if(_em && _em.classList.contains('active') && window.XEditor && window.XEditor.ac && typeof window.xForceTrayMi==='function' && window.xForceTrayMi()){ Promise.resolve(window.XEditor.ac({})).catch(function(){}); } }catch(_){}   // [FORCE-TRAY CASE 3] poll re-plan kapalı -> sürükle-bırak eklenenleri editörde göstermek için açıkça yeniden kur
         if(window.showToast) window.showToast(items.length+' görsel rapora eklendi (sürükle-bırak).','success');
         return true;
       }).catch(function(err){ if(window.showToast) window.showToast('Eklenemedi: '+((err&&err.message)||err),'danger'); return false; });
