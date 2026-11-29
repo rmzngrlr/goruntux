@@ -7766,6 +7766,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 //      Raporlarım'daki "➕ Boş Rapor" kartından (yeni rapor + editör açılır).
                 if (data.manuel_count > 0) {
                     window.__xBosPollSayac = 0;   // [VERİ KAYBI FİX — REBUILD] havuz dolu -> beklenmedik-boş sayacını sıfırla (geçici iç-temizleme elendi)
+                    // [AMATÖR GÖRÜNÜM FIX] Rapor YOK + tepsi bayrağı açık + idle -> yakalama RAFA gidecek (_xHavuzuTepsiyeTasi).
+                    // Havuzu panelde RENDER ETME: yoksa "havuza ekle -> rafa taşı -> havuzdan sil" titremesi görünür (amatör).
+                    // Yalnız routing'i tetikle; kullanıcı doğrudan rafta görür.
+                    var _rafaGider = false;
+                    try { var _aktId3 = (typeof xAktifRaporId === 'function') ? xAktifRaporId() : ''; var _tBay = (localStorage.getItem('x_yak_tepsi') !== '0'); _rafaGider = (!_aktId3 && _tBay && (!data.status || data.status === 'idle')); } catch (e) {}
                     if (titleEl) {
                         titleEl.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4" width="11" height="13" rx="1.5"/><path d="M7.5 4V2.8h5V4"/><path d="M7.5 8.5h5M7.5 11.5h5M7.5 14.5h3"/></svg><span>Havuzda Bekleyen Rapor İçerikleri (' + data.manuel_count + ' Adet)</span>';
                     }
@@ -7774,15 +7779,19 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     // BURADA da görünüp işlenebilmeli (kullanıcı isteği).
                     // [HAVUZ/SEKME] İSTİSNA: mobilde Rapor'matik (tab-auto) sekmesinde gizli (tarama ekranını iter, anlamsız).
                     window.__xHavuzDolu = true;
-                    if (manualListSec) manualListSec.style.display = _havuzSekmedeGizle() ? 'none' : 'block';
-                    
+                    if (manualListSec) manualListSec.style.display = (_rafaGider || _havuzSekmedeGizle()) ? 'none' : 'block';   // [AMATÖR FIX] rafa gidecekse havuz bölümünü GİZLE
+
                     // İSTEK 2: havuzu hesap-bloklarına gruplayıp sürükle-bırakla sıralanabilir çiz.
                     // Sürükleme sürerken yeniden çizme (drop'u bozmasın).
                     if (!window.poolDragging) {
                         const currentListJson = JSON.stringify(data.manuel_list);
-                        // [EŞLEŞME] Editör overlay'i değiştiğinde (başlık/link/görsel) sunucu listesi AYNI kalır;
-                        // yine de havuzu yeniden çiz ki editör düzenlemeleri havuz görünümüne yansısın.
-                        if (window.lastManuelListJson !== currentListJson || window.__xPoolDirty) {
+                        if (_rafaGider) {
+                            // [AMATÖR GÖRÜNÜM FIX] havuzu RENDER ETME (titreme yok); yalnız routing'i tetikle -> _xHavuzuTepsiyeTasi rafa taşır + havuzu temizler.
+                            window.lastManuelListJson = currentListJson;
+                            try { xOtoKayitPlanla(); } catch (e) {}
+                        } else if (window.lastManuelListJson !== currentListJson || window.__xPoolDirty) {
+                            // [EŞLEŞME] Editör overlay'i değiştiğinde (başlık/link/görsel) sunucu listesi AYNI kalır;
+                            // yine de havuzu yeniden çiz ki editör düzenlemeleri havuz görünümüne yansısın.
                             window.lastManuelListJson = currentListJson;
                             window.__xPoolDirty = false;
                             renderPoolGrouped(container, data.manuel_list);
