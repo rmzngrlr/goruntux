@@ -8953,6 +8953,9 @@
                 } catch (e) { printLog("Yanıt+parent yakalama hatası, tekile dönülüyor: " + ((e && e.message) || e)); }
                 return await captureArticle(article) || "";
             };
+            // [RAPOR'MATİK TEK AÇ] X/IG tweet yakalaması da captureArticle'a dayanır (_yakalaHedef -> xYakalaTweetVeYanit/captureArticle).
+            // Flag CASE 1'de (profil) kuruluyordu ama BURADA (tweet) kurulmuyordu -> üst bar her tweette açılıp kapanıyordu. Burada da kur.
+            try { window.__xGxTaramaBarGizliTut = (localStorage.getItem('x_rm_bar_tek') !== '0'); } catch(e) { window.__xGxTaramaBarGizliTut = true; }
             let screenshotData = "";
             try {
                 screenshotData = await _yakalaHedef();
