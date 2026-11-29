@@ -13448,6 +13448,92 @@ X_EDITOR_JS = r'''
       }catch(_){}
     });
   }
+  // ===================== RAPOR-BAZLI SCROLL HAFIZASI =====================
+  // Her raporun editör scroll konumunu rapor-ID'ye göre localStorage'da saklar; raporu açınca oraya götürür +
+  // scrollbar'da "Burada kalmıştınız" işareti gösterir. Kaydetme: kaydırdıkça debounce'lu. Konum = ÇIPA (en üstteki
+  // görünür bölümün link'i + o bölümün üstünden offset -> içerik değişse de doğru bölüme) + ham st/scrollHeight fallback.
+  function _rScrollKey(id){ return 'x_ed_scroll_'+id; }
+  function _rPB(){ return document.querySelector('#editorModal .preview-body'); }   // (modül düzeyi; _edPB iç kapsamda erişilemiyor)
+  function _rScrollTopla(){
+    try{
+      var pb=_rPB(); if(!pb) return null;
+      var _srEl=document.getElementById('editor-serit'); var sr=pb.getBoundingClientRect();
+      var ustRef=_srEl?_srEl.getBoundingClientRect().bottom:sr.top;   // görünür üst referans (şerit altı)
+      var kartlar=pb.querySelectorAll('.ed-card'); var link=null, off=0;
+      for(var i=0;i<kartlar.length;i++){ var r=kartlar[i].getBoundingClientRect(); if(r.bottom>ustRef+2){   // ilk görünür bölüm
+        var _b=XE.belge.birimler[+kartlar[i].getAttribute('data-i')];
+        link=(_b&&_b.item&&_b.item.link)||null; off=Math.round(ustRef-r.top); break;
+      } }
+      return { st:Math.round(pb.scrollTop), sh:Math.round(pb.scrollHeight), link:link, off:off };
+    }catch(_){ return null; }
+  }
+  var _rScrollT=null;
+  function _rScrollKaydet(){
+    try{
+      if(XE.__scrollRestoring) return;   // restore sürerken KAYDETME (üzerine top/0 yazma)
+      var id=''; try{ id=(window.xAktifRaporId&&window.xAktifRaporId())||''; }catch(_){} if(!id) return;
+      var p=_rScrollTopla(); if(!p) return;
+      localStorage.setItem(_rScrollKey(id), JSON.stringify(p));
+    }catch(_){}
+  }
+  function _rScrollKur(){
+    if(window.__edRScroll) return; window.__edRScroll=true;
+    try{ var pb=_rPB(); if(pb){ pb.addEventListener('scroll', function(){ clearTimeout(_rScrollT); _rScrollT=setTimeout(_rScrollKaydet, 350); }, {passive:true}); } }catch(_){}
+  }
+  function _rScrollIsaretGizle(){ try{ clearTimeout(window.__scrMarkT); var el=document.getElementById('ed-scrmark'); if(el){ el.classList.remove('acik'); setTimeout(function(){ try{ if(el&&el.parentNode) el.remove(); }catch(_){} }, 300); } }catch(_){} }
+  XE._rScrollIsaret = function(id){
+    try{
+      var raw=null; try{ raw=localStorage.getItem(_rScrollKey(id)); }catch(_){} if(!raw) return;
+      var pos=null; try{ pos=JSON.parse(raw); }catch(_){} if(!pos) return;
+      var pb=_rPB(); if(!pb) return;
+      var maxS=pb.scrollHeight-pb.clientHeight; if(maxS<=40) return;   // kısa rapor -> işaret gereksiz
+      var st=(pos.st!=null)?pos.st:0; if(st<6) return;                 // en üstteyse işaret yok
+      _rScrollIsaretGizle();
+      var sr=pb.getBoundingClientRect();
+      var y=sr.top + Math.max(0,Math.min(1, st/maxS))*(sr.height-24) + 12;   // scrollbar üzerindeki konum
+      var el=document.createElement('div'); el.id='ed-scrmark'; el.className='ed-scrmark';
+      el.innerHTML='<span class="ed-scrmark-lbl">Burada kalmıştınız</span><span class="ed-scrmark-dot"></span>';
+      el.style.top=Math.round(y)+'px'; el.style.right=Math.max(6, Math.round(window.innerWidth - sr.right + 6))+'px';
+      el.title='Kaldığın konuma git';
+      el.addEventListener('click', function(){ try{ pb.scrollTo({top:st, behavior:'smooth'}); }catch(_){ pb.scrollTop=st; } _rScrollIsaretGizle(); });
+      document.body.appendChild(el);
+      setTimeout(function(){ try{ el.classList.add('acik'); }catch(_){} }, 20);   // fade-in (rAF gizli panede throttle olur -> setTimeout güvenli)
+      window.__scrMarkT=setTimeout(_rScrollIsaretGizle, 4500);   // ~4.5sn sonra sol
+    }catch(_){}
+  };
+  XE._rScrollRestore = function(id){
+    try{
+      var raw=null; try{ raw=localStorage.getItem(_rScrollKey(id)); }catch(_){}
+      if(!raw){ XE.__scrollRestoring=false; return; }
+      var pos=null; try{ pos=JSON.parse(raw); }catch(_){}
+      if(!pos || ((pos.st==null||pos.st<4) && !pos.link)){ XE.__scrollRestoring=false; return; }   // kayıt yok / en üst -> dokunma
+      var pb=_rPB(); if(!pb){ XE.__scrollRestoring=false; return; }
+      var _iptal=false;
+      function _kesildi(){ _iptal=true; }   // kullanıcı kaydırır/dokunursa restore'u BIRAK (dövüşme)
+      try{ pb.addEventListener('pointerdown', _kesildi, {once:true, passive:true}); pb.addEventListener('wheel', _kesildi, {once:true, passive:true}); pb.addEventListener('touchstart', _kesildi, {once:true, passive:true}); }catch(_){}
+      function _uygula(){
+        try{
+          var hedef=null;
+          if(pos.link){ var kartlar=pb.querySelectorAll('.ed-card'); for(var i=0;i<kartlar.length;i++){ var _b=XE.belge.birimler[+kartlar[i].getAttribute('data-i')]; if(_b&&_b.item&&_b.item.link===pos.link){
+            var _srEl=document.getElementById('editor-serit'); var sr=pb.getBoundingClientRect(); var ustRef=_srEl?_srEl.getBoundingClientRect().bottom:sr.top;
+            var r=kartlar[i].getBoundingClientRect(); hedef=pb.scrollTop+(r.top-ustRef)+(pos.off||0); break;
+          } } }
+          if(hedef==null) hedef=(pos.st!=null)?pos.st:((pos.frac||0)*pb.scrollHeight);
+          var maxS=pb.scrollHeight-pb.clientHeight; if(hedef>maxS) hedef=maxS; if(hedef<0) hedef=0;
+          pb.scrollTop=Math.round(hedef);
+        }catch(_){}
+      }
+      _uygula();   // anında (ilk layout)
+      try{ XE._rScrollIsaret(id); }catch(_){}   // "Burada kalmıştınız" işaretini HEMEN göster (poll'u bekleme)
+      var tries=0;
+      var iv=setInterval(function(){   // görseller yüklendikçe scrollHeight değişir -> ~1sn yeniden-uygula; kullanıcı dokununca bırak
+        tries++;
+        if(_iptal){ clearInterval(iv); XE.__scrollRestoring=false; return; }
+        _uygula();
+        if(tries>=8){ clearInterval(iv); XE.__scrollRestoring=false; }
+      }, 120);
+    }catch(_){ XE.__scrollRestoring=false; }
+  };
   // ===================== RENK PALETİ (Google Docs tarzı palet + özel HSV seçici) =====================
   // Editördeki TÜM renk inputlarını (input[type=color]) yakalar: tıklayınca yerel seçici yerine bu paleti açar.
   // Seçim input.value'ya yazılır + input/change tetiklenir (eski mantık korunur). Bayrak x_renk_palet='0' -> yerel seçici.
@@ -13615,6 +13701,10 @@ X_EDITOR_JS = r'''
 .ed-scrnav-top{color:#1565c0;}
 body:not(.light-theme) .ed-scrnav{background:#17212e;border-color:#2f5f8a;box-shadow:0 8px 28px rgba(0,0,0,.5);}
 body:not(.light-theme) .ed-scrnav-say,body:not(.light-theme) .ed-scrnav-top{color:#6fb4ef;}
+.ed-scrmark{position:fixed;z-index:2147483200;display:flex;align-items:center;gap:7px;background:#1565c0;color:#fff;font-family:inherit;font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px;box-shadow:0 5px 18px rgba(0,0,0,.32);cursor:pointer;opacity:0;transform:translateX(10px);transition:opacity .25s ease,transform .25s ease;white-space:nowrap;letter-spacing:.2px;}
+.ed-scrmark.acik{opacity:1;transform:translateX(0);}
+.ed-scrmark:hover{background:#1457a8;}
+.ed-scrmark-dot{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35);flex:none;}
 body:not(.light-theme) .ed-scrnav-inp{background:#0f1621;border-color:#2f5f8a;color:#6fb4ef;}
 body:not(.light-theme) .ed-scrnav-ap{color:#5a6b7a;}
 /* [LİNK ÖNİZLEME] Editörde X tweet linki üzerinde 2sn bekleyince X embed (iframe) popover'ı (body'ye eklenir, masaüstü) */
@@ -15183,6 +15273,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     _lightboxKur();     // [LIGHTBOX] görsele çift tık -> tam ekran görüntüleyici (bir kez)
     _tamEkranKur();     // [TAM EKRAN] fullscreen dinleyici + ikon durumu
     _odakUstKur();      // [ODAK ÜSTTE] masaüstünde düzenlenen alanı tepeye hizala (bir kez)
+    _rScrollKur();      // [RAPOR SCROLL HAFIZA] preview-body scroll -> debounce'lu kaydet (bir kez)
     try{ if(window.xForceTrayDurumYansit) window.xForceTrayDurumYansit(); }catch(_){}   // [RAF BUTONU ÜST ÇUBUKTA] buton artık ayar-menü dışında hep görünür -> editör açılınca aktif/pasif durumunu yansıt (eskiden yalnız menü açılınca)
     // [scroll zıplamasını önle]: taze açılış DEĞİLSE (ekle/sil/taşı/yeniden-plan) mevcut scroll'u sakla
     // -> _ciz re-render sonrası geri koyar (araya bölüm ekleyince "en üste atma" hissi gitsin).
@@ -15232,6 +15323,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     try{ if(window.__xEdRestoreIptalEt) window.__xEdRestoreIptalEt(); }catch(_){}
     try{ XE._kapatGen = XE._acGen||0; }catch(_){}
     try{ if(window.__xEdYukGizle) window.__xEdYukGizle(); }catch(_){}   /* gösterge varsa gizle (ayrı script -> window köprüsü) */
+    try{ _rScrollKaydet(); }catch(_){}                 /* [RAPOR SCROLL HAFIZA] kapanmadan önce son konumu yaz (debounce beklemeden) */
+    try{ XE.__scrollSonId=null; }catch(_){}            /* tekrar açınca kaydedilen konuma restore tetiklensin */
+    try{ var _sm=document.getElementById('ed-scrmark'); if(_sm) _sm.remove(); }catch(_){}   /* "Burada kalmıştınız" işaretini kaldır */
     var m=document.getElementById('editorModal'); if(m){ if(!window.__xEdGecis) m.classList.remove('active'); m.classList.remove('ed-tek-oge'); } try{ document.documentElement.classList.remove('x-ed-tam'); }catch(_){}   /* [YENİ RAPOR FLASH FIX] __xEdGecis açıkken (yeniRaporVeEditor geçişi) modal'ı GİZLEME -> Raporlarım bir an görünmesin */   /* [KLAVYE FIX] editor X ile kapatilinca x-ed-tam ASILI KALMASIN (yoksa sonra panel/sayfa input'una odaklaninca backdrop paneli opak orter = regresyon) */ XE._tamBi=null; XE._tamLink=null; XE._dirty=false; try{ if(window.xBosAktifRaporuKapat) window.xBosAktifRaporuKapat(); }catch(_){}   /* [BOŞ RAPOR DEAKTİF] editör ✕ -> aktif rapor boşsa (havuz+kayıt boş) "● Açık" kalkar (kayıt listede kalır) */ };
   // D3: editör "💾 Kaydet" -> panel snapshot rutinini (havuz+overlay) çağırır; indirmez. Başarıda kapatır.
   XE.kaydet = async function(){
@@ -19889,6 +19983,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     try{ var _kcBtn=document.getElementById('ed-kucult'); if(_kcBtn){ var _edBos=!((XE.belge.birimler||[]).length); _kcBtn.disabled=_edBos; _kcBtn.title=_edBos?'Küçült — rapor boş (önce bir bölüm ekle)':'Küçült — yalnız editörü kapat, havuz açık kalır'; } }catch(_){}
     // [scroll zıplamasını önle]: saklanan scroll varsa geri koy (re-render tepeye zıplamasın).
     if(_savedScroll!=null){ var _pb1=document.querySelector('#editorModal .preview-body'); if(_pb1){ try{ _pb1.scrollTop=_savedScroll; }catch(e){} } _savedScroll=null; }
+    // [RAPOR SCROLL HAFIZA] Rapor DEĞİŞTİYSE (farklı rapor açıldı / kapatılıp tekrar açıldı -> XE.kapat sonId'yi sıfırlar)
+    // kaydedilen konuma götür + "Burada kalmıştınız" işareti. Aynı rapor re-render'ında (ekle/sil) DOKUNMA (_savedScroll yeter).
+    try{ var _rid=''; try{ _rid=(window.xAktifRaporId&&window.xAktifRaporId())||''; }catch(_){} if(_rid && _rid!==XE.__scrollSonId){ XE.__scrollSonId=_rid; XE.__scrollRestoring=true; XE._rScrollRestore(_rid); } }catch(_){}
 
     root.querySelectorAll('.ed-h2').forEach(function(el){
       el.addEventListener('focus', function(){ var bi=+el.getAttribute('data-i'); XE._seritSekmeCtx('b',{kind:'h2',bi:bi}); XE._alanOdak(); });
