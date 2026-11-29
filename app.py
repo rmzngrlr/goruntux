@@ -15703,7 +15703,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       // parçalar birlikte); kart sürükle = küme-içi (data-k). Ekran değişince N değişirse yeniden döşe (ResizeObserver). ----
       var K=XE._galKumeler(B);
       XE._galAdlar=[]; XE._galTekil=[];
-      var _rw=(root.clientWidth||0)-36, _gp=12;
+      var _rw=(root.clientWidth||0)-40, _gp=12;   // [SAĞ KESİK FIX] -40 = .ed-gal-pad yatay padding (20+20); eski -36 fazla yer sanıp grid'i taşırıyordu. _gp=12 = inline grid gap (CSS 16px'i inline 12 ile ezdik) -> hesap gerçek gap'le eşleşir
       // [STANDART KART — 7 SIĞAR, SABİT GENİŞLİK] Kullanıcı kararı: "7'si tek satıra sığsın, sabit ~255px". Kart genişliği _kw
       // SAYIDAN bağımsız, yalnız EKRAN genişliğine bağlı: 7 kartın sığacağı genişlik = (rw-6*gap)/7, ÜST sınır 255 (geniş ekranda
       // devleşmez), ALT sınır 170 (çok dar ekranda satıra 7 sığmaz -> _nw düşer, 7 alt satıra sarkar). Sütun GENİŞLİĞİ SABİT _kw px
@@ -15727,7 +15727,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         var f=flat[fi]; if(cur && cur.k===f.k){ cur.cards.push(f.gi); } else { if(cur) segs.push(cur); cur={k:f.k, cards:[f.gi]}; } col++; }
       if(cur) segs.push(cur);
       var _seen={}; for(var si=0;si<segs.length;si++){ segs[si].ilk=!_seen[segs[si].k]; _seen[segs[si].k]=true; }
-      var h='<div class="ed-gal-pad"><div class="ed-gal-ust">'+TERSBTN+(XE._galOzetAcik()?XE._galOzBtnHtml(false):'')+'<div class="ed-gal-ipucu"><b>Çift tıkla</b> = o bölüme git. Küme <b>başlığını (kutu üstü)</b> sürükle ya da numarasını yaz = küme sırası. <b>Kartı</b> sürükle = küme içinde sırala.</div></div><div class="ed-gal-grid ed-gal-kumeli" style="grid-template-columns:repeat('+N+','+_kw+'px);justify-content:start;">';
+      var h='<div class="ed-gal-pad"><div class="ed-gal-ust">'+TERSBTN+(XE._galOzetAcik()?XE._galOzBtnHtml(false):'')+'<div class="ed-gal-ipucu"><b>Çift tıkla</b> = o bölüme git. Küme <b>başlığını (kutu üstü)</b> sürükle ya da numarasını yaz = küme sırası. <b>Kartı</b> sürükle = küme içinde sırala.</div></div><div class="ed-gal-grid ed-gal-kumeli" style="grid-template-columns:repeat('+N+','+_kw+'px);gap:12px;justify-content:start;">';
       for(var s3=0;s3<segs.length;s3++){ var g=segs[s3]; var _kc=(g.k%6), sp=g.cards.length; var _tk=XE._galTekil[g.k], _ad=XE._galAdlar[g.k]||'';
         var strip = g.ilk   // [TEKİL] tekilde de KUTU + şerit; ad BOŞ (esc('')) -> "Tekil" yazısı yok (sadece numara + tutamaç)
           ? ('<div class="ed-gal-kbox-bas'+(_tk?' ed-gal-kbox-bas-tekil':'')+'" draggable="true" data-k="'+g.k+'" title="Sürükle = sıra · numara yaz = o sıraya"><input class="ed-gal-kume-noinp" type="number" min="1" draggable="true" value="'+(g.k+1)+'" aria-label="Sıra numarası"><span class="ed-gal-kbox-ad">'+esc(_ad)+'</span><span class="ed-gal-kbox-tut" aria-hidden="true">⋮⋮</span></div>')
@@ -15744,7 +15744,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       XE._galKumeDndKur(root);
       try{ if(XE.__galSegRO){ XE.__galSegRO.disconnect(); XE.__galSegRO=null; }   // ekran değişince N değişirse yeniden döşe
         var _sg=root.querySelector('.ed-gal-grid.ed-gal-kumeli');
-        if(_sg && window.ResizeObserver){ XE.__galSegRO=new ResizeObserver(function(){ clearTimeout(XE.__galSegT); XE.__galSegT=setTimeout(function(){ if(!(XE._galeriModu && XE._galKumeAcik())) return; var rr=document.getElementById('editor-root'); if(!rr) return; var w2=(rr.clientWidth||0)-36; var _kw2=Math.max(170, Math.min(255, Math.floor(((w2>0?w2:1800)-6*12)/7))); var _nw2=(w2>0)?Math.max(1,Math.floor((w2+12)/(_kw2+12))):7; var _bl=(XE.belge&&XE.belge.birimler)?XE.belge.birimler.length:0; var n2=Math.max(1, Math.min(7, _bl, _nw2)); if(n2!==XE._galLastN){ XE._galeriCiz(); } else if(Math.abs(_kw2-(XE._galLastKw||0))>=3){ var _g2=document.querySelector('#editor-root .ed-gal-grid.ed-gal-kumeli'); if(_g2){ _g2.style.gridTemplateColumns='repeat('+n2+','+_kw2+'px)'; XE._galLastKw=_kw2; } } }, 110); }); XE.__galSegRO.observe(_sg); }   // [TİTREME FİX] sütun SAYISI değişince tam re-render; yalnız GENİŞLİK değişince DOM'u KURMA, sadece grid stilini güncelle (yumuşak, titreme/flash yok). <3px jitter yok say.
+        if(_sg && window.ResizeObserver){ XE.__galSegRO=new ResizeObserver(function(){ clearTimeout(XE.__galSegT); XE.__galSegT=setTimeout(function(){ if(!(XE._galeriModu && XE._galKumeAcik())) return; var rr=document.getElementById('editor-root'); if(!rr) return; var w2=(rr.clientWidth||0)-40; var _kw2=Math.max(170, Math.min(255, Math.floor(((w2>0?w2:1800)-6*12)/7))); var _nw2=(w2>0)?Math.max(1,Math.floor((w2+12)/(_kw2+12))):7; var _bl=(XE.belge&&XE.belge.birimler)?XE.belge.birimler.length:0; var n2=Math.max(1, Math.min(7, _bl, _nw2)); if(n2!==XE._galLastN){ XE._galeriCiz(); } else if(Math.abs(_kw2-(XE._galLastKw||0))>=3){ var _g2=document.querySelector('#editor-root .ed-gal-grid.ed-gal-kumeli'); if(_g2){ _g2.style.gridTemplateColumns='repeat('+n2+','+_kw2+'px)'; XE._galLastKw=_kw2; } } }, 110); }); XE.__galSegRO.observe(_sg); }   // [TİTREME FİX] sütun SAYISI değişince tam re-render; yalnız GENİŞLİK değişince DOM'u KURMA, sadece grid stilini güncelle (yumuşak, titreme/flash yok). <3px jitter yok say.
       }catch(_){}
       return;
     }
