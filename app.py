@@ -16218,12 +16218,24 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       if(!id) return {id:'',ad:'',slug:''};
       return {id:id, ad:((typeof window.__xActiveReportName==='string')?window.__xActiveReportName.trim():''), slug:(window.__xActiveReportSlug||'')}; }
     // [SÜRÜKLE-BIRAK] Çoklu seçimde "deste" drag-image (istiflenmiş kart + sayı rozeti); offscreen DOM.
-    function _desteDragImg(n){
+    // [TEK SÜRÜKLE] Tek görsel = temiz görsel + İNCE YEŞİL çerçeve (tik/× overlay YOK).
+    function _tekDragImg(b64, mime){
       var d=document.getElementById('x-tray-dragimg'); if(d) d.remove();
       d=document.createElement('div'); d.id='x-tray-dragimg';
-      d.style.cssText='position:fixed;top:-9999px;left:-9999px;width:64px;height:56px;pointer-events:none;z-index:-1;';
-      for(var k=0;k<Math.min(3,n);k++){ var c=document.createElement('div'); c.style.cssText='position:absolute;width:48px;height:44px;border-radius:7px;background:#1c2733;border:1px solid #3a4a5c;box-shadow:0 3px 10px rgba(0,0,0,.4);left:'+(k*5)+'px;top:'+(k*4)+'px;'; d.appendChild(c); }
-      var badge=document.createElement('div'); badge.textContent=String(n); badge.style.cssText='position:absolute;right:-4px;top:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#17a34a;color:#fff;font:700 11px sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4);'; d.appendChild(badge);
+      d.style.cssText='position:fixed;top:-9999px;left:-9999px;pointer-events:none;z-index:-1;border:2px solid #17a34a;border-radius:8px;overflow:hidden;background:#0f1824;box-shadow:0 6px 18px rgba(0,0,0,.45);line-height:0;';
+      var im=document.createElement('img'); im.src='data:'+(mime||'image/png')+';base64,'+(b64||''); im.style.cssText='display:block;max-width:150px;max-height:150px;width:auto;height:auto;'; d.appendChild(im);
+      document.body.appendChild(d); return d;
+    }
+    // [ÇOKLU SÜRÜKLE] Deste = GERÇEK görseller istiflenir (ilk 3) + sayı rozeti; her kart ince yeşil çerçeve.
+    function _desteDragImg(payload){
+      var d=document.getElementById('x-tray-dragimg'); if(d) d.remove();
+      d=document.createElement('div'); d.id='x-tray-dragimg';
+      var n=payload.length, gc=Math.min(3,n);
+      d.style.cssText='position:fixed;top:-9999px;left:-9999px;pointer-events:none;z-index:-1;width:'+(118+(gc-1)*10)+'px;height:'+(108+(gc-1)*9)+'px;';
+      for(var k=gc-1;k>=0;k--){ var o=payload[k]||{}; var c=document.createElement('div'); c.style.cssText='position:absolute;left:'+(k*10)+'px;top:'+(k*9)+'px;width:110px;height:100px;border:2px solid #17a34a;border-radius:8px;overflow:hidden;background:#0f1824;box-shadow:0 4px 12px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;line-height:0;';
+        if(o.b64){ var im=document.createElement('img'); im.src='data:'+(o.mime||'image/png')+';base64,'+o.b64; im.style.cssText='max-width:110px;max-height:100px;width:auto;height:auto;display:block;'; c.appendChild(im); }
+        d.appendChild(c); }
+      var badge=document.createElement('div'); badge.textContent=String(n); badge.style.cssText='position:absolute;right:0;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#17a34a;color:#fff;font:700 12px sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.5);z-index:5;'; d.appendChild(badge);
       document.body.appendChild(d); return d;
     }
     function _desteDragImgTemizle(){ var d=document.getElementById('x-tray-dragimg'); if(d) d.remove(); }
@@ -16257,7 +16269,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
           var payload=(a[ix] && a[ix].sec!==false && secili.length>0) ? secili : (a[ix]?[a[ix]]:[]);   // sürüklenen seçiliyse TÜM seçili set; değilse yalnız o
           window.__xTraySuruk=payload;   // [SÜRÜKLE-BIRAK] dış hedefler (editör/panel havuz) buradan okur
           try{ e.dataTransfer.effectAllowed='copyMove'; e.dataTransfer.setData('text/plain',String(ix)); e.dataTransfer.setData('application/x-gx-tray','1'); }catch(_){}
-          try{ if(payload.length>1){ var gi=_desteDragImg(payload.length); if(gi) e.dataTransfer.setDragImage(gi,20,20); } }catch(_){}
+          try{ var gi=(payload.length>1)?_desteDragImg(payload):_tekDragImg(payload[0]&&payload[0].b64, payload[0]&&payload[0].mime); if(gi) e.dataTransfer.setDragImage(gi,24,24); }catch(_){}   // tek=temiz görsel+yeşil çerçeve, çoklu=gerçek-görselli deste
         });
         it.addEventListener('dragend',function(){ it.classList.remove('suruk'); _indTemizle(govde); try{ window.__xTraySuruk=null; }catch(_){} _desteDragImgTemizle(); });
         it.addEventListener('dragover',function(e){ e.preventDefault(); if(_suruk==null) return; var r=it.getBoundingClientRect(); var rel=(e.clientY-r.top)/Math.max(1,r.height); _indTemizle(govde); if(rel<0.3){ _dropPos=ix; it.classList.add('ins-ust'); } else if(rel>0.7){ _dropPos=ix+1; it.classList.add('ins-alt'); } else { _dropPos=ix+1; it.classList.add('hover-box'); } });
