@@ -9276,7 +9276,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         </div>
                     </div>
                     <button class="ed-ikon-btn ed-ik-indir ed-ik-paylas js-paylas-trig" onclick="window.xPaylasAc &amp;&amp; window.xPaylasAc('editor', this)" title="Paylaş — Word/PDF seç ve indir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v8.4"/><path d="M6.3 6.7L10 3l3.7 3.7"/><path d="M4.5 11.4v3.7a1.3 1.3 0 0 0 1.3 1.3h8.4a1.3 1.3 0 0 0 1.3-1.3v-3.7"/></svg></button>
-                    <button class="ed-ikon-btn ed-ik-kucult" onclick="window.XEditor &amp;&amp; window.XEditor.kapat()" title="Küçült — yalnız editörü kapat, havuz açık kalır"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 10h10"/></svg></button>
+                    <button id="ed-kucult" class="ed-ikon-btn ed-ik-kucult" onclick="window.XEditor &amp;&amp; window.XEditor.kapat()" title="Küçült — yalnız editörü kapat, havuz açık kalır"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 10h10"/></svg></button>
                     <button class="ed-ikon-btn ed-ik-kapat" onclick="window.xEdTamKapat &amp;&amp; window.xEdTamKapat()" title="Kapat — editörü ve raporu kapat (rapor Raporlarım bölümünde durur, silinmez)"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5.5 5.5l9 9"/><path d="M14.5 5.5l-9 9"/></svg></button>
                 </div>
             </div>
@@ -19849,6 +19849,8 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     }
     h.push('</div>');
     root.innerHTML=h.join('');
+    // [KÜÇÜLT BOŞSA İNAKTİF] Rapor boşken (hiç bölüm yok) − butonu disabled: küçültülecek havuz/içerik yok.
+    try{ var _kcBtn=document.getElementById('ed-kucult'); if(_kcBtn){ var _edBos=!((XE.belge.birimler||[]).length); _kcBtn.disabled=_edBos; _kcBtn.title=_edBos?'Küçült — rapor boş (önce bir bölüm ekle)':'Küçült — yalnız editörü kapat, havuz açık kalır'; } }catch(_){}
     // [scroll zıplamasını önle]: saklanan scroll varsa geri koy (re-render tepeye zıplamasın).
     if(_savedScroll!=null){ var _pb1=document.querySelector('#editorModal .preview-body'); if(_pb1){ try{ _pb1.scrollTop=_savedScroll; }catch(e){} } _savedScroll=null; }
 
