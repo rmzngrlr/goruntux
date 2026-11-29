@@ -16274,12 +16274,15 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       d.style.display='flex';
       var panel=d.querySelector('.ed-yak-tepsi');
       var bas=panel.querySelector('.ed-yak-bas'), govde=panel.querySelector('.ed-yak-liste'), alt=panel.querySelector('.ed-yak-altlar');
+      var _scKoru=0; try{ _scKoru=govde.scrollTop||0; }catch(_){}   // [SCROLL KORU] liste yeniden kurulunca scroll 0'a düşüyordu -> seçim/sil tepeye zıplatıyordu; koru
       while(bas.firstChild) bas.removeChild(bas.firstChild);
       while(govde.firstChild) govde.removeChild(govde.firstChild);
       while(alt.firstChild) alt.removeChild(alt.firstChild);
       if(_view==='rapor') _cizRapor(bas,govde,alt);
       else if(_view==='konum') _cizKonum(bas,govde,alt);
       else _cizAna(bas,govde,alt);
+      try{ govde.scrollTop=_scKoru; }catch(_){}
+      try{ requestAnimationFrame(function(){ try{ govde.scrollTop=_scKoru; }catch(_){} }); }catch(_){}   // görsel-yükleme sonrası layout için ikinci kez
       try{ _persist(); }catch(_){}
     }
     // [YAKALAMA TEPSİSİ] Aktif rapor AUTHORITATIVE kaynağı = x_active_report_id (localStorage; routing ile AYNI sinyal).
