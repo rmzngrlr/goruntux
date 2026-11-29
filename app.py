@@ -13491,6 +13491,11 @@ body:not(.light-theme) .x-link-onizle .x-lo-yuk{color:#8899a6;}
 #editorModal .ed-del{width:26px;height:24px;border:1px solid var(--border-color, rgba(136,153,166,0.3));border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:var(--bg-card);color:var(--text-secondary, #8899a6);padding:0;transition:all .12s ease;}   /* [SIL=COP KUTUSU] galeri .x-gal-ikon gibi NOTR (kart-zemin, ikincil renk, ince cerceve); surekli kirmizi DEGIL */
 #editorModal .ed-del:hover{color:#e0245e;border-color:#e0245e;}   /* [SIL=COP KUTUSU] uzerine gelince ikon+cerceve KIRMIZI (galeri .x-gal-sil:hover gibi) */
 #editorModal .ed-del svg{width:15px;height:15px;display:block;}
+#editorModal .ed-tepsiye{width:26px;height:24px;border:1px solid var(--border-color, rgba(136,153,166,0.3));border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:var(--bg-card);color:var(--text-secondary, #8899a6);padding:0;transition:all .12s ease;}   /* [TEPSİYE TAŞI] .ed-del ile aynı nötr stil; hover MAVİ (sil kırmızıdan ayrılsın) */
+#editorModal .ed-tepsiye:hover{color:#1565c0;border-color:#9ec3ea;background:#eef5ff;}
+#editorModal .ed-tepsiye svg{width:15px;height:15px;display:block;}
+body:not(.light-theme) #editorModal .ed-tepsiye{background:#1b2735;color:#c5cfda;border-color:#2c3a4a;}
+body:not(.light-theme) #editorModal .ed-tepsiye:hover{background:#22384f;color:#8fc2f2;border-color:#3a5674;}
 /* [TAM EKRAN ÖĞE] kart sağ-üstünde ikon buton (sıralama ile Sil arası) -> tek-öğe tam ekran odak modu */
 #editorModal .ed-tam-btn{width:28px;height:26px;border:1px solid #cfd7df;background:#fff;color:#3a4654;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.3;transition:opacity .12s,background .12s,color .12s,border-color .12s;}
 #editorModal .ed-card:hover .ed-tam-btn{opacity:.62;}
@@ -19282,7 +19287,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       h.push('<div class="ed-card'+(b.manual?' ed-card-man':'')+'" data-i="'+i+'">');
       // [BÖLÜM SIRALA] "✕ Sil"in hemen soluna: ▲ (yukarı) + düzenlenebilir SIRA NO (yaz+Enter) + ▼ (aşağı).
       // Silik (düşük opaklık), üstüne/kart-hover'da opak ("+" ekle butonu gibi). No = kartın 1-tabanlı sırası.
-      h.push('<div class="ed-kart-ust"><span class="ed-sira" title="Bölümü taşı: ▲▼ ya da sıra no yaz (Enter)">'
+      h.push('<div class="ed-kart-ust"><button class="ed-tepsiye" data-i="'+i+'" title="Bu bölümü Yakalama Tepsisine taşı — bölüm silinir, içeriği (başlık/görsel/metin/link) korunur" aria-label="Tepsiye taşı"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2.2-7h9.6L17 12"/><path d="M3 12v3.2h14V12"/><path d="M3 12h4l1 1.6h4l1-1.6h4"/></svg></button><span class="ed-sira" title="Bölümü taşı: ▲▼ ya da sıra no yaz (Enter)">'
         +'<button class="ed-sira-btn" data-i="'+i+'" data-yon="-1" title="Yukarı taşı"'+(i===0?' disabled':'')+'>&#9650;</button>'
         +'<input class="ed-sira-no" type="number" min="1" max="'+B.length+'" data-i="'+i+'" value="'+(i+1)+'" title="Sıra no yaz ve Enter">'
         +'<button class="ed-sira-btn" data-i="'+i+'" data-yon="1" title="Aşağı taşı"'+(i===B.length-1?' disabled':'')+'>&#9660;</button>'
@@ -19542,6 +19547,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       z.addEventListener('drop', function(e){ if(_clDrag==null) return; e.preventDefault(); var u=_clDrag; _clDrag=null; XE._manuelTasi(u, z.getAttribute('data-after')); });
     });
     root.querySelectorAll('.ed-del').forEach(function(el){ el.addEventListener('click', function(){ XE._sil(+el.getAttribute('data-i')); }); });
+    root.querySelectorAll('.ed-tepsiye').forEach(function(el){ el.addEventListener('click', function(e){ e.stopPropagation(); XE._tepsiyeTasi(+el.getAttribute('data-i')); }); });   // [TEPSİYE TAŞI] bölümü (tüm içeriğiyle) Yakalama Tepsisine taşı + bölümü sil
     root.querySelectorAll('.ed-tam-btn').forEach(function(el){ el.addEventListener('click', function(e){ e.stopPropagation(); XE._tamEkranAc(+el.getAttribute('data-i')); }); });   // [TAM EKRAN ÖĞE] bölüm -> tek-öğe odak modu; çizim öğesi -> çizim editörü
     // [BÖLÜM SIRALA] ▲▼ -> bir yukarı/aşağı; sıra no (Enter/blur) -> o konuma taşı.
     root.querySelectorAll('.ed-sira-btn').forEach(function(el){
@@ -19730,6 +19736,33 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     a.splice(t,0,el); XE._ovSet(i); XE._ciz();
   };
 
+  // [TEPSİYE TAŞI] Bölümü (TÜM içeriğiyle: başlık/metin/link/görsel parçaları) Yakalama Tepsisine taşır + bölümü
+  // rapordan siler. Tepsi öğesine 'oge' = bölümün TAM item kopyası (parcalar + görseller SATIR-İÇİ, override'lar)
+  // konur; vitrin b64 = ilk görsel. XE._sil XLocalImages'ten sildiği için görselleri ÖNCE satır-içi al. Geri-commit
+  // (drag-drop / Rapor Oluştur) 'oge' varsa bölümü overlay ile AYNEN kurar.
+  XE._tepsiyeTasi = async function(bi){
+    var B=XE.belge.birimler||[]; if(bi<0||bi>=B.length) return;
+    var b=B[bi]; var it=b&&b.item; if(!it) return;
+    var oge; try{ oge=JSON.parse(JSON.stringify(it)); }catch(_){ oge=null; }
+    if(!oge) return;
+    var link=it.link||'';
+    var prim=''; try{ if(window.XLocalImages && window.XLocalImages.getBase64 && link){ prim=window.XLocalImages.getBase64(link)||''; } }catch(_){}
+    if(!prim) prim=it.image_b64||'';
+    if(prim){ oge.image_b64=prim; oge.image_mime=it.image_mime||'image/png'; }
+    var gh={}; try{ gh=edGorselHarita(it)||{}; }catch(_){}
+    if(oge.parcalar){ for(var k=0;k<oge.parcalar.length;k++){ var p=oge.parcalar[k]; if(p && p.tur==='gorsel'){ var g=gh[k]; if(g && g.b64){ p.b64=g.b64; p.mime=g.mime||p.mime||'image/png'; } } } }
+    var vb='', vm='image/png';
+    if(oge.parcalar){ for(var k2=0;k2<oge.parcalar.length;k2++){ var pp=oge.parcalar[k2]; if(pp && pp.tur==='gorsel' && pp.b64){ vb=pp.b64; vm=pp.mime||'image/png'; break; } } }
+    if(!vb && prim){ vb=prim; vm=oge.image_mime||'image/png'; }
+    try{
+      window.__xPdfYakTepsi=window.__xPdfYakTepsi||[];
+      window.__xPdfYakTepsi.push({ b64:vb, mime:vm, title:(it.title!=null?String(it.title):''), link:link, sec:true, oge:oge });
+      if(window.__xYak && window.__xYak.ciz){ var dk=document.querySelector('.ed-yak-dock'); if(dk) dk.style.display='flex'; window.__xYak.ciz(); }
+    }catch(_){}
+    try{ await XE._sil(bi); }catch(_){}
+    try{ if(window.showToast) window.showToast('Bölüm Yakalama Tepsisine taşındı — içeriği korundu.','success'); }catch(_){}
+  };
+  try{ window.__xEdTepsiyeTasi = XE._tepsiyeTasi; }catch(_){}
   XE._sil = async function(i){
     var B=XE.belge.birimler||[]; if(i<0||i>=B.length) return;
     XE._pushUndo();
