@@ -7786,9 +7786,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     if (!window.poolDragging) {
                         const currentListJson = JSON.stringify(data.manuel_list);
                         if (_rafaGider) {
-                            // [AMATÖR GÖRÜNÜM FIX] havuzu RENDER ETME (titreme yok); yalnız routing'i tetikle -> _xHavuzuTepsiyeTasi rafa taşır + havuzu temizler.
+                            // [AMATÖR GÖRÜNÜM FIX] havuzu RENDER ETME (titreme yok). [HIZ FIX] debounce'lu xOtoKayitPlanla yerine
+                            // DOĞRUDAN _xHavuzuTepsiyeTasi çağır -> anında rafa taşı (eskiden ~5sn gecikme = oto-kayıt debounce + awaits).
                             window.lastManuelListJson = currentListJson;
-                            try { xOtoKayitPlanla(); } catch (e) {}
+                            if (!window.__xRafaTasiyor) { window.__xRafaTasiyor = true; try { Promise.resolve(_xHavuzuTepsiyeTasi()).catch(function () {}).then(function () { window.__xRafaTasiyor = false; }); } catch (e) { window.__xRafaTasiyor = false; } }
                         } else if (window.lastManuelListJson !== currentListJson || window.__xPoolDirty) {
                             // [EŞLEŞME] Editör overlay'i değiştiğinde (başlık/link/görsel) sunucu listesi AYNI kalır;
                             // yine de havuzu yeniden çiz ki editör düzenlemeleri havuz görünümüne yansısın.
