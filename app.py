@@ -5733,6 +5733,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (id) { xUrlRaporaGuncelle(window.__xActiveReportSlug || '', !!urlReplace); }   // Faz 3: adres çubuğu /<slug>
             try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor kuruldu -> tepsi Bu-Rapora-Ekle butonunu canli tazele (refresh gerekmez)
             try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); } catch (e) {}   // [FORCE-TRAY] yeni aktif raporun force-tray durumunu sunucuya bildir (dedup gate)
+            // [FORCE-TRAY LAZY-SEED FIX] Rapor açık + force-tray AÇIK ise baseline'ı ŞİMDİ (yakalamadan ÖNCE) seed et. Yoksa
+            // reload sonrası ilk divert lazy-seed yapar -> O ANKİ havuzu (yeni yakalamayı İÇEREREK) baz alıp return eder ->
+            // yakalama baseline'a girer, HİÇ divert EDİLMEZ, raporda kalır (kullanıcı: "rafa eklemedi, rapora ekledi").
+            try { if (id && typeof xForceTrayMi === 'function' && xForceTrayMi() && typeof xForceTraySeed === 'function') xForceTraySeed(); } catch (e) {}
         }
         function xAktifRaporTemizle(urlReplace) {
             try { localStorage.removeItem('x_active_report_id'); sessionStorage.removeItem('x_active_report_id'); } catch (e) {}
@@ -6950,7 +6954,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     window.XSavedReports.whenReady()
                         .then(function () { return renderSavedReports(); })
                         .then(function () { return xRaporRouterVeyaBagla(); })   // Faz 3: URL slug'ı varsa onu aç; yoksa Faz 2 uzlaştırma
-                        .then(function () { try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); } catch (e) {} })   // [FORCE-TRAY] load-restore sonrası sunucu senkronu (force-tray localStorage'da açıksa add dedup gate'i hazır olsun)
+                        .then(function () { try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); if (typeof xForceTrayMi === 'function' && xForceTrayMi() && typeof xForceTraySeed === 'function') xForceTraySeed(); } catch (e) {} })   // [FORCE-TRAY] load-restore sonrası: sunucu senkronu (dedup gate) + baseline SEED (havuz dolduktan sonra; lazy-seed'in yakalamayı baz almasını önler)
                         .then(function () { try { xEditorGeriYukle(); } catch (e) {} })   // [F5 GERİ-YÜKLE] rapor hazır -> açık olduğun editörü/konumu geri aç
                         .catch(function () {})
                         .then(function () { try { window.__xRaporYukleniyor = false; } catch (e) {} });   // [VERİ KAYBI FİX] uzlaştırma bitti -> nöbetçiyi KESİN kaldır (başarı + hata)
