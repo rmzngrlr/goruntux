@@ -16273,12 +16273,28 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var ek=document.createElement('button'); ek.type='button'; ek.className='ed-yak-m-ekle'; ek.textContent='Ekle'; ek.disabled=(_pos==null||!_hedefRec); ek.addEventListener('click',_raporaEkleUygula); alt.appendChild(ek);
     }
     function _raporaEkleAc(){ if(!_secSay()) return; if(!(window.XSavedReports&&window.XSavedReports.list)){ if(window.showToast) window.showToast('Rapor bileşeni hazır değil (sayfayı yenileyin).','danger'); return; } _view='rapor'; _genislet(); _ciz(); }
+    // [TEPSİYE TAŞI — geri-commit] 'oge' taşıyan tepsi öğesi = TAM bölüm. Görsel = oge.image_b64; overlay (parcalar +
+    // override'lar) kurulur -> editör/Word bölümü AYNEN yeniden kurar. normLink anahtarı save-okuyucu xOvKey ile AYNI.
+    function _ogeImgB64(o){ return (o && o.oge && o.oge.image_b64) ? o.oge.image_b64 : (o?o.b64:''); }
+    function _ogeOverlayKur(link, oge){
+      try{ if(!oge) return;
+        var nk=(window.XLocalImages && window.XLocalImages.normLink)?window.XLocalImages.normLink(link):String(link||'');
+        window.__xEditorOverlay=window.__xEditorOverlay||{byLink:{},style:null}; if(!window.__xEditorOverlay.byLink) window.__xEditorOverlay.byLink={};
+        window.__xEditorOverlay.byLink[nk]={ parcalar:(oge.parcalar?JSON.parse(JSON.stringify(oge.parcalar)):[]), h2:(oge.h2_override!=null?String(oge.h2_override):null), h2sil:(oge.h2_sil?1:0), grup:(oge.group_override!=null?String(oge.group_override):null), h1over:(oge.h1_override!=null?String(oge.h1_override):null), h1ov:(oge.h1_ov||null), h2ov:(oge.h2_ov||null) };
+      }catch(_){}
+    }
+    // saved-report (its/yeni) zengin item: oge varsa parcalar+override; yoksa eski tek-görsel.
+    function _ogeItem(o, _bl, mime){
+      if(o && o.oge){ var g=o.oge; var it2={ title:(g.title!=null?String(g.title):(o.title||'')), link:_bl, image_b64:(g.image_b64||o.b64||''), image_mime:(g.image_mime||mime), parcalar:(g.parcalar?JSON.parse(JSON.stringify(g.parcalar)):[]) };
+        if(g.h2_override!=null) it2.h2_override=g.h2_override; if(g.group_override!=null) it2.group_override=g.group_override; if(g.h1_override!=null) it2.h1_override=g.h1_override; if(g.h1_ov) it2.h1_ov=g.h1_ov; if(g.h2_ov) it2.h2_ov=g.h2_ov; return it2; }
+      return { title:(o&&o.title!=null?String(o.title):''), link:_bl, image_b64:(o?o.b64:''), image_mime:mime };
+    }
     function _raporOlustur(){
       var arr=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec!==false; }); if(!arr.length) return;
       if(!window.XSavedReports || !window.XSavedReports.save){ if(window.showToast) window.showToast('Rapor bileşeni hazır değil (sayfayı yenileyin).','danger'); return; }
       var nk=(window.XLocalImages && window.XLocalImages.normLink) ? window.XLocalImages.normLink : function(x){ return String(x||''); };
       var its=[],images={};
-      for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; its.push({ title:_bt, link:_bl, image_b64:arr[i].b64, image_mime:mime }); images[nk(_bl)]={ dataUrl:'data:'+mime+';base64,'+arr[i].b64, mime:mime }; }   // [YAKALAMA TEPSİSİ] sosyal yakalama başlık+link taşırsa KULLAN (yoksa PDF gibi boş/sentetik)
+      for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; its.push(_ogeItem(arr[i],_bl,mime)); var _ib=_ogeImgB64(arr[i]); images[nk(_bl)]={ dataUrl:'data:'+mime+';base64,'+_ib, mime:mime }; }   // [YAKALAMA TEPSİSİ] oge varsa TAM bölüm (parcalar); yoksa sosyal başlık+link
       var d=new Date(); var tarih=('0'+d.getDate()).slice(-2)+'.'+('0'+(d.getMonth()+1)).slice(-2)+'.'+d.getFullYear();
       var kaynak=_aktifRapor().ad || 'PDF Yakalama';   // [YAKALAMA TEPSİSİ] aktif rapor yoksa bayat ada göre adlandırma; 'PDF Yakalama'
       var name=kaynak+' — '+tarih;
@@ -16296,7 +16312,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       if(!ad){ if(window.showToast) window.showToast('Önce bir rapor açın — bu buton AÇIK rapora ekler.','danger'); return; }
       if(!(window.XLocalImages && window.XLocalImages.put)){ if(window.showToast) window.showToast('Yerel görsel deposu hazır değil (sayfayı yenileyin).','danger'); return; }
       var items=[];
-      for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+arr[i].b64,mime); }catch(_){} items.push({ title:_bt, link:_bl }); }   // [YAKALAMA TEPSİSİ] başlık+link taşı
+      for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; var _ib=_ogeImgB64(arr[i]); try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+_ib,mime); }catch(_){} items.push({ title:_bt, link:_bl }); _ogeOverlayKur(_bl, arr[i].oge); }   // [YAKALAMA TEPSİSİ] başlık+link; oge varsa overlay (parcalar) de kurulur
       fetch('/api/manual/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ items:items, local:true })}).then(function(r){ return r.json(); }).then(function(res){
         if(!res || res.status!=='success'){ throw new Error((res&&res.message)||'havuza eklenemedi'); }
         try{ window.__xPoolDirty=true; }catch(_){}
@@ -16315,7 +16331,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       if(!ogeler || !ogeler.length) return Promise.resolve(false);
       if(!(window.XLocalImages && window.XLocalImages.put)){ if(window.showToast) window.showToast('Yerel görsel deposu hazır değil (sayfayı yenileyin).','danger'); return Promise.resolve(false); }
       var items=[], yeniSay=ogeler.length;
-      for(var i=0;i<ogeler.length;i++){ var o=ogeler[i]; var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=o.mime||'image/png'; var _bl=(o.link&&String(o.link).trim())?String(o.link).trim():('xmanual://pdfyak-'+uid); var _bt=(o.title!=null)?String(o.title):''; try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+o.b64,mime); }catch(_){} items.push({ title:_bt, link:_bl }); }
+      for(var i=0;i<ogeler.length;i++){ var o=ogeler[i]; var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=o.mime||'image/png'; var _bl=(o.link&&String(o.link).trim())?String(o.link).trim():('xmanual://pdfyak-'+uid); var _bt=(o.title!=null)?String(o.title):''; var _ib=_ogeImgB64(o); try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+_ib,mime); }catch(_){} items.push({ title:_bt, link:_bl }); _ogeOverlayKur(_bl, o.oge); }   // [SÜRÜKLE-BIRAK] oge varsa overlay (parcalar) de kurulur
       return fetch('/api/manual/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ items:items, local:true })}).then(function(r){ return r.json(); }).then(function(res){
         if(!res || res.status!=='success'){ throw new Error((res&&res.message)||'havuza eklenemedi'); }
         return fetch('/api/pool/data').then(function(r){ return r.json(); }).then(function(pd){
@@ -16343,7 +16359,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       if(!rec || pos==null || id==null || !arr.length) return;
       var nk=(window.XLocalImages && window.XLocalImages.normLink) ? window.XLocalImages.normLink : function(x){ return String(x||''); };
       var items=(rec.items||[]).slice(); var images=Object.assign({}, rec.images||{}); var yeni=[];
-      for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; yeni.push({ title:_bt, link:_bl, image_b64:arr[i].b64, image_mime:mime }); images[nk(_bl)]={ dataUrl:'data:'+mime+';base64,'+arr[i].b64, mime:mime }; }   // [YAKALAMA TEPSİSİ] başlık+link taşı
+      for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; yeni.push(_ogeItem(arr[i],_bl,mime)); var _ib=_ogeImgB64(arr[i]); images[nk(_bl)]={ dataUrl:'data:'+mime+';base64,'+_ib, mime:mime }; }   // [YAKALAMA TEPSİSİ] oge varsa TAM bölüm (parcalar); yoksa başlık+link
       var ins=Math.max(0, Math.min(pos, items.length)); var yeniItems=items.slice(0,ins).concat(yeni, items.slice(ins));
       Promise.resolve(window.XSavedReports.whenReady?window.XSavedReports.whenReady():null).then(function(){ return window.XSavedReports.save({ id:id, name:null, items:yeniItems, images:images, blob:null, filename:(rec.filename||''), editorStyle:(rec.editorStyle||null), manualClusters:(rec.manualClusters||[]), pdfs:(rec.pdfs||{}) }); }).then(function(){
         window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec===false; }); _view='ana'; _ciz(); _daralt();
@@ -19746,11 +19762,18 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     var oge; try{ oge=JSON.parse(JSON.stringify(it)); }catch(_){ oge=null; }
     if(!oge) return;
     var link=it.link||'';
+    // [OVERLAY = CANLI İÇERİK KAYNAĞI] metin + ek parçalar + override'lar OVERLAY'dedir; b.item.parcalar bunları
+    // İÇERMEZ (render overlay'den okur). Varsa overlay'den al ki metin/başlık/ek parçalar KAYBOLMASIN.
+    try{ var _ov=ovStore().byLink[ovKey(link)]; if(_ov){
+      if(_ov.parcalar && _ov.parcalar.length) oge.parcalar=JSON.parse(JSON.stringify(_ov.parcalar));
+      if(_ov.h2!=null) oge.h2_override=_ov.h2; if(_ov.h2sil) oge.h2_sil=1; if(_ov.grup!=null) oge.group_override=_ov.grup;
+      if(_ov.h1over!=null) oge.h1_override=_ov.h1over; if(_ov.h1ov) oge.h1_ov=_ov.h1ov; if(_ov.h2ov) oge.h2_ov=_ov.h2ov;
+    } }catch(_){}
     var prim=''; try{ if(window.XLocalImages && window.XLocalImages.getBase64 && link){ prim=window.XLocalImages.getBase64(link)||''; } }catch(_){}
     if(!prim) prim=it.image_b64||'';
     if(prim){ oge.image_b64=prim; oge.image_mime=it.image_mime||'image/png'; }
     var gh={}; try{ gh=edGorselHarita(it)||{}; }catch(_){}
-    if(oge.parcalar){ for(var k=0;k<oge.parcalar.length;k++){ var p=oge.parcalar[k]; if(p && p.tur==='gorsel'){ var g=gh[k]; if(g && g.b64){ p.b64=g.b64; p.mime=g.mime||p.mime||'image/png'; } } } }
+    if(oge.parcalar){ for(var k=0;k<oge.parcalar.length;k++){ var p=oge.parcalar[k]; if(p && p.tur==='gorsel' && !p.b64){ var g=gh[k]; if(g && g.b64){ p.b64=g.b64; p.mime=g.mime||p.mime||'image/png'; } } } }
     var vb='', vm='image/png';
     if(oge.parcalar){ for(var k2=0;k2<oge.parcalar.length;k2++){ var pp=oge.parcalar[k2]; if(pp && pp.tur==='gorsel' && pp.b64){ vb=pp.b64; vm=pp.mime||'image/png'; break; } } }
     if(!vb && prim){ vb=prim; vm=oge.image_mime||'image/png'; }
