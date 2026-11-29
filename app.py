@@ -13491,8 +13491,9 @@ body:not(.light-theme) .x-link-onizle .x-lo-yuk{color:#8899a6;}
 #editorModal .ed-del{width:26px;height:24px;border:1px solid var(--border-color, rgba(136,153,166,0.3));border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:var(--bg-card);color:var(--text-secondary, #8899a6);padding:0;transition:all .12s ease;}   /* [SIL=COP KUTUSU] galeri .x-gal-ikon gibi NOTR (kart-zemin, ikincil renk, ince cerceve); surekli kirmizi DEGIL */
 #editorModal .ed-del:hover{color:#e0245e;border-color:#e0245e;}   /* [SIL=COP KUTUSU] uzerine gelince ikon+cerceve KIRMIZI (galeri .x-gal-sil:hover gibi) */
 #editorModal .ed-del svg{width:15px;height:15px;display:block;}
-#editorModal .ed-tepsiye{width:26px;height:24px;border:1px solid var(--border-color, rgba(136,153,166,0.3));border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:var(--bg-card);color:var(--text-secondary, #8899a6);padding:0;transition:all .12s ease;}   /* [TEPSİYE TAŞI] .ed-del ile aynı nötr stil; hover MAVİ (sil kırmızıdan ayrılsın) */
-#editorModal .ed-tepsiye:hover{color:#1565c0;border-color:#9ec3ea;background:#eef5ff;}
+#editorModal .ed-tepsiye{width:26px;height:24px;border:1px solid var(--border-color, rgba(136,153,166,0.3));border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:var(--bg-card);color:var(--text-secondary, #8899a6);padding:0;opacity:.3;transition:opacity .12s,background .12s,color .12s,border-color .12s;}   /* [TEPSİYE TAŞI] .ed-tam-btn gibi: silik (opacity:.3), kart-hover-da belirir, buton-hover-da tam+MAVİ */
+#editorModal .ed-card:hover .ed-tepsiye{opacity:.62;}
+#editorModal .ed-tepsiye:hover{opacity:1;color:#1565c0;border-color:#9ec3ea;background:#eef5ff;}
 #editorModal .ed-tepsiye svg{width:15px;height:15px;display:block;}
 body:not(.light-theme) #editorModal .ed-tepsiye{background:#1b2735;color:#c5cfda;border-color:#2c3a4a;}
 body:not(.light-theme) #editorModal .ed-tepsiye:hover{background:#22384f;color:#8fc2f2;border-color:#3a5674;}
