@@ -2101,9 +2101,16 @@
                             } else {
                                 item.el.style.removeProperty('zoom');
                             }
+                        } else if (window.__xGxTaramaBarGizliTut) {
+                            // [RAPOR'MATİK TEK AÇ] Tarama modunda üst barı (Gönderi vb.) per-tweet GERİ GETİRME; gizli biriktir.
+                            // Sayfa navigasyonda ölürse sorun yok (sonraki sayfa taze gizler). SON sayfada watchdog toplu açar.
+                            (window.__xGxGizliBarlar = window.__xGxGizliBarlar || []).push(item);
                         } else {
                             item.el.style.display = item.origDisplay;
                         }
+                    }
+                    if (window.__xGxTaramaBarGizliTut) {   // [RAPOR'MATİK TEK AÇ] son yakalamadan ~5sn sonra barları aç; her navigasyon bu timer'ı öldürür -> yalnız tarama BİTEN son sayfada ateşlenir (ara sayfalarda değil)
+                        try { clearTimeout(window.__xGxBarWd); window.__xGxBarWd = setTimeout(function(){ try { if (window.__xGxBarlariGeriGetir) window.__xGxBarlariGeriGetir(); } catch(e){} }, 5000); } catch(e) {}
                     }
                     for (const item of hiddenFooterElements) {
                         if (item.origDisplay !== undefined) {
@@ -2118,6 +2125,13 @@
             // [GÖRÜNTÜX İLE RAPORLA #2] Profil YERİNDE-yakalama (top-level xProfilYerindeYakala)
             // bu iç yakalayıcılara erişsin diye window'a aç (baslat çalışınca, buton görünmeden önce set edilir).
             try { window.__xGxCap = captureArticle; window.__xGxCapYanit = xYakalaTweetVeYanit; window.__xGxCokluSec = xCokluTweetSec; window.__xGxYakalaCoklu = xYakalaCoklu; } catch (e) {}
+            // [RAPOR'MATİK TEK AÇ] Tarama modunda biriken gizli üst barları TEK SEFERDE geri getir (watchdog + tarama bitişi/iptali çağırır).
+            try { window.__xGxBarlariGeriGetir = function() {
+                try { clearTimeout(window.__xGxBarWd); } catch(e) {}
+                var _l = window.__xGxGizliBarlar || []; window.__xGxGizliBarlar = null;
+                for (var _i = 0; _i < _l.length; _i++) { try { _l[_i].el.style.display = _l[_i].origDisplay; } catch(e){} }
+                window.__xGxTaramaBarGizliTut = false;
+            }; } catch (e) {}
 
             // Global timer and progress helper states
             let timerIntervalId = null;
@@ -7244,6 +7258,7 @@
                 }
 
                 let screenshotData = "";
+                try { window.__xGxTaramaBarGizliTut = (localStorage.getItem('x_rm_bar_tek') !== '0'); } catch(e) { window.__xGxTaramaBarGizliTut = true; }   // [RAPOR'MATİK TEK AÇ] tarama: üst barı her tweette açma; sonda tek aç (watchdog). Flag x_rm_bar_tek='0' -> eski per-tweet davranış.
                 try {
                     screenshotData = await captureArticle(primaryCol) || "";
                 } catch(e) {}
