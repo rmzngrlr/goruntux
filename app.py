@@ -16121,6 +16121,16 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     function _aktifRapor(){ var id=''; try{ id=localStorage.getItem('x_active_report_id')||''; }catch(_){}
       if(!id) return {id:'',ad:'',slug:''};
       return {id:id, ad:((typeof window.__xActiveReportName==='string')?window.__xActiveReportName.trim():''), slug:(window.__xActiveReportSlug||'')}; }
+    // [SÜRÜKLE-BIRAK] Çoklu seçimde "deste" drag-image (istiflenmiş kart + sayı rozeti); offscreen DOM.
+    function _desteDragImg(n){
+      var d=document.getElementById('x-tray-dragimg'); if(d) d.remove();
+      d=document.createElement('div'); d.id='x-tray-dragimg';
+      d.style.cssText='position:fixed;top:-9999px;left:-9999px;width:64px;height:56px;pointer-events:none;z-index:-1;';
+      for(var k=0;k<Math.min(3,n);k++){ var c=document.createElement('div'); c.style.cssText='position:absolute;width:48px;height:44px;border-radius:7px;background:#1c2733;border:1px solid #3a4a5c;box-shadow:0 3px 10px rgba(0,0,0,.4);left:'+(k*5)+'px;top:'+(k*4)+'px;'; d.appendChild(c); }
+      var badge=document.createElement('div'); badge.textContent=String(n); badge.style.cssText='position:absolute;right:-4px;top:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#17a34a;color:#fff;font:700 11px sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4);'; d.appendChild(badge);
+      document.body.appendChild(d); return d;
+    }
+    function _desteDragImgTemizle(){ var d=document.getElementById('x-tray-dragimg'); if(d) d.remove(); }
     function _cizAna(bas,govde,alt){
       var arr=window.__xPdfYakTepsi||[];
       var t=document.createElement('span'); t.textContent='Yakalananlar'; bas.appendChild(t);
@@ -16146,8 +16156,14 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         var no=document.createElement('span'); no.className='ed-yak-no'; no.textContent=String(ix+1); it.appendChild(no);
         var sil=document.createElement('button'); sil.className='ed-yak-sil'; sil.type='button'; sil.textContent='×'; sil.title='Kaldır';
         sil.addEventListener('click',function(e){ e.stopPropagation(); var a=window.__xPdfYakTepsi||[]; a.splice(ix,1); _ciz(); }); it.appendChild(sil);
-        it.addEventListener('dragstart',function(e){ _suruk=ix; _dropPos=null; it.classList.add('suruk'); try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',String(ix)); }catch(_){} });
-        it.addEventListener('dragend',function(){ it.classList.remove('suruk'); _indTemizle(govde); });
+        it.addEventListener('dragstart',function(e){ _suruk=ix; _dropPos=null; it.classList.add('suruk');
+          var a=window.__xPdfYakTepsi||[]; var secili=a.filter(function(x){ return x && x.sec!==false; });
+          var payload=(a[ix] && a[ix].sec!==false && secili.length>0) ? secili : (a[ix]?[a[ix]]:[]);   // sürüklenen seçiliyse TÜM seçili set; değilse yalnız o
+          window.__xTraySuruk=payload;   // [SÜRÜKLE-BIRAK] dış hedefler (editör/panel havuz) buradan okur
+          try{ e.dataTransfer.effectAllowed='copyMove'; e.dataTransfer.setData('text/plain',String(ix)); e.dataTransfer.setData('application/x-gx-tray','1'); }catch(_){}
+          try{ if(payload.length>1){ var gi=_desteDragImg(payload.length); if(gi) e.dataTransfer.setDragImage(gi,20,20); } }catch(_){}
+        });
+        it.addEventListener('dragend',function(){ it.classList.remove('suruk'); _indTemizle(govde); try{ window.__xTraySuruk=null; }catch(_){} _desteDragImgTemizle(); });
         it.addEventListener('dragover',function(e){ e.preventDefault(); if(_suruk==null) return; var r=it.getBoundingClientRect(); var rel=(e.clientY-r.top)/Math.max(1,r.height); _indTemizle(govde); if(rel<0.3){ _dropPos=ix; it.classList.add('ins-ust'); } else if(rel>0.7){ _dropPos=ix+1; it.classList.add('ins-alt'); } else { _dropPos=ix+1; it.classList.add('hover-box'); } });
         it.addEventListener('dragleave',function(){ it.classList.remove('ins-ust','ins-alt','hover-box'); });
         it.addEventListener('drop',function(e){ e.preventDefault(); _indTemizle(govde); var from=_suruk,pos=_dropPos; _suruk=null; _dropPos=null; if(from==null||pos==null) return; var a=window.__xPdfYakTepsi||[]; if(from<0||from>=a.length) return; var m=a.splice(from,1)[0]; var ins=(pos>from)?pos-1:pos; ins=Math.max(0,Math.min(ins,a.length)); a.splice(ins,0,m); _ciz(); });
@@ -16223,6 +16239,37 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         if(window.showToast) window.showToast(items.length+' görsel “'+ad+'” raporuna eklendi.','success');
       }).catch(function(err){ if(window.showToast) window.showToast('Eklenemedi: '+((err&&err.message)||err),'danger'); });
     }
+    // [SÜRÜKLE-BIRAK] Tepsi öğelerini (gerçek nesne dizisi) AÇIK raporun havuzuna insertIndex KONUMUNA ekler.
+    // _buRaporaEkle motoruyla aynı (görsel yerel + /api/manual/bulk) ama SONRASINDA order_links ile tam o konuma dizer.
+    // bulk havuza SONA ekler -> yeni öğeler = havuzun son N'i (konum-tabanlı; link çakışmasına bağışık).
+    function _tepsidenHavuzaEkle(ogeler, insertIndex){
+      var ar=_aktifRapor(); if(!ar.id){ if(window.showToast) window.showToast('Önce bir rapor açın — sürükle-bırak AÇIK rapora ekler.','danger'); return Promise.resolve(false); }
+      if(!ogeler || !ogeler.length) return Promise.resolve(false);
+      if(!(window.XLocalImages && window.XLocalImages.put)){ if(window.showToast) window.showToast('Yerel görsel deposu hazır değil (sayfayı yenileyin).','danger'); return Promise.resolve(false); }
+      var items=[], yeniSay=ogeler.length;
+      for(var i=0;i<ogeler.length;i++){ var o=ogeler[i]; var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=o.mime||'image/png'; var _bl=(o.link&&String(o.link).trim())?String(o.link).trim():('xmanual://pdfyak-'+uid); var _bt=(o.title!=null)?String(o.title):''; try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+o.b64,mime); }catch(_){} items.push({ title:_bt, link:_bl }); }
+      return fetch('/api/manual/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ items:items, local:true })}).then(function(r){ return r.json(); }).then(function(res){
+        if(!res || res.status!=='success'){ throw new Error((res&&res.message)||'havuza eklenemedi'); }
+        return fetch('/api/pool/data').then(function(r){ return r.json(); }).then(function(pd){
+          var tum=((pd&&pd.items)||[]).map(function(x){ return x.link||''; });
+          var kesim=Math.max(0, tum.length-yeniSay);
+          var mevcut=tum.slice(0,kesim), yeni=tum.slice(kesim);   // yeni eklenenler = SON N (bulk append)
+          var N=Math.max(0, Math.min(insertIndex, mevcut.length));
+          var order=mevcut.slice(0,N).concat(yeni, mevcut.slice(N));
+          return fetch('/api/manual/reorder', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ order_links:order })}).then(function(r){ return r.json(); });
+        });
+      }).then(function(){
+        window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return ogeler.indexOf(x)<0; });   // bırakılan GERÇEK nesneleri tepsiden düşür
+        try{ window.__xPoolDirty=true; }catch(_){}
+        try{ if(typeof window.refreshStatus==='function') window.refreshStatus(); }catch(_){}
+        try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(_){}
+        try{ _ciz(); }catch(_){}
+        try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(_){}
+        if(window.showToast) window.showToast(items.length+' görsel rapora eklendi (sürükle-bırak).','success');
+        return true;
+      }).catch(function(err){ if(window.showToast) window.showToast('Eklenemedi: '+((err&&err.message)||err),'danger'); return false; });
+    }
+    try{ window.__xTepsidenHavuzaEkle=_tepsidenHavuzaEkle; }catch(_){}   // panel (HTML_TEMPLATE) + editör drop köprüsü
     function _raporaEkleUygula(){
       var rec=_hedefRec,pos=_pos,id=_hedefId,ad=_hedefAd; var arr=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec!==false; });
       if(!rec || pos==null || id==null || !arr.length) return;
