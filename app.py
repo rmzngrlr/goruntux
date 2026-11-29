@@ -22,6 +22,10 @@ from urllib.parse import urlparse, parse_qs
 # ----------------- GLOBALS & DATA STORAGE -----------------
 client_pools = {}
 client_jobs = {}
+# [FORCE-TRAY] Panel, aktif raporda "Taslak Rafı"na yönlendirme açıksa buraya bildirir (c_id başına bool).
+# Açıkken /api/manual/add dedup'ı ATLAR -> raporda zaten olan tweet tekrar yakalanınca havuza GİRER
+# (eskiden "duplicate" ile reddediliyordu) -> panelin force-tray divert'i onu Taslak Rafı'na taşır.
+client_force_tray = {}
 
 # ----------------- TESHIS (kalici, sifre korumali tani sayfasi) -----------------
 # Panel [teshis] loglarini buraya POST eder; /teshis sayfasi (sifre ile) gosterir. Konsol yerine
@@ -5630,9 +5634,18 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try { localStorage.setItem('x_force_tray_' + id, on ? '1' : '0'); } catch (e) {}
             if (on) { try { xForceTraySeed(); } catch (e) {} }   // şu anki gerçek-link içeriği "görülen" say -> mevcut rapor içeriği divert edilmesin
             xForceTrayDurumYansit();
+            try { xForceTraySunucuSync(); } catch (e) {}   // [FORCE-TRAY] sunucuya bildir -> /api/manual/add dedup'ı atlasın (raporda olan tweet tekrar yakalanınca havuza girsin, rafa taşınsın)
             if (typeof showToast === 'function') showToast(on ? 'Bundan sonra sosyal medya eklemeleri Taslak Rafına yazılacak.' : 'Sosyal medya eklemeleri yine doğrudan rapora eklenecek.', 'success');
         }
         window.xForceTrayToggle = xForceTrayToggle;
+        // [FORCE-TRAY] Aktif raporun force-tray durumunu SUNUCUYA bildir (dedup gate için). Toggle + rapor aç/kapa'da çağrılır.
+        function xForceTraySunucuSync() {
+            try {
+                var on = xForceTrayMi();
+                fetch('/api/force-tray/set', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: on }) }).catch(function () {});   // client_id'yi global fetch sarmalayıcı ekler -> widget ile AYNI c_id
+            } catch (e) {}
+        }
+        window.xForceTraySunucuSync = xForceTraySunucuSync;
         // "görülen" = raporun mevcut GERÇEK-link seti; yeni gelen gerçek-link bunda yoksa = dış yakalama -> divert.
         var __xForceTrayGorulen = {}, __xForceTrayGorulenId = '';
         function xForceTraySeed() {
@@ -5719,6 +5732,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try { if (typeof xEdRaporAdiDoldur === 'function') xEdRaporAdiDoldur(); } catch (e) {}   // [RAPOR ADI] editör input'u senkron
             if (id) { xUrlRaporaGuncelle(window.__xActiveReportSlug || '', !!urlReplace); }   // Faz 3: adres çubuğu /<slug>
             try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor kuruldu -> tepsi Bu-Rapora-Ekle butonunu canli tazele (refresh gerekmez)
+            try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); } catch (e) {}   // [FORCE-TRAY] yeni aktif raporun force-tray durumunu sunucuya bildir (dedup gate)
         }
         function xAktifRaporTemizle(urlReplace) {
             try { localStorage.removeItem('x_active_report_id'); sessionStorage.removeItem('x_active_report_id'); } catch (e) {}
@@ -5727,6 +5741,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             xAktifRaporCizgiCiz();
             xUrlRaporaGuncelle('', !!urlReplace);   // Faz 3: aktif yok -> '/'
             try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor temizlendi -> tepsi butonlarini canli tazele (refresh gerekmez)
+            try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); } catch (e) {}   // [FORCE-TRAY] aktif rapor yok -> sunucuda force-tray kapalı (dedup normale döner)
         }
         // [BOŞ RAPOR DEAKTİF] Editör kapanınca aktif rapor HİÇ bölüm taşımıyorsa (havuz boş + kayıt boş) aktiflikten
         // düşür -> Raporlarım'da "● Açık" KALMASIN (kullanıcı: boş rapor açıp bölüm eklemeden kapattıysa açık görülmesin).
@@ -6935,6 +6950,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     window.XSavedReports.whenReady()
                         .then(function () { return renderSavedReports(); })
                         .then(function () { return xRaporRouterVeyaBagla(); })   // Faz 3: URL slug'ı varsa onu aç; yoksa Faz 2 uzlaştırma
+                        .then(function () { try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); } catch (e) {} })   // [FORCE-TRAY] load-restore sonrası sunucu senkronu (force-tray localStorage'da açıksa add dedup gate'i hazır olsun)
                         .then(function () { try { xEditorGeriYukle(); } catch (e) {} })   // [F5 GERİ-YÜKLE] rapor hazır -> açık olduğun editörü/konumu geri aç
                         .catch(function () {})
                         .then(function () { try { window.__xRaporYukleniyor = false; } catch (e) {} });   // [VERİ KAYBI FİX] uzlaştırma bitti -> nöbetçiyi KESİN kaldır (başarı + hata)
@@ -20285,6 +20301,22 @@ def pool_data():
         })
     return jsonify({"items": items})
 
+@app.route('/api/force-tray/set', methods=['POST'])
+def force_tray_set():
+    # [FORCE-TRAY] Panel, aktif raporda Taslak Rafı yönlendirmesinin açık/kapalı olduğunu bildirir.
+    # Açıkken /api/manual/add dedup'ı atlar (yukarıda). c_id başına bool; kapanınca/rapor değişince panel günceller.
+    try:
+        data = request.json or {}
+        on = bool(data.get("on"))
+        c_id = get_client_id()
+        if on:
+            client_force_tray[c_id] = True
+        else:
+            client_force_tray.pop(c_id, None)
+        return jsonify({"status": "success", "on": on})
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)})
+
 @app.route('/api/manual/add', methods=['POST'])
 def manual_add():
     try:
@@ -20302,7 +20334,10 @@ def manual_add():
         # havuzda zaten varsa IKINCI KEZ EKLEME -> "duplicate" doner, kullaniciya "zaten
         # havuzda" uyarisi gosterilir. Panelin elle ekleme yolu (addManualContent) dedup
         # GONDERMEZ -> davranisi birebir korunur.
-        if data.get("dedup") and link:
+        # [FORCE-TRAY] Aktif raporda Taslak Rafı yönlendirmesi ACIKSA dedup'i ATLA: raporda zaten
+        # olan tweet tekrar yakalanInca havuza GIRSIN ki panel divert'i Rafa tasisin (kullanici:
+        # "rapordaki kalsin ama rafa eklensin"). Eskiden "duplicate" ile reddedilip rafa HIC gitmiyordu.
+        if data.get("dedup") and link and not client_force_tray.get(get_client_id()):
             norm = normalize_link_key(link)
             for it in pool:
                 if it.get("link") and normalize_link_key(it["link"]) == norm:
