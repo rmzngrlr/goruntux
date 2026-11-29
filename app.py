@@ -13481,6 +13481,17 @@ X_EDITOR_JS = r'''
     try{ var pb=_rPB(); if(pb){ pb.addEventListener('scroll', function(){ clearTimeout(_rScrollT); _rScrollT=setTimeout(_rScrollKaydet, 350); }, {passive:true}); } }catch(_){}
   }
   function _rScrollIsaretGizle(){ try{ clearTimeout(window.__scrMarkT); var el=document.getElementById('ed-scrmark'); if(el){ el.classList.remove('acik'); setTimeout(function(){ try{ if(el&&el.parentNode) el.remove(); }catch(_){} }, 300); } }catch(_){} }
+  // kayıtlı konumun (çıpa->ham st fallback) güncel scrollTop hedefi; işarete tıklayınca buraya gidilir
+  function _rHedef(pos, pb){
+    try{
+      if(pos && pos.link){ var kartlar=pb.querySelectorAll('.ed-card'); for(var i=0;i<kartlar.length;i++){ var _b=XE.belge.birimler[+kartlar[i].getAttribute('data-i')]; if(_b&&_b.item&&_b.item.link===pos.link){
+        var _srEl=document.getElementById('editor-serit'); var sr=pb.getBoundingClientRect(); var ustRef=_srEl?_srEl.getBoundingClientRect().bottom:sr.top;
+        var r=kartlar[i].getBoundingClientRect(); var h=pb.scrollTop+(r.top-ustRef)+((pos.off)||0);
+        var mx=pb.scrollHeight-pb.clientHeight; if(h>mx)h=mx; if(h<0)h=0; return Math.round(h);
+      } } }
+    }catch(_){}
+    var hedef=(pos&&pos.st!=null)?pos.st:0; var maxS=pb.scrollHeight-pb.clientHeight; if(hedef>maxS)hedef=maxS; if(hedef<0)hedef=0; return Math.round(hedef);
+  }
   XE._rScrollIsaret = function(id){
     try{
       var raw=null; try{ raw=localStorage.getItem(_rScrollKey(id)); }catch(_){} if(!raw) return;
@@ -13495,7 +13506,7 @@ X_EDITOR_JS = r'''
       el.innerHTML='<span class="ed-scrmark-lbl">Burada kalmıştınız</span><span class="ed-scrmark-dot"></span>';
       el.style.top=Math.round(y)+'px'; el.style.right=Math.max(6, Math.round(window.innerWidth - sr.right + 6))+'px';
       el.title='Kaldığın konuma git';
-      el.addEventListener('click', function(){ try{ pb.scrollTo({top:st, behavior:'smooth'}); }catch(_){ pb.scrollTop=st; } _rScrollIsaretGizle(); });
+      el.addEventListener('click', function(){ var _h=_rHedef(pos, pb); try{ pb.scrollTo({top:_h, behavior:'smooth'}); }catch(_){ pb.scrollTop=_h; } _rScrollIsaretGizle(); });
       document.body.appendChild(el);
       setTimeout(function(){ try{ el.classList.add('acik'); }catch(_){} }, 20);   // fade-in (rAF gizli panede throttle olur -> setTimeout güvenli)
       window.__scrMarkT=setTimeout(_rScrollIsaretGizle, 6000);   // ~6sn sonra sol
@@ -13508,34 +13519,19 @@ X_EDITOR_JS = r'''
       var pos=null; try{ pos=JSON.parse(raw); }catch(_){}
       if(!pos || ((pos.st==null||pos.st<4) && !pos.link)){ XE.__scrollRestoring=false; return; }   // kayıt yok / en üst -> dokunma
       var pb=_rPB(); if(!pb){ XE.__scrollRestoring=false; return; }
-      var _iptal=false;
-      function _kesildi(){ _iptal=true; }   // kullanıcı kaydırır/dokunursa restore'u BIRAK (dövüşme)
+      // [EN ÜSTTEN AÇ] Otomatik scroll YOK: editör her zaman en üstten açılır. Yalnız "Burada kalmıştınız"
+      // işaretini göster; kullanıcı tıklarsa kaldığı konuma gider. Açılış penceresinde __scrollRestoring açık
+      // kalır: rapor değişiminde preview-body kısa içeriğe clamp olup scrollTop 0'a düşerken tetiklenen 'scroll'
+      // olayı, YENİ raporun kayıtlı konumunu top=0 ile EZMESIN. Gerçek kullanıcı scroll'unda serbest bırakılır.
+      var _iptal=false, _bitti=false;
+      function _serbest(){ if(_bitti) return; _bitti=true; try{ XE.__scrollRestoring=false; }catch(_){} }
+      function _kesildi(){ _iptal=true; _serbest(); _rScrollIsaretGizle(); }   // gerçek kullanıcı scroll'u -> kayıt serbest + bayat işaret gizle
       try{ pb.addEventListener('pointerdown', _kesildi, {once:true, passive:true}); pb.addEventListener('wheel', _kesildi, {once:true, passive:true}); pb.addEventListener('touchstart', _kesildi, {once:true, passive:true}); }catch(_){}
-      function _uygula(){
-        try{
-          var hedef=null;
-          if(pos.link){ var kartlar=pb.querySelectorAll('.ed-card'); for(var i=0;i<kartlar.length;i++){ var _b=XE.belge.birimler[+kartlar[i].getAttribute('data-i')]; if(_b&&_b.item&&_b.item.link===pos.link){
-            var _srEl=document.getElementById('editor-serit'); var sr=pb.getBoundingClientRect(); var ustRef=_srEl?_srEl.getBoundingClientRect().bottom:sr.top;
-            var r=kartlar[i].getBoundingClientRect(); hedef=pb.scrollTop+(r.top-ustRef)+(pos.off||0); break;
-          } } }
-          if(hedef==null) hedef=(pos.st!=null)?pos.st:((pos.frac||0)*pb.scrollHeight);
-          var maxS=pb.scrollHeight-pb.clientHeight; if(hedef>maxS) hedef=maxS; if(hedef<0) hedef=0;
-          pb.scrollTop=Math.round(hedef);
-        }catch(_){}
-      }
-      _uygula();   // anında (ilk layout)
-      var tries=0;
-      var iv=setInterval(function(){   // görseller yüklendikçe scrollHeight değişir -> ~1sn yeniden-uygula; kullanıcı dokununca bırak
-        tries++;
-        if(_iptal){ clearInterval(iv); XE.__scrollRestoring=false; return; }
-        _uygula();
-        if(tries>=8){ clearInterval(iv); XE.__scrollRestoring=false; }
-      }, 120);
-      // "Burada kalmıştınız" işareti: SS görselleri async yüklenince scrollHeight büyür; maxS yeterince büyüyene kadar
-      // ayrı poll ile bekle, görünür olur olmaz TEK SEFER göster (eski kod t=0'da deneyip maxS<=40'a takılıp hiç göstermiyordu).
+      setTimeout(_serbest, 3000);   // kullanıcı hiç dokunmasa da en geç ~3sn sonra kaydı serbest bırak
+      // İşaret: SS görselleri async yüklenince scrollHeight büyür; maxS>40 olur olmaz TEK sefer göster.
       var _mTries=0, _mIv=setInterval(function(){
         _mTries++;
-        if(_iptal){ clearInterval(_mIv); return; }   // kullanıcı kaydırdı -> işarete gerek yok
+        if(_iptal){ clearInterval(_mIv); return; }   // kullanıcı kaydırdı -> işaret gereksiz
         try{ var _pb2=_rPB(); if(_pb2 && (_pb2.scrollHeight-_pb2.clientHeight)>40){ XE._rScrollIsaret(id); clearInterval(_mIv); return; } }catch(_){}
         if(_mTries>=25){ clearInterval(_mIv); }   // ~3sn sonra vazgeç (gerçekten kısa/boş rapor)
       }, 120);
