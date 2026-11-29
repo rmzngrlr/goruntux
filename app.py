@@ -15917,8 +15917,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     // 3) Kümeden çıkar (kendi kümesi, boş başlık) — yalnız çok-üyeli kümede anlamlı
     var grpN=0; if(b.grup!=null){ for(var g=0;g<B.length;g++){ if(B[g] && B[g].grup===b.grup) grpN++; } }
     if(grpN>1){ sec.push({etiket:_galAyirIko+'<span class="ed-gal-ctx-ad">Kümeden çıkar (boş başlık)</span>', fn:function(){ XE._kumeTasi(i, '__yeni'); }}); }
-    // 4) Sil
+    // 4) Tepsiye taşı + Sil
     sec.push({ayrac:true});
+    sec.push({etiket:'⧉ <span class="ed-gal-ctx-ad">Tepsiye taşı</span>', fn:function(){ XE._tepsiyeTasi(i); }});   // [GALERİ] bu kartı (bölümü) Yakalama Tepsisine taşı
     sec.push({etiket:_galSilIko+'Sil', danger:true, fn:function(){ if(unit) XE._galSmoothSil([unit]); }});
     return sec;
   };
@@ -15931,7 +15932,12 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       if(strip){ e.preventDefault();
         var k=+strip.getAttribute('data-k'); var B=XE.belge.birimler||[], K=XE._galKumeler(B);
         var n=(K[k]?K[k].idx.length:0);
-        XE._galCtxGoster(e.clientX, e.clientY, [{etiket:_galSilIko+'Kümeyi sil ('+n+' kart)', danger:true, fn:function(){ XE._galKumeSil(k); }}]);
+        var _kunits=[]; if(K[k]){ for(var _z=0;_z<K[k].idx.length;_z++){ if(B[K[k].idx[_z]]) _kunits.push(B[K[k].idx[_z]]); } }   // [GALERİ] kümenin TÜM birimleri
+        XE._galCtxGoster(e.clientX, e.clientY, [
+          {etiket:'⧉ Kümeyi tepsiye taşı ('+n+' kart)', fn:function(){ XE._tepsiyeTasiCoklu(_kunits); }},
+          {ayrac:true},
+          {etiket:_galSilIko+'Kümeyi sil ('+n+' kart)', danger:true, fn:function(){ XE._galKumeSil(k); }}
+        ]);
       } else if(card){ e.preventDefault();
         var i=+card.getAttribute('data-i');
         XE._galCtxGoster(e.clientX, e.clientY, XE._galKartCtxSecenekler(i));
@@ -19796,14 +19802,12 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
   // rapordan siler. Tepsi öğesine 'oge' = bölümün TAM item kopyası (parcalar + görseller SATIR-İÇİ, override'lar)
   // konur; vitrin b64 = ilk görsel. XE._sil XLocalImages'ten sildiği için görselleri ÖNCE satır-içi al. Geri-commit
   // (drag-drop / Rapor Oluştur) 'oge' varsa bölümü overlay ile AYNEN kurar.
-  XE._tepsiyeTasi = async function(bi){
-    var B=XE.belge.birimler||[]; if(bi<0||bi>=B.length) return;
-    var b=B[bi]; var it=b&&b.item; if(!it) return;
-    var oge; try{ oge=JSON.parse(JSON.stringify(it)); }catch(_){ oge=null; }
-    if(!oge) return;
+  // [TEPSİYE PUSH] it(bölüm item)'ten oge kurar (overlay'den parçalar + görseller satır-içi) + BOŞ değilse tepsiye
+  // push eder. Döner: true=push edildi, false=boş (gönderilmez). dock-göster/sil çağırMAZ (çağıran yapar).
+  XE._bolumTepsiyePush = function(it){
+    if(!it) return false;
+    var oge; try{ oge=JSON.parse(JSON.stringify(it)); }catch(_){ oge=null; } if(!oge) return false;
     var link=it.link||'';
-    // [OVERLAY = CANLI İÇERİK KAYNAĞI] metin + ek parçalar + override'lar OVERLAY'dedir; b.item.parcalar bunları
-    // İÇERMEZ (render overlay'den okur). Varsa overlay'den al ki metin/başlık/ek parçalar KAYBOLMASIN.
     try{ var _ov=ovStore().byLink[ovKey(link)]; if(_ov){
       if(_ov.parcalar && _ov.parcalar.length) oge.parcalar=JSON.parse(JSON.stringify(_ov.parcalar));
       if(_ov.h2!=null) oge.h2_override=_ov.h2; if(_ov.h2sil) oge.h2_sil=1; if(_ov.grup!=null) oge.group_override=_ov.grup;
@@ -19817,7 +19821,6 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     var vb='', vm='image/png';
     if(oge.parcalar){ for(var k2=0;k2<oge.parcalar.length;k2++){ var pp=oge.parcalar[k2]; if(pp && pp.tur==='gorsel' && pp.b64){ vb=pp.b64; vm=pp.mime||'image/png'; break; } } }
     if(!vb && prim){ vb=prim; vm=oge.image_mime||'image/png'; }
-    // [BOŞ BÖLÜM] hiç içerik yoksa (başlık + metin/görsel/link parçaları boş) tepsiye GÖNDERME (bölüm de silinmez).
     var _bosMu=true;
     if(oge.title && String(oge.title).trim()) _bosMu=false;
     if(_bosMu && oge.image_b64) _bosMu=false;
@@ -19827,14 +19830,27 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       if(_bp.tur==='link' && _bp.url && String(_bp.url).trim()){ _bosMu=false; break; }
       if(_bp.tur==='baslik' && _bp.metin && String(_bp.metin).trim()){ _bosMu=false; break; }
     } }
-    if(_bosMu){ try{ if(window.showToast) window.showToast('Boş bölüm tepsiye gönderilemez.','warning'); }catch(_){} return; }
-    try{
-      window.__xPdfYakTepsi=window.__xPdfYakTepsi||[];
-      window.__xPdfYakTepsi.push({ b64:vb, mime:vm, title:(it.title!=null?String(it.title):''), link:link, sec:true, oge:oge });
-      if(window.__xYak && window.__xYak.ciz){ var dk=document.querySelector('.ed-yak-dock'); if(dk) dk.style.display='flex'; window.__xYak.ciz(); }
-    }catch(_){}
+    if(_bosMu) return false;   // [BOŞ BÖLÜM] hiç içerik yok -> gönderilmez
+    try{ window.__xPdfYakTepsi=window.__xPdfYakTepsi||[]; window.__xPdfYakTepsi.push({ b64:vb, mime:vm, title:(it.title!=null?String(it.title):''), link:link, sec:true, oge:oge }); }catch(_){}
+    return true;
+  };
+  function _tepsiDockGoster(){ try{ if(window.__xYak && window.__xYak.ciz){ var dk=document.querySelector('.ed-yak-dock'); if(dk) dk.style.display='flex'; window.__xYak.ciz(); } }catch(_){} }
+  XE._tepsiyeTasi = async function(bi){
+    var B=XE.belge.birimler||[]; if(bi<0||bi>=B.length) return;
+    var it=B[bi]&&B[bi].item;
+    if(!XE._bolumTepsiyePush(it)){ try{ if(window.showToast) window.showToast('Boş bölüm tepsiye gönderilemez.','warning'); }catch(_){} return; }
+    _tepsiDockGoster();
     try{ await XE._sil(bi); }catch(_){}
     try{ if(window.showToast) window.showToast('Bölüm Yakalama Tepsisine taşındı — içeriği korundu.','success'); }catch(_){}
+  };
+  // [GALERİ] Birden çok bölümü (kart/küme) tepsiye taşı: boşları atla, dolu olanları push + _galSmoothSil ile sil (Geri Al'lı).
+  XE._tepsiyeTasiCoklu = async function(units){
+    if(!units || !units.length) return;
+    var gonder=[]; for(var _gi=0;_gi<units.length;_gi++){ var u=units[_gi]; if(u && u.item && XE._bolumTepsiyePush(u.item)) gonder.push(u); }
+    if(!gonder.length){ try{ if(window.showToast) window.showToast('Boş bölüm(ler) tepsiye gönderilemez.','warning'); }catch(_){} return; }
+    _tepsiDockGoster();
+    try{ XE._galSmoothSil(gonder); }catch(_){}
+    try{ if(window.showToast) window.showToast(gonder.length+' bölüm Yakalama Tepsisine taşındı.','success'); }catch(_){}
   };
   try{ window.__xEdTepsiyeTasi = XE._tepsiyeTasi; }catch(_){}
   XE._sil = async function(i){
