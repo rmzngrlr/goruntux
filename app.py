@@ -5620,7 +5620,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var b = document.querySelector('.js-forcetray-btn'); if (!b) return;
             var on = xForceTrayMi();
             b.classList.toggle('aktif', on);
-            b.title = on ? 'Sosyal medya tekil eklemeleri TEPSİYE yazılıyor — kapatmak için tıkla' : 'Sosyal medya tekil eklemeleri Taslak Rafına yaz (şu an doğrudan rapora)';
+            b.title = on ? 'Sosyal medya tekil eklemeleri TASLAK RAFINA yazılıyor — kapatmak için tıkla' : 'Sosyal medya tekil eklemeleri Taslak Rafına yaz (şu an doğrudan rapora)';
         }
         window.xForceTrayDurumYansit = xForceTrayDurumYansit;
         function xForceTrayToggle(btn) {
@@ -5630,7 +5630,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try { localStorage.setItem('x_force_tray_' + id, on ? '1' : '0'); } catch (e) {}
             if (on) { try { xForceTraySeed(); } catch (e) {} }   // şu anki gerçek-link içeriği "görülen" say -> mevcut rapor içeriği divert edilmesin
             xForceTrayDurumYansit();
-            if (typeof showToast === 'function') showToast(on ? 'Bundan sonra sosyal medya eklemeleri TEPSİYE yazılacak.' : 'Sosyal medya eklemeleri yine doğrudan rapora eklenecek.', 'success');
+            if (typeof showToast === 'function') showToast(on ? 'Bundan sonra sosyal medya eklemeleri Taslak Rafına yazılacak.' : 'Sosyal medya eklemeleri yine doğrudan rapora eklenecek.', 'success');
         }
         window.xForceTrayToggle = xForceTrayToggle;
         // "görülen" = raporun mevcut GERÇEK-link seti; yeni gelen gerçek-link bunda yoksa = dış yakalama -> divert.
@@ -5640,10 +5640,23 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             fetch('/api/pool/data').then(function (r) { return r.json(); }).then(function (pd) {
                 if (xAktifRaporId() !== id) return;
                 var g = {}, its = (pd && pd.items) || [];
-                for (var i = 0; i < its.length; i++) { var lk = its[i].link || ''; if (lk && String(lk).toLowerCase().indexOf('xmanual://') !== 0) g[lk] = 1; }
+                for (var i = 0; i < its.length; i++) { var lk = its[i].link || ''; if (lk && String(lk).toLowerCase().indexOf('xmanual://') !== 0) g[lk] = (g[lk] || 0) + 1; }   // SAYI (divert keep=baseline sayısı; presence yerine)
                 __xForceTrayGorulen = g; __xForceTrayGorulenId = id;
             }).catch(function () {});
         }
+        // [ÇATIŞMA FİX] Kullanıcı raftan AÇIK rapora "Bu Rapora Ekle"/sürükle ile EKLEYİNCE, o linkler havuza girer ve
+        // oto-kayıttaki force-tray divert'i onları "yeni sosyal yakalama" sanıp GERİ rafa çeker (+ kaydetmeden havuzdan
+        // siler -> refresh'te rapordan kaybolur). ÇÖZÜM: niyetli eklemede link'leri baseline'a (sayıyı artırarak) ekle ->
+        // divert "zaten raporda" görür, dokunmaz. Sync + in-memory (divert'ten ÖNCE etkili olsun; re-seed fetch yarışı yok).
+        function xForceTrayBaselineEkle(links) {
+            try {
+                if (!links || !links.length) return;
+                var id = xAktifRaporId();
+                if (!id || __xForceTrayGorulenId !== id) return;   // force-tray seed'li DEĞİLSE (kapalı ya da başka rapor) no-op
+                for (var i = 0; i < links.length; i++) { var l = links[i] ? String(links[i]).trim() : ''; if (l && l.toLowerCase().indexOf('xmanual://') !== 0) __xForceTrayGorulen[l] = (__xForceTrayGorulen[l] || 0) + 1; }
+            } catch (e) {}
+        }
+        window.xForceTrayBaselineEkle = xForceTrayBaselineEkle;
         // [VERİ KAYBI FİX K3/#9] AÇIK boşaltma onayını (Sıfırla/son öğe silme) rapor-id'ye BAĞLA -> başka raporun
         // snapshot'ı 10sn penceresinde yanlışlıkla boşla ezilmesin. Kayıtlı id yoksa (eski) eski davranış korunur.
         function xBosaltOnayVer() { try { window.__xOtoKayitBosaltOnayTS = Date.now(); window.__xOtoKayitBosaltOnayId = xAktifRaporId(); } catch (e) {} }
@@ -5852,23 +5865,40 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         async function _xForceTrayDivert(id) {
             if (!window.XLocalImages || !window.__xYak) return;
             var pd = null; try { pd = await fetch('/api/pool/data').then(function (r) { return r.json(); }); } catch (e) { return; }
-            var its = (pd && pd.items) || [], realNow = {}, i, lk;
-            for (i = 0; i < its.length; i++) { lk = its[i].link || ''; if (lk && String(lk).toLowerCase().indexOf('xmanual://') !== 0) realNow[lk] = its[i]; }
-            if (__xForceTrayGorulenId !== id) { __xForceTrayGorulen = {}; for (var ks in realNow) __xForceTrayGorulen[ks] = 1; __xForceTrayGorulenId = id; return; }   // seed (baz), divert YOK
-            var yeni = []; for (var k2 in realNow) { if (!__xForceTrayGorulen[k2]) yeni.push(k2); }
-            if (!yeni.length) return;
+            var its = (pd && pd.items) || [], realGroups = {}, i, lk;
+            // [SAYI-TABANLI] gerçek-link öğelerini link -> [item,...] grupla (link TEKRARINI say; eski "map=presence" tekrar yakalamayı kaçırıyordu)
+            for (i = 0; i < its.length; i++) { lk = its[i].link || ''; if (lk && String(lk).toLowerCase().indexOf('xmanual://') !== 0) { (realGroups[lk] = realGroups[lk] || []).push(its[i]); } }
+            if (__xForceTrayGorulenId !== id) { __xForceTrayGorulen = {}; for (var ks in realGroups) __xForceTrayGorulen[ks] = realGroups[ks].length; __xForceTrayGorulenId = id; return; }   // seed (baz): her linkin SAYISI; divert YOK
+            // [KULLANICI KARARI: "rapordaki kalsın ama rafa eklensin"] Force-tray açıkken yeni yakalama RAF'a gider; raporda
+            // ZATEN olan (baseline) kopya RAPORDA KALIR. Yani baseline üstü fazlalık (yeni yakalama) = rafa; baseline = dokunulmaz.
+            // Raf TEKRARI olmasın: link rafta zaten varsa fazlalık rafa EKLENMEZ (havuzdan atılır), rapordaki yine kalır.
+            var rafLinks = {}; try { (window.__xPdfYakTepsi || []).forEach(function (t) { if (t && t.link) rafLinks[String(t.link).trim()] = true; }); } catch (e) {}
+            var divertItems = [], discardIdx = [];   // divertItems = raf'a (yeni yakalama); discardIdx = havuzdan at (raf-tekrarı/fazla kopya)
+            for (var k2 in realGroups) {
+                var grp = realGroups[k2].slice().sort(function (a, b) { return (a.index || 0) - (b.index || 0); });   // index artan -> ilk 'keep' = raporda kalacak baseline
+                var keep = __xForceTrayGorulen[k2] || 0;   // baseline sayısı (raporda KALIR; 0 = rapora yepyeni link)
+                var _koydu = false;
+                for (var j = keep; j < grp.length; j++) {   // baseline ÜSTÜ = yeni yakalama -> rafa (baseline grp[0..keep] havuzda/raporda KALIR)
+                    if (!rafLinks[k2] && !_koydu) { divertItems.push(grp[j]); _koydu = true; }   // 1 tanesi raf'a (rafta zaten yoksa)
+                    else if (grp[j].index != null) { discardIdx.push(grp[j].index); }   // fazla kopya / raf-tekrarı -> havuzdan at (rapordaki baseline etkilenmez)
+                }
+            }
             var silIdx = [];
-            for (i = 0; i < yeni.length; i++) {
-                lk = yeni[i]; var it = realNow[lk], b64 = '';
+            for (i = 0; i < divertItems.length; i++) {
+                var it = divertItems[i]; lk = it.link || ''; var b64 = '';
                 try { b64 = (window.XLocalImages.getBase64 ? (window.XLocalImages.getBase64(lk) || '') : ''); } catch (e) {}
                 try { window.__xPdfYakTepsi = window.__xPdfYakTepsi || []; window.__xPdfYakTepsi.push({ b64: b64, mime: 'image/png', title: (it.title || ''), link: lk, sec: true }); } catch (e) {}
                 if (it.index != null) silIdx.push(it.index);
             }
+            for (i = 0; i < discardIdx.length; i++) silIdx.push(discardIdx[i]);   // tekrar/kopyaları da havuzdan temizle (raf'a gitmeden)
+            if (!silIdx.length) return;
             silIdx.sort(function (a, b) { return b - a; });   // DESC -> pozisyon kaymaz
             for (i = 0; i < silIdx.length; i++) { try { await fetch('/api/manual/delete/' + silIdx[i], { method: 'POST' }); } catch (e) {} }
             try { window.__xPoolDirty = true; } catch (e) {}
-            try { var dk = document.querySelector('.ed-yak-dock'); if (dk) dk.style.display = 'flex'; if (window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}
-            try { if (window.showToast) showToast(yeni.length + ' sosyal yakalama Taslak Rafına yazıldı (rapora değil).', 'success'); } catch (e) {}
+            try { var dk = document.querySelector('.ed-yak-dock'); if (dk && divertItems.length) dk.style.display = 'flex'; if (window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}
+            try {
+                if (window.showToast && divertItems.length) showToast(divertItems.length + ' sosyal yakalama Taslak Rafına yazıldı.', 'success');   // raporda zaten varsa rapordaki KALIR + buraya da eklenir (kullanıcı kararı); yalnız raf-tekrarı sessiz atılır
+            } catch (e) {}
         }
         async function _xOtoKayitYapImpl() {
             if (!xOtoKayitAcik()) return;
@@ -15637,13 +15667,15 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       // parçalar birlikte); kart sürükle = küme-içi (data-k). Ekran değişince N değişirse yeniden döşe (ResizeObserver). ----
       var K=XE._galKumeler(B);
       XE._galAdlar=[]; XE._galTekil=[];
-      var _rw=(root.clientWidth||0)-36, _cw=168, _gp=12;   // sütun sayısı N (kart ~168px); layout yoksa 6 + RO düzeltir
-      var N=(_rw>0)?Math.max(1, Math.floor((_rw+_gp)/(_cw+_gp))):6;
-      // [SATIR DOLDUR] N'i TOPLAM kart sayısıyla sınırla: tek satıra sığan set (ör. 7 kart) satırı TAM doldursun, sağda boş
-      // sütun kalmasın. Önceden floor-tabanlı N kart sayısından fazla çıkabiliyordu (7 kart, N=8 -> sağda boşluk + RO
-      // başlangıç render'dan SONRA N'i büyütüp "dolu açılıp daralma" yapıyordu). Çok kart varsa (kart>N) sınır etkisiz.
-      if(B.length>0) N=Math.min(N, B.length);
-      XE._galLastN=N;
+      var _rw=(root.clientWidth||0)-36, _gp=12;
+      // [STANDART KART — 7 SIĞAR, SABİT GENİŞLİK] Kullanıcı kararı: "7'si tek satıra sığsın, sabit ~255px". Kart genişliği _kw
+      // SAYIDAN bağımsız, yalnız EKRAN genişliğine bağlı: 7 kartın sığacağı genişlik = (rw-6*gap)/7, ÜST sınır 255 (geniş ekranda
+      // devleşmez), ALT sınır 170 (çok dar ekranda satıra 7 sığmaz -> _nw düşer, 7 alt satıra sarkar). Sütun GENİŞLİĞİ SABİT _kw px
+      // (1fr/stretch DEĞİL) -> 3 kart da 7 kart da ~_kw (silmede boyut DEĞİŞMEZ, az kart devleşmez/daralmaz, sağda boşluk olur).
+      var _kw=Math.max(170, Math.min(255, Math.floor(((_rw>0?_rw:1800)-6*_gp)/7)));
+      var _nw=(_rw>0)?Math.max(1, Math.floor((_rw+_gp)/(_kw+_gp))):7;   // bu _kw ile satıra kaç kart sığar (taşma önler)
+      var N=Math.max(1, Math.min(7, B.length, _nw));   // EN FAZLA 7/satır; kart sayısı ve genişlik-fit ile sınırlı
+      XE._galLastN=N; XE._galLastKw=_kw;
       var flat=[];
       for(var n=0;n<K.length;n++){ var c=K[n], ad='';
         var _tk=(c.idx.length===1 && /^S\d+$/.test(String(c.key)));   // [TEKİL] tek öğe + S-anahtar -> TEKİL: başlık şeridi YOK (düz kart), 'Tekil' etiketi gösterilmez
@@ -15659,7 +15691,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         var f=flat[fi]; if(cur && cur.k===f.k){ cur.cards.push(f.gi); } else { if(cur) segs.push(cur); cur={k:f.k, cards:[f.gi]}; } col++; }
       if(cur) segs.push(cur);
       var _seen={}; for(var si=0;si<segs.length;si++){ segs[si].ilk=!_seen[segs[si].k]; _seen[segs[si].k]=true; }
-      var h='<div class="ed-gal-pad"><div class="ed-gal-ust">'+TERSBTN+(XE._galOzetAcik()?XE._galOzBtnHtml(false):'')+'<div class="ed-gal-ipucu"><b>Çift tıkla</b> = o bölüme git. Küme <b>başlığını (kutu üstü)</b> sürükle ya da numarasını yaz = küme sırası. <b>Kartı</b> sürükle = küme içinde sırala.</div></div><div class="ed-gal-grid ed-gal-kumeli" style="grid-template-columns:repeat('+N+',minmax(0,1fr));">';
+      var h='<div class="ed-gal-pad"><div class="ed-gal-ust">'+TERSBTN+(XE._galOzetAcik()?XE._galOzBtnHtml(false):'')+'<div class="ed-gal-ipucu"><b>Çift tıkla</b> = o bölüme git. Küme <b>başlığını (kutu üstü)</b> sürükle ya da numarasını yaz = küme sırası. <b>Kartı</b> sürükle = küme içinde sırala.</div></div><div class="ed-gal-grid ed-gal-kumeli" style="grid-template-columns:repeat('+N+','+_kw+'px);justify-content:start;">';
       for(var s3=0;s3<segs.length;s3++){ var g=segs[s3]; var _kc=(g.k%6), sp=g.cards.length; var _tk=XE._galTekil[g.k], _ad=XE._galAdlar[g.k]||'';
         var strip = g.ilk   // [TEKİL] tekilde de KUTU + şerit; ad BOŞ (esc('')) -> "Tekil" yazısı yok (sadece numara + tutamaç)
           ? ('<div class="ed-gal-kbox-bas'+(_tk?' ed-gal-kbox-bas-tekil':'')+'" draggable="true" data-k="'+g.k+'" title="Sürükle = sıra · numara yaz = o sıraya"><input class="ed-gal-kume-noinp" type="number" min="1" draggable="true" value="'+(g.k+1)+'" aria-label="Sıra numarası"><span class="ed-gal-kbox-ad">'+esc(_ad)+'</span><span class="ed-gal-kbox-tut" aria-hidden="true">⋮⋮</span></div>')
@@ -15676,7 +15708,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       XE._galKumeDndKur(root);
       try{ if(XE.__galSegRO){ XE.__galSegRO.disconnect(); XE.__galSegRO=null; }   // ekran değişince N değişirse yeniden döşe
         var _sg=root.querySelector('.ed-gal-grid.ed-gal-kumeli');
-        if(_sg && window.ResizeObserver){ XE.__galSegRO=new ResizeObserver(function(){ clearTimeout(XE.__galSegT); XE.__galSegT=setTimeout(function(){ if(!(XE._galeriModu && XE._galKumeAcik())) return; var rr=document.getElementById('editor-root'); if(!rr) return; var w2=(rr.clientWidth||0)-36; var n2=(w2>0)?Math.max(1,Math.floor((w2+12)/(168+12))):6; var _bl=(XE.belge&&XE.belge.birimler)?XE.belge.birimler.length:0; if(_bl>0) n2=Math.min(n2, _bl); if(n2!==XE._galLastN) XE._galeriCiz(); }, 110); }); XE.__galSegRO.observe(_sg); }   // [SATIR DOLDUR] n2'yi de kart sayısıyla sınırla: _galLastN (sınırlı) ile tutarlı -> gereksiz re-render/daralma yok (sonsuz döngü de olmaz)
+        if(_sg && window.ResizeObserver){ XE.__galSegRO=new ResizeObserver(function(){ clearTimeout(XE.__galSegT); XE.__galSegT=setTimeout(function(){ if(!(XE._galeriModu && XE._galKumeAcik())) return; var rr=document.getElementById('editor-root'); if(!rr) return; var w2=(rr.clientWidth||0)-36; var _kw2=Math.max(170, Math.min(255, Math.floor(((w2>0?w2:1800)-6*12)/7))); var _nw2=(w2>0)?Math.max(1,Math.floor((w2+12)/(_kw2+12))):7; var _bl=(XE.belge&&XE.belge.birimler)?XE.belge.birimler.length:0; var n2=Math.max(1, Math.min(7, _bl, _nw2)); if(n2!==XE._galLastN){ XE._galeriCiz(); } else if(Math.abs(_kw2-(XE._galLastKw||0))>=3){ var _g2=document.querySelector('#editor-root .ed-gal-grid.ed-gal-kumeli'); if(_g2){ _g2.style.gridTemplateColumns='repeat('+n2+','+_kw2+'px)'; XE._galLastKw=_kw2; } } }, 110); }); XE.__galSegRO.observe(_sg); }   // [TİTREME FİX] sütun SAYISI değişince tam re-render; yalnız GENİŞLİK değişince DOM'u KURMA, sadece grid stilini güncelle (yumuşak, titreme/flash yok). <3px jitter yok say.
       }catch(_){}
       return;
     }
@@ -16452,19 +16484,43 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         if(window.showToast) window.showToast('Yeni rapor oluşturuldu: '+name+' — Raporlarım’da (açılmadı).','success');
       }).catch(function(err){ if(window.showToast) window.showToast('Rapor oluşturulamadı: '+((err&&err.message)||err),'danger'); });
     }
+    // [TEKRAR UYARI] Raftan AÇIK rapora eklerken, linki raporda ZATEN olan öğeleri tespit et + kullanıcıya SOR (Yine de ekle /
+    // Sadece yeniler / Vazgeç). Kullanıcı kararı; SESSİZ dedup YOK (geçmişte ince-öğe dedup GERÇEK veri kaybı yaptı -> kaldırıldı).
+    function _yakNk(l){ try{ return (window.XLocalImages&&window.XLocalImages.normLink)?window.XLocalImages.normLink(l||''):String(l||''); }catch(_){ return String(l||''); } }
+    function _yakRaporLinkSeti(){ return fetch('/api/pool/data').then(function(r){ return r.json(); }).then(function(pd){ var set={}; ((pd&&pd.items)||[]).forEach(function(it){ var l=(it&&it.link)?String(it.link).trim():''; if(l) set[_yakNk(l)]=true; }); return set; }).catch(function(){ return {}; }); }
+    function _yakTekrarSuz(secItems){   // -> Promise<{devam:bool, ogeler:[...]}> (raporda zaten olanlar için sor)
+      return _yakRaporLinkSeti().then(function(mevcut){
+        var dup=[]; for(var i=0;i<secItems.length;i++){ var l=(secItems[i].link&&String(secItems[i].link).trim())?String(secItems[i].link).trim():''; if(l && mevcut[_yakNk(l)]) dup.push(secItems[i]); }
+        if(!dup.length) return {devam:true, ogeler:secItems};   // tekrar yok -> normal
+        var totN=secItems.length, dupN=dup.length;
+        var msg=(dupN===totN) ? ((dupN===1?'Bu tweet':(dupN+' tweet'))+' raporda ZATEN var. Yine de ekleyeyim mi?') : (totN+' seçili tweetten '+dupN+'’i raporda ZATEN var. Nasıl devam edeyim?');
+        if(typeof window.xDialog!=='function') return {devam:true, ogeler:secItems};   // dialog yoksa eski davranış (regresyon yok)
+        return window.xDialog({ title:'Tekrar eden tweet', message:msg, okText:'Yine de ekle', thirdText:'Sadece yenileri ekle', cancelText:'Vazgeç' }).then(function(ans){
+          if(ans===false) return {devam:false, ogeler:[]};         // Vazgeç
+          if(ans===true) return {devam:true, ogeler:secItems};     // Yine de ekle (kopyayla)
+          var yeni=[]; for(var j=0;j<secItems.length;j++){ if(dup.indexOf(secItems[j])<0) yeni.push(secItems[j]); }   // 'third' = Sadece yeniler
+          if(!yeni.length){ if(window.showToast) window.showToast('Eklenecek yeni tweet yok (hepsi zaten raporda).','warning'); return {devam:false, ogeler:[]}; }
+          return {devam:true, ogeler:yeni};
+        });
+      });
+    }
     function _buRaporaEkle(){
       var arr=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec!==false; }); if(!arr.length) return;
       var ad=_aktifRapor().ad;   // [YAKALAMA TEPSİSİ] authoritative (id boşsa '' -> "Önce bir rapor açın")
       if(!ad){ if(window.showToast) window.showToast('Önce bir rapor açın — bu buton AÇIK rapora ekler.','danger'); return; }
       if(!(window.XLocalImages && window.XLocalImages.put)){ if(window.showToast) window.showToast('Yerel görsel deposu hazır değil (sayfayı yenileyin).','danger'); return; }
+      _yakTekrarSuz(arr).then(function(k){ if(!k.devam || !k.ogeler.length) return; _buRaporaEkleUygula(k.ogeler, ad); });   // [TEKRAR UYARI] önce sor
+    }
+    function _buRaporaEkleUygula(arr, ad){
       var items=[];
       for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; var _ib=_ogeImgB64(arr[i]); try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+_ib,mime); }catch(_){} items.push({ title:_bt, link:_bl }); _ogeOverlayKur(_bl, arr[i].oge); }   // [YAKALAMA TEPSİSİ] başlık+link; oge varsa overlay (parcalar) de kurulur
+      try{ if(window.xForceTrayBaselineEkle) window.xForceTrayBaselineEkle(items.map(function(it){ return it.link; })); }catch(_){}   // [ÇATIŞMA FİX] eklenen linkler force-tray baseline'ına -> divert bunları GERİ rafa çekmesin (bulk'tan ÖNCE, sync)
       fetch('/api/manual/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ items:items, local:true })}).then(function(r){ return r.json(); }).then(function(res){
         if(!res || res.status!=='success'){ throw new Error((res&&res.message)||'havuza eklenemedi'); }
         try{ window.__xPoolDirty=true; }catch(_){}
         try{ if(typeof window.refreshStatus==='function') window.refreshStatus(); }catch(_){}
         try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(_){}
-        window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec===false; }); _ciz();
+        window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return arr.indexOf(x)<0; }); _ciz();   // [TEKRAR UYARI] SADECE eklenenleri raftan düşür (atlanan tekrarlar + seçilmeyenler kalır)
         try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(_){}   // [TEPSİ] liste anında tazelensin
         if(window.showToast) window.showToast(items.length+' görsel “'+ad+'” raporuna eklendi.','success');
       }).catch(function(err){ if(window.showToast) window.showToast('Eklenemedi: '+((err&&err.message)||err),'danger'); });
@@ -16476,8 +16532,12 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var ar=_aktifRapor(); if(!ar.id){ if(window.showToast) window.showToast('Önce bir rapor açın — sürükle-bırak AÇIK rapora ekler.','danger'); return Promise.resolve(false); }
       if(!ogeler || !ogeler.length) return Promise.resolve(false);
       if(!(window.XLocalImages && window.XLocalImages.put)){ if(window.showToast) window.showToast('Yerel görsel deposu hazır değil (sayfayı yenileyin).','danger'); return Promise.resolve(false); }
+      return _yakTekrarSuz(ogeler).then(function(k){ if(!k.devam || !k.ogeler.length) return false; return _tepsidenHavuzaEkleUygula(k.ogeler, insertIndex); });   // [TEKRAR UYARI] önce sor; atlananlar rafta kalır
+    }
+    function _tepsidenHavuzaEkleUygula(ogeler, insertIndex){
       var items=[], yeniSay=ogeler.length;
       for(var i=0;i<ogeler.length;i++){ var o=ogeler[i]; var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=o.mime||'image/png'; var _bl=(o.link&&String(o.link).trim())?String(o.link).trim():('xmanual://pdfyak-'+uid); var _bt=(o.title!=null)?String(o.title):''; var _ib=_ogeImgB64(o); try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+_ib,mime); }catch(_){} items.push({ title:_bt, link:_bl }); _ogeOverlayKur(_bl, o.oge); }   // [SÜRÜKLE-BIRAK] oge varsa overlay (parcalar) de kurulur
+      try{ if(window.xForceTrayBaselineEkle) window.xForceTrayBaselineEkle(items.map(function(it){ return it.link; })); }catch(_){}   // [ÇATIŞMA FİX] sürükle-bırakla eklenen linkler baseline'a -> divert geri çekmesin
       return fetch('/api/manual/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ items:items, local:true })}).then(function(r){ return r.json(); }).then(function(res){
         if(!res || res.status!=='success'){ throw new Error((res&&res.message)||'havuza eklenemedi'); }
         return fetch('/api/pool/data').then(function(r){ return r.json(); }).then(function(pd){
