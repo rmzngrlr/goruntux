@@ -16159,13 +16159,29 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     // [TEPSİ TARAFI] sağ (varsayılan) / sol — localStorage x_yak_sol; dock'a .sol sınıfı (CSS ayna).
     function _solMu(){ try{ return localStorage.getItem('x_yak_sol')==='1'; }catch(_){ return false; } }
     function _tarafUygula(){ var d=document.querySelector('.ed-yak-dock'); if(d) d.classList.toggle('sol', _solMu()); }
-    function _tarafToggle(){ var s=!_solMu(); try{ localStorage.setItem('x_yak_sol', s?'1':'0'); }catch(_){} _tarafUygula(); try{ _ciz(); }catch(_){} }
+    function _tarafAyarla(sol){ try{ localStorage.setItem('x_yak_sol', sol?'1':'0'); }catch(_){} _tarafUygula(); try{ _ciz(); }catch(_){} }
+    // [TEPSİ TARAFI] Yeşil tab'ı SERT sağa/sola çek -> dock o tarafa geçer (ok butonu YOK). Eşik 45px; pointer-capture.
+    function _tarafSuruklemeKur(tab){
+      tab.addEventListener('pointerdown', function(e){
+        if(e.button!=null && e.button!==0) return;
+        var sx=e.clientX;
+        try{ tab.setPointerCapture(e.pointerId); }catch(_){}
+        function bitir(ev){
+          tab.removeEventListener('pointerup', bitir); tab.removeEventListener('pointercancel', bitir);
+          try{ tab.releasePointerCapture(e.pointerId); }catch(_){}
+          var dx=((ev&&ev.clientX!=null)?ev.clientX:sx)-sx;
+          if(Math.abs(dx)>=45){ var sol=(dx<0); if(sol!==_solMu()) _tarafAyarla(sol); }   // sola çekiş->sol, sağa çekiş->sağ
+        }
+        tab.addEventListener('pointerup', bitir); tab.addEventListener('pointercancel', bitir);
+      });
+    }
     function _dockEl(){
       var d=document.querySelector('.ed-yak-dock'); if(d) return d;
       d=document.createElement('div'); d.className='ed-yak-dock'; d.style.display='none';
       var tab=document.createElement('div'); tab.className='ed-yak-tab';
       var ti=document.createElement('span'); ti.className='ed-yak-tab-ikon'; ti.textContent='⧉'; tab.appendChild(ti);
       var ts=document.createElement('span'); ts.className='ed-yak-tab-say'; ts.textContent='0'; tab.appendChild(ts);
+      try{ _tarafSuruklemeKur(tab); }catch(_){}   // [TEPSİ TARAFI] tab'ı sert sağa/sola çek -> yer değiştir
       d.appendChild(tab);
       var panel=document.createElement('div'); panel.className='ed-yak-tepsi';
       var bas=document.createElement('div'); bas.className='ed-yak-bas'; panel.appendChild(bas);
@@ -16217,10 +16233,6 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var say=document.createElement('span'); say.className='ed-yak-say'; say.textContent=String(arr.length); bas.appendChild(say);
       // [TEPSİ ARAÇLAR] Tümünü seç (toggle) + Tümünü sil
       var _ara=document.createElement('div'); _ara.className='ed-yak-araclar';
-      var _sol=_solMu();   // [TEPSİ TARAFI] sağ/sol toggle (ok, tepsinin gideceği tarafı gösterir)
-      var _btaraf=document.createElement('button'); _btaraf.type='button'; _btaraf.className='ed-yak-taraf'; _btaraf.textContent=_sol?'→':'←'; _btaraf.title=_sol?'Tepsiyi sağa al':'Tepsiyi sola al';
-      _btaraf.addEventListener('click',function(e){ e.stopPropagation(); _tarafToggle(); });
-      _ara.appendChild(_btaraf);
       var _tumSecili=(arr.length>0 && _secSay()===arr.length);
       var _bsec=document.createElement('button'); _bsec.type='button'; _bsec.className='ed-yak-tumsec'+(_tumSecili?' acik':''); _bsec.textContent='Tümü'; _bsec.title=_tumSecili?'Tüm seçimi kaldır':'Tümünü seç';
       _bsec.addEventListener('click',function(e){ e.stopPropagation(); var a=window.__xPdfYakTepsi||[]; var hepsi=(a.length>0 && _secSay()===a.length); for(var k=0;k<a.length;k++){ if(a[k]) a[k].sec=!hepsi; } _ciz(); });
@@ -19793,6 +19805,17 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     var vb='', vm='image/png';
     if(oge.parcalar){ for(var k2=0;k2<oge.parcalar.length;k2++){ var pp=oge.parcalar[k2]; if(pp && pp.tur==='gorsel' && pp.b64){ vb=pp.b64; vm=pp.mime||'image/png'; break; } } }
     if(!vb && prim){ vb=prim; vm=oge.image_mime||'image/png'; }
+    // [BOŞ BÖLÜM] hiç içerik yoksa (başlık + metin/görsel/link parçaları boş) tepsiye GÖNDERME (bölüm de silinmez).
+    var _bosMu=true;
+    if(oge.title && String(oge.title).trim()) _bosMu=false;
+    if(_bosMu && oge.image_b64) _bosMu=false;
+    if(_bosMu && oge.parcalar){ for(var _bi=0;_bi<oge.parcalar.length;_bi++){ var _bp=oge.parcalar[_bi]; if(!_bp) continue;
+      if(_bp.tur==='gorsel' && _bp.b64){ _bosMu=false; break; }
+      if(_bp.tur==='metin' && _bp.metin && String(_bp.metin).replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').trim()){ _bosMu=false; break; }
+      if(_bp.tur==='link' && _bp.url && String(_bp.url).trim()){ _bosMu=false; break; }
+      if(_bp.tur==='baslik' && _bp.metin && String(_bp.metin).trim()){ _bosMu=false; break; }
+    } }
+    if(_bosMu){ try{ if(window.showToast) window.showToast('Boş bölüm tepsiye gönderilemez.','warning'); }catch(_){} return; }
     try{
       window.__xPdfYakTepsi=window.__xPdfYakTepsi||[];
       window.__xPdfYakTepsi.push({ b64:vb, mime:vm, title:(it.title!=null?String(it.title):''), link:link, sec:true, oge:oge });
