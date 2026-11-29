@@ -13391,6 +13391,8 @@ X_EDITOR_JS = r'''
   // Bayrak x_odak_ust='0' -> kapalı.
   function _odakUstKur(){
     if(window.__edOdakUst) return; window.__edOdakUst=true;
+    // [UZUN BÖLÜM FIX] Masaüstünde alana TIKLAMA Y'sini yakala -> odak-pin bu noktayı görünür tutar, bölüm üstünü ZORLA almaz.
+    document.addEventListener('pointerdown', function(e){ try{ if(document.documentElement.classList.contains('x-mobile')) return; var _t=e.target; if(_t&&_t.closest&&_t.closest('.ed-h2,.ed-metin,.ed-link-edit,.ed-img-pano,.ed-plat')){ window.__edTikY=e.clientY; window.__edTikTS=Date.now(); } }catch(_){} }, true);
     document.addEventListener('focusin', function(e){
       try{
         if(document.documentElement.classList.contains('x-mobile')) return;   // mobil: dokunma mantığı ayrı
@@ -13400,24 +13402,49 @@ X_EDITOR_JS = r'''
         var lb=document.getElementById('ed-lightbox'); if(lb && lb.classList.contains('acik')) return;   // lightbox açıkken dokunma
         var t=e.target; if(!t || !t.closest) return;
         var ed=t.closest('.ed-h2,.ed-metin,.ed-link-edit,.ed-img-pano,.ed-plat'); if(!ed) return;
-        var hedef=ed.closest('.ed-card') || ed;   // bölüm kartı (yoksa .ed-plat gibi alanın kendisi)
         var sc=m.querySelector('.preview-body'); if(!sc) return;
-        var sr=sc.getBoundingClientRect(), er=hedef.getBoundingClientRect();
-        // [ŞERİT ALTINA 13l] Pin hedefi = ayar şeridinin HEMEN ALTI + 8px (sabit 118 YERİNE -> aradaki ~65px kopuk
-        // boşluk gitti, kart şeride yapışık/şık). Şerit preview-body'nin üstünü kaplar; alt kenarını ölç. Şerit
-        // yoksa 118'e düş. (scrollIntoView yok -> .ed-card scroll-margin-top:118 çiftlenmesin diye elle scrollTop.)
+        var sr=sc.getBoundingClientRect();
+        // [ŞERİT ALTINA 13l] görünür üst sınır = ayar şeridinin HEMEN ALTI + 8px (şerit preview-body üstünü kaplar).
         var _srEl=document.getElementById('editor-serit');
         var pad = _srEl ? Math.round(_srEl.getBoundingClientRect().bottom - sr.top + 8) : 118;
         if(pad<8) pad=8;
-        var fark=er.top-(sr.top+pad);
-        if(Math.abs(fark)<12) return;   // bölüm zaten üstte hizalı -> AYNI bölüm içi alan geçişinde KIPIRDAMA (stabil)
-        // [NATIVE KİLİT] Tarayıcının odak-sonrası "alanı görünür yap" kendi kaydırması bizim bölüm-pin'imizle
-        // ÇARPIŞIP çift-sıçrama (jank) yapabiliyor (özellikle alt alanlar: link/metin). preview-body'yi kısa süre
-        // overflow:hidden yap -> native kaydıramaz, pin'i YALNIZ biz yaparız; ~500ms sonra aç + hedefe sabitle.
-        var _ht=sc.scrollTop+fark; if(_ht<0) _ht=0;
-        try{ sc.style.overflowY='hidden'; }catch(_){}
-        sc.scrollTo({top: _ht, behavior:'smooth'});   // bölüm üstünü şeridin altına TAM hizala
-        clearTimeout(window.__odakKilitT); window.__odakKilitT=setTimeout(function(){ try{ sc.style.overflowY=''; }catch(_){} }, 500);
+        var _ust=sr.top+pad, _alt=sr.bottom-24;   // görünür bölge [şerit-altı, gövde-altı]
+        // [KISA/NORMAL BÖLÜM = ESKİ PIN — kullanıcı beğeniyor] Bölüm ekrana SIĞIYORSA eski davranış: bölüm ÜSTÜNÜ şeride
+        // hizala (üste zıplat). Yalnız bölüm ekrandan UZUNSA (sığmıyor) aşağıdaki tık-noktası mantığına geç (yukarı sıçratma).
+        var _kart=ed.closest('.ed-card')||ed, _kr=_kart.getBoundingClientRect();
+        var _gorunurH=sr.bottom-_ust;   // şerit altındaki kullanılabilir yükseklik
+        if(_kr.height <= _gorunurH+4){
+          var _fark=_kr.top-_ust;
+          if(Math.abs(_fark)<12) return;   // zaten pinli -> aynı bölüm içi geçişte stabil
+          var _ht0=sc.scrollTop+_fark; if(_ht0<0) _ht0=0;
+          try{ sc.style.overflowY='hidden'; }catch(_){}
+          sc.scrollTo({top:_ht0, behavior:'smooth'});
+          clearTimeout(window.__odakKilitT); window.__odakKilitT=setTimeout(function(){ try{ sc.style.overflowY=''; }catch(_){} }, 500);
+          return;
+        }
+        // [UZUN BÖLÜM FIX] ESKİ: bölüm (kart) ÜSTÜNÜ şeride hizala -> UZUN bölümde ALTA tıklayınca EKRAN YUKARI sıçrıyordu
+        // (kullanıcı: "altına tıklayınca beni yukarı atıyor"). YENİ (yalnız uzun bölüm): odaklanan NOKTA (tık Y'si; yoksa
+        // imleç; yoksa alan üstü) zaten görünürse HİÇ kaydırma; yalnız şerit altında/ekran dışında gizliyse min kaydır.
+        function _uygula(pTop, pBottom){
+          var dy=0;
+          if(pTop < _ust) dy=pTop-_ust;              // odak noktası üstte gizli -> yukarı aç (minimum)
+          else if(pBottom > _alt) dy=pBottom-_alt;   // altta gizli -> aşağı aç (minimum)
+          if(Math.abs(dy)<6) return;                 // zaten görünür -> OYNAMA (uzun bölümde sıçrama yok)
+          var _ht=sc.scrollTop+dy; if(_ht<0) _ht=0;
+          try{ sc.style.overflowY='hidden'; }catch(_){}   // native focus-scroll ile çarpışmasın
+          sc.scrollTo({top:_ht, behavior:'smooth'});
+          clearTimeout(window.__odakKilitT); window.__odakKilitT=setTimeout(function(){ try{ sc.style.overflowY=''; }catch(_){} }, 500);
+        }
+        // TAZE tık noktası (en doğru niyet): tıklanan nokta görünürse HİÇ oynama
+        if(window.__edTikTS && (Date.now()-window.__edTikTS)<600 && window.__edTikY!=null){ _uygula(window.__edTikY, window.__edTikY); return; }
+        // klavye/programatik odak (tık yok) -> imleç (rAF ile otursun) ya da alanın ÜST kısmı
+        requestAnimationFrame(function(){ try{
+          if(document.activeElement!==ed && !(ed.contains&&ed.contains(document.activeElement))) return;   // odak değişti -> boşver
+          var pTop=null, pBottom=null;
+          try{ var _s=window.getSelection(); if(_s&&_s.rangeCount&&_s.anchorNode&&ed.contains(_s.anchorNode)){ var _r=_s.getRangeAt(0).getBoundingClientRect(); if(_r&&(_r.height||_r.top||_r.bottom)){ pTop=_r.top; pBottom=_r.bottom; } } }catch(_){}
+          if(pTop==null){ var _er=ed.getBoundingClientRect(); pTop=_er.top; pBottom=Math.min(_er.bottom, _er.top+28); }   // imleç yok (görsel vb.) -> alanın ÜSTÜ referans (uzun alanı yukarı zorlama)
+          _uygula(pTop, pBottom);
+        }catch(_){} });
       }catch(_){}
     });
   }
