@@ -6098,10 +6098,20 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         window.newReport = newReport;
         // "➕ Boş Rapor" (Raporlarım): yeni boş rapor oluştur + doğrudan Rapor Editörü'nü aç (Google-Docs tarzı).
         async function yeniRaporVeEditor() {
+            // [FLASH FIX] newReport editörü kapatıp Raporlarım'ı render ediyor, SONRA ac() açıyor -> aradaki boşlukta
+            // Raporlarım bir an görünüyordu. Geçiş boyunca modal'ı AKTİF tut (XE.kapat __xEdGecis'te active'i kaldırmaz) +
+            // editör-root'u boşalt (eski içerik görünmesin) -> Raporlarım modal ARKASINDA render olur, görünmez.
+            var m = document.getElementById('editorModal');
+            var root = document.getElementById('editor-root');
             try {
+                window.__xEdGecis = true;
+                if (m) m.classList.add('active');
+                if (root) root.innerHTML = '';
                 await newReport();   // boş aktif rapor + havuzu temizle (kuyruk)
-                if (window.XEditor && window.XEditor.ac) { window.XEditor.ac({ fresh: true }); }   // editörü boş havuzda aç
+                if (m) m.classList.add('active');   // güvence (newReport içi bir yerde kaldırdıysa)
+                if (window.XEditor && window.XEditor.ac) { await window.XEditor.ac({ fresh: true }); }   // editörü boş havuzda aç
             } catch (e) { console.error('Yeni rapor+editör hatası:', e); }
+            finally { window.__xEdGecis = false; }
         }
         window.yeniRaporVeEditor = yeniRaporVeEditor;
 
@@ -15196,7 +15206,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     try{ if(window.__xEdRestoreIptalEt) window.__xEdRestoreIptalEt(); }catch(_){}
     try{ XE._kapatGen = XE._acGen||0; }catch(_){}
     try{ if(window.__xEdYukGizle) window.__xEdYukGizle(); }catch(_){}   /* gösterge varsa gizle (ayrı script -> window köprüsü) */
-    var m=document.getElementById('editorModal'); if(m){ m.classList.remove('active'); m.classList.remove('ed-tek-oge'); } try{ document.documentElement.classList.remove('x-ed-tam'); }catch(_){}   /* [KLAVYE FIX] editor X ile kapatilinca x-ed-tam ASILI KALMASIN (yoksa sonra panel/sayfa input'una odaklaninca backdrop paneli opak orter = regresyon) */ XE._tamBi=null; XE._tamLink=null; XE._dirty=false; try{ if(window.xBosAktifRaporuKapat) window.xBosAktifRaporuKapat(); }catch(_){}   /* [BOŞ RAPOR DEAKTİF] editör ✕ -> aktif rapor boşsa (havuz+kayıt boş) "● Açık" kalkar (kayıt listede kalır) */ };
+    var m=document.getElementById('editorModal'); if(m){ if(!window.__xEdGecis) m.classList.remove('active'); m.classList.remove('ed-tek-oge'); } try{ document.documentElement.classList.remove('x-ed-tam'); }catch(_){}   /* [YENİ RAPOR FLASH FIX] __xEdGecis açıkken (yeniRaporVeEditor geçişi) modal'ı GİZLEME -> Raporlarım bir an görünmesin */   /* [KLAVYE FIX] editor X ile kapatilinca x-ed-tam ASILI KALMASIN (yoksa sonra panel/sayfa input'una odaklaninca backdrop paneli opak orter = regresyon) */ XE._tamBi=null; XE._tamLink=null; XE._dirty=false; try{ if(window.xBosAktifRaporuKapat) window.xBosAktifRaporuKapat(); }catch(_){}   /* [BOŞ RAPOR DEAKTİF] editör ✕ -> aktif rapor boşsa (havuz+kayıt boş) "● Açık" kalkar (kayıt listede kalır) */ };
   // D3: editör "💾 Kaydet" -> panel snapshot rutinini (havuz+overlay) çağırır; indirmez. Başarıda kapatır.
   XE.kaydet = async function(){
     try{
