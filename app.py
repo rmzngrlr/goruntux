@@ -12763,6 +12763,34 @@ X_EDITOR_JS = r'''
     sc._dragScrollBound = true;
     sc.addEventListener('dragover', function(e){ if(_drag){ _dragY = e.clientY; } });
   }
+  // [TEPSİ SÜRÜKLE-BIRAK] Açık editörde iki bölüm arasına tepsi öğesi bırakma. Yalnız tray-drag'de
+  // (application/x-gx-tray) etkin; iç bölüm reorder'ı (_drag) ETKİLENMEZ. N = bırakma boşluğundan önceki
+  // .ed-card sayısı (havuz sırası ≈ görüntü sırası) -> __xTepsidenHavuzaEkle(payload, N). Hesap-gruplaması
+  // mevcut hesapları birleştirir (konum yok sayılır); yeni hesap/manuel öğe N konumuna gider.
+  function _edTrayDragMi(e){ try{ return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types||[], 'application/x-gx-tray')>=0; }catch(_){ return false; } }
+  function _edTrayDropKur(){
+    var sc = document.querySelector('#editorModal .preview-body');
+    if(!sc || sc._trayDropBound) return;
+    sc._trayDropBound = true;
+    var _N = null;
+    function _indTemizle(){ var k=sc.querySelectorAll('.ed-card.ed-tray-ust,.ed-card.ed-tray-alt'); for(var i=0;i<k.length;i++){ k[i].classList.remove('ed-tray-ust','ed-tray-alt'); } }
+    sc.addEventListener('dragover', function(e){
+      if(!_edTrayDragMi(e)) return;
+      e.preventDefault(); try{ e.dataTransfer.dropEffect='copy'; }catch(_){}
+      var kartlar=sc.querySelectorAll('.ed-card'); var idx=kartlar.length, y=e.clientY;
+      for(var i=0;i<kartlar.length;i++){ var r=kartlar[i].getBoundingClientRect(); if(y < r.top + r.height/2){ idx=i; break; } }
+      _N=idx; _indTemizle();
+      if(idx < kartlar.length) kartlar[idx].classList.add('ed-tray-ust'); else if(kartlar.length) kartlar[kartlar.length-1].classList.add('ed-tray-alt');
+    });
+    sc.addEventListener('dragleave', function(e){ if(!sc.contains(e.relatedTarget)){ _indTemizle(); _N=null; } });
+    sc.addEventListener('drop', function(e){
+      if(!_edTrayDragMi(e)) return;
+      e.preventDefault(); var N=_N; _indTemizle(); _N=null;
+      var payload=(window.__xTraySuruk||[]).slice();
+      if(!payload.length || N==null) return;
+      try{ if(typeof window.__xTepsidenHavuzaEkle==='function') window.__xTepsidenHavuzaEkle(payload, N); }catch(_){}
+    });
+  }
 
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   // [FAZ B] Satır-içi biçimde izin verilen span stil özellikleri: font-family, color, font-size.
@@ -13414,6 +13442,8 @@ body:not(.light-theme) .x-link-onizle .x-lo-yuk{color:#8899a6;}
 #editorModal .ed-plat:hover{background:rgba(21,101,192,0.06);}
 #editorModal .ed-plat:first-child{margin-top:4px;}
 #editorModal .ed-card{position:relative;background:#f6f8fa;border:1px solid #d0d7de;border-radius:12px;padding:14px 16px;margin:0 0 12px;scroll-margin-top:118px;}
+#editorModal .ed-card.ed-tray-ust{box-shadow:0 -4px 0 -1px #1d9bf0;}   /* [TEPSİ SÜRÜKLE-BIRAK] bu bölümün ÜSTÜNE bırakılacak */
+#editorModal .ed-card.ed-tray-alt{box-shadow:0 4px 0 -1px #1d9bf0;}    /* [TEPSİ SÜRÜKLE-BIRAK] en sona (son bölümün altına) bırakılacak */
 #editorModal .ed-card.ed-bolum-vurgu,#editorModal .ed-plat.ed-bolum-vurgu{animation:edBolumVurgu 1.5s ease;}
 @keyframes edBolumVurgu{0%{box-shadow:0 0 0 3px rgba(29,155,240,0);}16%{box-shadow:0 0 0 3px rgba(29,155,240,.9);}62%{box-shadow:0 0 0 3px rgba(29,155,240,.75);}100%{box-shadow:0 0 0 3px rgba(29,155,240,0);}}
 /* [BÖLÜM SIRALA] kart sağ-üst kümesi: [▲ sıra-no ▼] + ✕ Sil */
@@ -14861,6 +14891,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     try{ _mobilSeritKur(); }catch(e){}   // [DİK-MOBİL] şerit klavye-üstü odak dinleyicileri (bir kez)
     var m=document.getElementById('editorModal'); if(m && !opts.fresh) m.classList.add('active');   // [TİTREME FİX] TAZE açılışta modalı HENÜZ gösterme -> içerik _ciz ile hazır olunca göster (beyaz/"Yükleniyor" flaşı = göz kırpma yok). Yenileme (ekle/sil/taşı) zaten açık.
     _dragScrollKur();   // Faz 7: sürükleme kenar-otomatik-kaydırmasını bağla (bir kez)
+    _edTrayDropKur();   // [TEPSİ SÜRÜKLE-BIRAK] editöre tepsi öğesi bırakma hedefi (bir kez)
     _sagTikKur();       // SAĞ-TIK biçim paneli: başlık (tüm başlık) + metin seçimi (satır-içi) (bir kez)
     _klavyeKur();       // geri/ileri klavye kısayolları (bir kez)
     _raporAdiKur();     // [RAPOR ADI] üst çubuk inline ad alanı: dinleyiciler (bir kez) + mevcut adla doldur
