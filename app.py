@@ -13498,7 +13498,7 @@ X_EDITOR_JS = r'''
       el.addEventListener('click', function(){ try{ pb.scrollTo({top:st, behavior:'smooth'}); }catch(_){ pb.scrollTop=st; } _rScrollIsaretGizle(); });
       document.body.appendChild(el);
       setTimeout(function(){ try{ el.classList.add('acik'); }catch(_){} }, 20);   // fade-in (rAF gizli panede throttle olur -> setTimeout güvenli)
-      window.__scrMarkT=setTimeout(_rScrollIsaretGizle, 4500);   // ~4.5sn sonra sol
+      window.__scrMarkT=setTimeout(_rScrollIsaretGizle, 6000);   // ~6sn sonra sol
     }catch(_){}
   };
   XE._rScrollRestore = function(id){
@@ -13524,13 +13524,20 @@ X_EDITOR_JS = r'''
         }catch(_){}
       }
       _uygula();   // anında (ilk layout)
-      try{ XE._rScrollIsaret(id); }catch(_){}   // "Burada kalmıştınız" işaretini HEMEN göster (poll'u bekleme)
       var tries=0;
       var iv=setInterval(function(){   // görseller yüklendikçe scrollHeight değişir -> ~1sn yeniden-uygula; kullanıcı dokununca bırak
         tries++;
         if(_iptal){ clearInterval(iv); XE.__scrollRestoring=false; return; }
         _uygula();
         if(tries>=8){ clearInterval(iv); XE.__scrollRestoring=false; }
+      }, 120);
+      // "Burada kalmıştınız" işareti: SS görselleri async yüklenince scrollHeight büyür; maxS yeterince büyüyene kadar
+      // ayrı poll ile bekle, görünür olur olmaz TEK SEFER göster (eski kod t=0'da deneyip maxS<=40'a takılıp hiç göstermiyordu).
+      var _mTries=0, _mIv=setInterval(function(){
+        _mTries++;
+        if(_iptal){ clearInterval(_mIv); return; }   // kullanıcı kaydırdı -> işarete gerek yok
+        try{ var _pb2=_rPB(); if(_pb2 && (_pb2.scrollHeight-_pb2.clientHeight)>40){ XE._rScrollIsaret(id); clearInterval(_mIv); return; } }catch(_){}
+        if(_mTries>=25){ clearInterval(_mIv); }   // ~3sn sonra vazgeç (gerçekten kısa/boş rapor)
       }, 120);
     }catch(_){ XE.__scrollRestoring=false; }
   };
