@@ -5620,7 +5620,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var b = document.querySelector('.js-forcetray-btn'); if (!b) return;
             var on = xForceTrayMi();
             b.classList.toggle('aktif', on);
-            b.title = on ? 'Sosyal medya tekil eklemeleri TEPSİYE yazılıyor — kapatmak için tıkla' : 'Sosyal medya tekil eklemeleri Yakalama Tepsisine yaz (şu an doğrudan rapora)';
+            b.title = on ? 'Sosyal medya tekil eklemeleri TEPSİYE yazılıyor — kapatmak için tıkla' : 'Sosyal medya tekil eklemeleri Taslak Rafına yaz (şu an doğrudan rapora)';
         }
         window.xForceTrayDurumYansit = xForceTrayDurumYansit;
         function xForceTrayToggle(btn) {
@@ -5840,7 +5840,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 try { window.__xPoolDirty = false; } catch (e) {}
                 try { if (window.refreshStatus) window.refreshStatus(); } catch (e) {}
                 try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}
-                try { if (window.showToast) window.showToast(eklendi + ' yakalama Yakalama Tepsisine alındı — nereye ekleyeceğini seç.', 'success'); } catch (e) {}
+                try { if (window.showToast) window.showToast(eklendi + ' yakalama Taslak Rafına alındı — nereye ekleyeceğini seç.', 'success'); } catch (e) {}
                 return true;
             } catch (e) { return false; }
         }
@@ -5868,7 +5868,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             for (i = 0; i < silIdx.length; i++) { try { await fetch('/api/manual/delete/' + silIdx[i], { method: 'POST' }); } catch (e) {} }
             try { window.__xPoolDirty = true; } catch (e) {}
             try { var dk = document.querySelector('.ed-yak-dock'); if (dk) dk.style.display = 'flex'; if (window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}
-            try { if (window.showToast) showToast(yeni.length + ' sosyal yakalama Yakalama Tepsisine yazıldı (rapora değil).', 'success'); } catch (e) {}
+            try { if (window.showToast) showToast(yeni.length + ' sosyal yakalama Taslak Rafına yazıldı (rapora değil).', 'success'); } catch (e) {}
         }
         async function _xOtoKayitYapImpl() {
             if (!xOtoKayitAcik()) return;
@@ -9160,7 +9160,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                             <button class="ed-ikon-btn js-tema-btn" onclick="window.toggleTheme &amp;&amp; window.toggleTheme()" title="Temayı değiştir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg></button>
                             <button class="ed-ikon-btn js-fs-btn" onclick="window.toggleFullscreen &amp;&amp; window.toggleFullscreen()" title="Tam ekran"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3.5H3.5V7.5"/><path d="M12.5 3.5H16.5V7.5"/><path d="M7.5 16.5H3.5V12.5"/><path d="M12.5 16.5H16.5V12.5"/></svg></button>
                             <button class="ed-ikon-btn js-pwa-btn" onclick="window.xPwaYukleAc &amp;&amp; window.xPwaYukleAc()" title="Ana ekrana ekle"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="2.6" width="13.2" height="14.8" rx="2.6"/><path d="M10 7v5.2M7.4 9.6l2.6 2.6 2.6-2.6"/></svg></button>
-                            <button class="ed-ikon-btn js-forcetray-btn" onclick="window.xForceTrayToggle &amp;&amp; window.xForceTrayToggle(this)" title="Sosyal medya tekil eklemeleri Yakalama Tepsisine yaz (rapora değil)"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="8.5" height="8.5" rx="1.6"/><path d="M4 12.5V5.6A1.6 1.6 0 0 1 5.6 4h6.9"/></svg></button>
+                            <button class="ed-ikon-btn js-forcetray-btn" onclick="window.xForceTrayToggle &amp;&amp; window.xForceTrayToggle(this)" title="Sosyal medya tekil eklemeleri Taslak Rafına yaz (rapora değil)"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="8.5" height="8.5" rx="1.6"/><path d="M4 12.5V5.6A1.6 1.6 0 0 1 5.6 4h6.9"/></svg></button>
                         </div>
                     </div>
                     <button class="ed-ikon-btn ed-ik-indir ed-ik-paylas js-paylas-trig" onclick="window.xPaylasAc &amp;&amp; window.xPaylasAc('editor', this)" title="Paylaş — Word/PDF seç ve indir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v8.4"/><path d="M6.3 6.7L10 3l3.7 3.7"/><path d="M4.5 11.4v3.7a1.3 1.3 0 0 0 1.3 1.3h8.4a1.3 1.3 0 0 0 1.3-1.3v-3.7"/></svg></button>
@@ -15638,7 +15638,12 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var K=XE._galKumeler(B);
       XE._galAdlar=[]; XE._galTekil=[];
       var _rw=(root.clientWidth||0)-36, _cw=168, _gp=12;   // sütun sayısı N (kart ~168px); layout yoksa 6 + RO düzeltir
-      var N=(_rw>0)?Math.max(1, Math.floor((_rw+_gp)/(_cw+_gp))):6; XE._galLastN=N;
+      var N=(_rw>0)?Math.max(1, Math.floor((_rw+_gp)/(_cw+_gp))):6;
+      // [SATIR DOLDUR] N'i TOPLAM kart sayısıyla sınırla: tek satıra sığan set (ör. 7 kart) satırı TAM doldursun, sağda boş
+      // sütun kalmasın. Önceden floor-tabanlı N kart sayısından fazla çıkabiliyordu (7 kart, N=8 -> sağda boşluk + RO
+      // başlangıç render'dan SONRA N'i büyütüp "dolu açılıp daralma" yapıyordu). Çok kart varsa (kart>N) sınır etkisiz.
+      if(B.length>0) N=Math.min(N, B.length);
+      XE._galLastN=N;
       var flat=[];
       for(var n=0;n<K.length;n++){ var c=K[n], ad='';
         var _tk=(c.idx.length===1 && /^S\d+$/.test(String(c.key)));   // [TEKİL] tek öğe + S-anahtar -> TEKİL: başlık şeridi YOK (düz kart), 'Tekil' etiketi gösterilmez
@@ -15671,7 +15676,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       XE._galKumeDndKur(root);
       try{ if(XE.__galSegRO){ XE.__galSegRO.disconnect(); XE.__galSegRO=null; }   // ekran değişince N değişirse yeniden döşe
         var _sg=root.querySelector('.ed-gal-grid.ed-gal-kumeli');
-        if(_sg && window.ResizeObserver){ XE.__galSegRO=new ResizeObserver(function(){ clearTimeout(XE.__galSegT); XE.__galSegT=setTimeout(function(){ if(!(XE._galeriModu && XE._galKumeAcik())) return; var rr=document.getElementById('editor-root'); if(!rr) return; var w2=(rr.clientWidth||0)-36; var n2=(w2>0)?Math.max(1,Math.floor((w2+12)/(168+12))):6; if(n2!==XE._galLastN) XE._galeriCiz(); }, 110); }); XE.__galSegRO.observe(_sg); }
+        if(_sg && window.ResizeObserver){ XE.__galSegRO=new ResizeObserver(function(){ clearTimeout(XE.__galSegT); XE.__galSegT=setTimeout(function(){ if(!(XE._galeriModu && XE._galKumeAcik())) return; var rr=document.getElementById('editor-root'); if(!rr) return; var w2=(rr.clientWidth||0)-36; var n2=(w2>0)?Math.max(1,Math.floor((w2+12)/(168+12))):6; var _bl=(XE.belge&&XE.belge.birimler)?XE.belge.birimler.length:0; if(_bl>0) n2=Math.min(n2, _bl); if(n2!==XE._galLastN) XE._galeriCiz(); }, 110); }); XE.__galSegRO.observe(_sg); }   // [SATIR DOLDUR] n2'yi de kart sayısıyla sınırla: _galLastN (sınırlı) ile tutarlı -> gereksiz re-render/daralma yok (sonsuz döngü de olmaz)
       }catch(_){}
       return;
     }
@@ -15996,7 +16001,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     if(grpN>1){ sec.push({etiket:_galAyirIko+'<span class="ed-gal-ctx-ad">Kümeden çıkar (boş başlık)</span>', fn:function(){ XE._kumeTasi(i, '__yeni'); }}); }
     // 4) Tepsiye taşı + Sil
     sec.push({ayrac:true});
-    sec.push({etiket:'⧉ <span class="ed-gal-ctx-ad">Tepsiye taşı</span>', fn:function(){ XE._tepsiyeTasi(i); }});   // [GALERİ] bu kartı (bölümü) Yakalama Tepsisine taşı
+    sec.push({etiket:'⧉ <span class="ed-gal-ctx-ad">Rafa taşı</span>', fn:function(){ XE._tepsiyeTasi(i); }});   // [GALERİ] bu kartı (bölümü) Taslak Rafına taşı
     sec.push({etiket:_galSilIko+'Sil', danger:true, fn:function(){ if(unit) XE._galSmoothSil([unit]); }});
     return sec;
   };
@@ -16011,7 +16016,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         var n=(K[k]?K[k].idx.length:0);
         var _kunits=[]; if(K[k]){ for(var _z=0;_z<K[k].idx.length;_z++){ if(B[K[k].idx[_z]]) _kunits.push(B[K[k].idx[_z]]); } }   // [GALERİ] kümenin TÜM birimleri
         XE._galCtxGoster(e.clientX, e.clientY, [
-          {etiket:'⧉ Kümeyi tepsiye taşı ('+n+' kart)', fn:function(){ XE._tepsiyeTasiCoklu(_kunits); }},
+          {etiket:'⧉ Kümeyi Rafa taşı ('+n+' kart)', fn:function(){ XE._tepsiyeTasiCoklu(_kunits); }},
           {ayrac:true},
           {etiket:_galSilIko+'Kümeyi sil ('+n+' kart)', danger:true, fn:function(){ XE._galKumeSil(k); }}
         ]);
@@ -16340,7 +16345,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     function _desteDragImgTemizle(){ var d=document.getElementById('x-tray-dragimg'); if(d) d.remove(); }
     function _cizAna(bas,govde,alt){
       var arr=window.__xPdfYakTepsi||[];
-      var t=document.createElement('span'); t.textContent='Yakalananlar'; bas.appendChild(t);
+      var t=document.createElement('span'); t.textContent='Raftakiler'; bas.appendChild(t);
       var say=document.createElement('span'); say.className='ed-yak-say'; say.textContent=String(arr.length); bas.appendChild(say);
       // [TEPSİ ARAÇLAR] Tümünü seç (toggle) + Tümünü sil
       var _ara=document.createElement('div'); _ara.className='ed-yak-araclar';
@@ -16348,8 +16353,8 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var _bsec=document.createElement('button'); _bsec.type='button'; _bsec.className='ed-yak-tumsec'+(_tumSecili?' acik':''); _bsec.textContent='Tümü'; _bsec.title=_tumSecili?'Tüm seçimi kaldır':'Tümünü seç';
       _bsec.addEventListener('click',function(e){ e.stopPropagation(); var a=window.__xPdfYakTepsi||[]; var hepsi=(a.length>0 && _secSay()===a.length); for(var k=0;k<a.length;k++){ if(a[k]) a[k].sec=!hepsi; } _ciz(); });
       _ara.appendChild(_bsec);
-      var _bsil=document.createElement('button'); _bsil.type='button'; _bsil.className='ed-yak-tumsil'; _bsil.textContent='Tümünü sil'; _bsil.title='Tepsiyi boşalt';
-      _bsil.addEventListener('click',function(e){ e.stopPropagation(); var a=window.__xPdfYakTepsi||[]; if(!a.length) return; var _temizle=function(){ window.__xPdfYakTepsi=[]; _ciz(); }; if(typeof window.xConfirm==='function'){ window.xConfirm('Tepsideki '+a.length+' görseli tamamen sil?',{title:'Tümünü sil',okText:'Sil',danger:true}).then(function(ok){ if(ok) _temizle(); }); } else { if(window.confirm('Tepsideki '+a.length+' görseli sil?')) _temizle(); } });
+      var _bsil=document.createElement('button'); _bsil.type='button'; _bsil.className='ed-yak-tumsil'; _bsil.textContent='Tümünü sil'; _bsil.title='Rafı boşalt';
+      _bsil.addEventListener('click',function(e){ e.stopPropagation(); var a=window.__xPdfYakTepsi||[]; if(!a.length) return; var _temizle=function(){ window.__xPdfYakTepsi=[]; _ciz(); }; if(typeof window.xConfirm==='function'){ window.xConfirm('Raftaki '+a.length+' görseli tamamen sil?',{title:'Tümünü sil',okText:'Sil',danger:true}).then(function(ok){ if(ok) _temizle(); }); } else { if(window.confirm('Raftaki '+a.length+' görseli sil?')) _temizle(); } });
       _ara.appendChild(_bsil);
       bas.appendChild(_ara);
       for(var i=0;i<arr.length;i++){ (function(ix){
@@ -17577,7 +17582,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     function _yakalaBaslat(){   // PDF sayfası açıkken yakala butonu -> yerinde kırpma (modal yok), onay=Ekle (tepsiye)
       _aracSec('kirp'); _yakalaMod=true; _ogeSecMod=false; crop=null;   // [PDF YAKALA] BAŞTA SEÇİM YOK (temiz sayfa; kullanıcı ilk kutuyu çizer / Öğe Seç ile bloğa tıklar) — eski PDF SS mantığı
       _kirpBtnGoster(); cv.style.cursor=_imlecVarsayilan(); ciz();
-      if(window.showToast){ try{ window.showToast('Bölgeyi seçip “Ekle ✓” de — sağdaki tepside birikir.'); }catch(_){} }
+      if(window.showToast){ try{ window.showToast('Bölgeyi seçip “Ekle ✓” de — sağdaki Taslak Rafında birikir.'); }catch(_){} }
     }
     function _yakalaEkle(){   // seçili bölgeyi sayfadan (base) yüksek-çözde kırp -> tepsiye it; mod devam (tam-sayfa önerisi)
       if(!crop || crop.w<2 || crop.h<2){ if(window.showToast) window.showToast('Önce bir bölge seç.', 'danger'); return; }
@@ -17594,7 +17599,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       _kirpBtnGoster(); try{ window.__xYak&&window.__xYak.ciz(); }catch(_){}
       try{ var _sr=sar.getBoundingClientRect(), _cr=cv.getBoundingClientRect(), _bt=_cr.top+S(crop.y), _bb=_cr.top+S(crop.y+crop.h); if(_bb>_sr.bottom-16 || _bt<_sr.top+16){ sar.scrollTop += (_bt-(_sr.top+48)); } }catch(_){}   // yeni kutuyu görünür alana getir (uzun sayfada dilimlerken takip)
       ciz();
-      if(window.showToast){ try{ window.showToast('Eklendi · tepside '+window.__xPdfYakTepsi.length+' görsel'); }catch(_){} }
+      if(window.showToast){ try{ window.showToast('Eklendi · Rafta '+window.__xPdfYakTepsi.length+' görsel'); }catch(_){} }
     }
 
     // ---- stil yansıtma (seçili obje -> toolbar) ----
@@ -17631,7 +17636,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       bar=document.createElement('div'); bar.className='ed-yak-bar';
       var os=document.createElement('button'); os.type='button'; os.className='ed-yak-ogesec'; os.title='Öğe Seç: içerik bloğuna tıkla, kırpma kutusu otursun'; os.textContent='⊹ Öğe Seç';
       os.addEventListener('click', _ogeSecToggle); bar.appendChild(os);
-      var ek=document.createElement('button'); ek.type='button'; ek.className='ed-yak-ekle'; ek.textContent='Ekle ✓'; ek.title='Seçili bölgeyi tepsiye ekle';
+      var ek=document.createElement('button'); ek.type='button'; ek.className='ed-yak-ekle'; ek.textContent='Ekle ✓'; ek.title='Seçili bölgeyi Rafa ekle';
       ek.addEventListener('click', function(){ _yakalaEkle(); }); bar.appendChild(ek);
       ov.appendChild(bar); return bar;
     }
@@ -19444,7 +19449,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       h.push('<div class="ed-card'+(b.manual?' ed-card-man':'')+'" data-i="'+i+'">');
       // [BÖLÜM SIRALA] "✕ Sil"in hemen soluna: ▲ (yukarı) + düzenlenebilir SIRA NO (yaz+Enter) + ▼ (aşağı).
       // Silik (düşük opaklık), üstüne/kart-hover'da opak ("+" ekle butonu gibi). No = kartın 1-tabanlı sırası.
-      h.push('<div class="ed-kart-ust"><button class="ed-tepsiye" data-i="'+i+'" title="Bu bölümü Yakalama Tepsisine taşı — bölüm silinir, içeriği (başlık/görsel/metin/link) korunur" aria-label="Tepsiye taşı"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="8.5" height="8.5" rx="1.6"/><path d="M4 12.5V5.6A1.6 1.6 0 0 1 5.6 4h6.9"/></svg></button><span class="ed-sira" title="Bölümü taşı: ▲▼ ya da sıra no yaz (Enter)">'
+      h.push('<div class="ed-kart-ust"><button class="ed-tepsiye" data-i="'+i+'" title="Bu bölümü Taslak Rafına taşı — bölüm silinir, içeriği (başlık/görsel/metin/link) korunur" aria-label="Rafa taşı"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="8.5" height="8.5" rx="1.6"/><path d="M4 12.5V5.6A1.6 1.6 0 0 1 5.6 4h6.9"/></svg></button><span class="ed-sira" title="Bölümü taşı: ▲▼ ya da sıra no yaz (Enter)">'
         +'<button class="ed-sira-btn" data-i="'+i+'" data-yon="-1" title="Yukarı taşı"'+(i===0?' disabled':'')+'>&#9650;</button>'
         +'<input class="ed-sira-no" type="number" min="1" max="'+B.length+'" data-i="'+i+'" value="'+(i+1)+'" title="Sıra no yaz ve Enter">'
         +'<button class="ed-sira-btn" data-i="'+i+'" data-yon="1" title="Aşağı taşı"'+(i===B.length-1?' disabled':'')+'>&#9660;</button>'
@@ -19933,19 +19938,19 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
   XE._tepsiyeTasi = async function(bi){
     var B=XE.belge.birimler||[]; if(bi<0||bi>=B.length) return;
     var it=B[bi]&&B[bi].item;
-    if(!XE._bolumTepsiyePush(it)){ try{ if(window.showToast) window.showToast('Boş bölüm tepsiye gönderilemez.','warning'); }catch(_){} return; }
+    if(!XE._bolumTepsiyePush(it)){ try{ if(window.showToast) window.showToast('Boş bölüm Rafa gönderilemez.','warning'); }catch(_){} return; }
     _tepsiDockGoster();
     try{ await XE._sil(bi); }catch(_){}
-    try{ if(window.showToast) window.showToast('Bölüm Yakalama Tepsisine taşındı — içeriği korundu.','success'); }catch(_){}
+    try{ if(window.showToast) window.showToast('Bölüm Taslak Rafına taşındı — içeriği korundu.','success'); }catch(_){}
   };
   // [GALERİ] Birden çok bölümü (kart/küme) tepsiye taşı: boşları atla, dolu olanları push + _galSmoothSil ile sil (Geri Al'lı).
   XE._tepsiyeTasiCoklu = async function(units){
     if(!units || !units.length) return;
     var gonder=[]; for(var _gi=0;_gi<units.length;_gi++){ var u=units[_gi]; if(u && u.item && XE._bolumTepsiyePush(u.item)) gonder.push(u); }
-    if(!gonder.length){ try{ if(window.showToast) window.showToast('Boş bölüm(ler) tepsiye gönderilemez.','warning'); }catch(_){} return; }
+    if(!gonder.length){ try{ if(window.showToast) window.showToast('Boş bölüm(ler) Rafa gönderilemez.','warning'); }catch(_){} return; }
     _tepsiDockGoster();
     try{ XE._galSmoothSil(gonder); }catch(_){}
-    try{ if(window.showToast) window.showToast(gonder.length+' bölüm Yakalama Tepsisine taşındı.','success'); }catch(_){}
+    try{ if(window.showToast) window.showToast(gonder.length+' bölüm Taslak Rafına taşındı.','success'); }catch(_){}
   };
   try{ window.__xEdTepsiyeTasi = XE._tepsiyeTasi; }catch(_){}
   try{ window.__xEdTepsiyeTasiCoklu = XE._tepsiyeTasiCoklu; }catch(_){}
