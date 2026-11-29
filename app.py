@@ -2330,6 +2330,10 @@ HTML_TEMPLATE = """
         .x-gal-ikon { width: 28px; height: 28px; border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: center; background: var(--bg-card); color: var(--text-secondary, #8899a6); padding: 0; transition: all .12s ease; }
         .x-gal-ikon:hover { color: var(--accent-color); border-color: var(--accent-color); }
         .x-gal-sil:hover { color: #e0245e !important; border-color: #e0245e !important; }   /* [SİL] çöp kutusu hover -> ikon + çerçeve KIRMIZI */
+        .x-gal-kilit:hover { color: #e0a52e !important; border-color: #e0a52e !important; }   /* [KİLİT] hover -> amber */
+        .x-gal-kilit.aktif { color: #e0a52e; border-color: rgba(224,165,46,0.55); }   /* [KİLİT] kilitliyken toggle amber (kapalı asma kilit) */
+        .x-gal-kilit-rozet { position: absolute; bottom: 8px; left: 8px; z-index: 2; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: rgba(224,165,46,0.16); color: #e0a52e; border: 1px solid rgba(224,165,46,0.5); border-radius: 7px; pointer-events: none; }   /* [KİLİT] kalıcı rozet (hover gerekmez; alt-solda çakışmasız) */
+        .x-gal-kilit-rozet svg { width: 14px; height: 14px; }
         .x-gal-ikon svg { width: 15px; height: 15px; display: block; }
         .x-gal-yeni { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 176px; border: 2px dashed var(--border-color, rgba(136,153,166,0.45)); border-radius: 8px; color: var(--text-secondary, #8899a6); gap: 6px; transition: all .12s ease; }
         .x-gal-card:hover .x-gal-yeni { border-color: var(--accent-color); color: var(--accent-color); }
@@ -6306,6 +6310,19 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             return xSiraya(_raporuKapatImpl);
         }
         window.raporuKapat = raporuKapat;
+        // [EDİTÖR × = TAM KAPAT] Editör sağ-üst ×: ONAY sonra editörü + HAVUZU kapat (raporuKapat). Editör − (küçült)
+        // ise onaysız yalnız editörü kapatır (XE.kapat), havuz açık kalır. Aktif rapor yoksa × de yalnız editörü kapatır.
+        async function xEdTamKapat() {
+            try {
+                if (!(typeof xAktifRaporId === 'function' && xAktifRaporId())) {   // aktif rapor yok -> kapatılacak havuz yok, yalnız editörü kapat
+                    try { if (window.XEditor && window.XEditor.kapat) window.XEditor.kapat(); } catch (e) {}
+                    return;
+                }
+                if (!(await xConfirm('Rapor kapatılsın mı? Raporlarım bölümünde durur, silinmez.', { title: 'Raporu Kapat', okText: 'Kapat' }))) return;
+                return raporuKapat();
+            } catch (e) { try { if (window.XEditor && window.XEditor.kapat) window.XEditor.kapat(); } catch (_) {} }
+        }
+        window.xEdTamKapat = xEdTamKapat;
         // [SEKME-KAPAT = RAPOR-KAPAT] Bu SEKMEDE aktif rapor oturumu var mı? sessionStorage F5'te (aynı sekme)
         // kalır, sekme kapanınca silinir -> F5 ile yeni-sekme ayrımı. Dolu -> F5/devam; boş -> yeni sekme.
         function xSekmeOturumuVar() { try { return !!sessionStorage.getItem('x_active_report_id'); } catch (e) { return false; } }
@@ -6349,6 +6366,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         // Üst çubuktaki aktif rapor adını çift-tıkla yeniden adlandır.
         async function xAktifRaporAdiDegistir() {
             var id = xAktifRaporId(); if (!id) return;
+            try { var _ms = await window.XSavedReports.list(); var _mm = _ms.filter(function (x) { return x.id === id; })[0]; if (_mm && _mm.locked) { showToast('Bu rapor kilitli — adını değiştirmek için önce kilidi aç.', 'warning'); return; } } catch (e) {}   // [KİLİT]
             try {
                 var cur = window.__xActiveReportName || '';
                 var yeni = await xPrompt('Rapor adı:', cur, { title: 'Yeniden Adlandır', icon: _XSVG_KALEM, okText: 'Kaydet' });
@@ -6469,6 +6487,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         // Tek-renk (currentColor) SVG ikonlar -> kart indir/sil butonları temaya uyar.
         var _SVG_INDIR = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10"/><path d="M6 9.5l4 3.5 4-3.5"/><path d="M4.5 16.5h11"/></svg>';
         var _SVG_SIL = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6h11"/><path d="M8 6V4.5h4V6"/><path d="M6 6l.7 10h6.6L14 6"/><path d="M8.6 9v4M11.4 9v4"/></svg>';
+        var _SVG_KILIT_ACIK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="4.3" y="8.8" width="11.4" height="7.4" rx="1.7"/><path d="M7 8.8V6.4a3 3 0 0 1 5.8-1.1"/></svg>';
+        var _SVG_KILIT_KAPALI = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="4.3" y="8.8" width="11.4" height="7.4" rx="1.7"/><path d="M7 8.8V6.4a3 3 0 0 1 6 0V8.8"/></svg>';
         // Kart içerik önizlemesi (Google-Docs tarzı küçük sayfa). meta.preview yoksa (eski kayıt) bir kez
         // get() ile hesapla + updatedAt'e göre önbellekle (blob tekrar tekrar okunmasın).
         var _xOnizlemeCache = {};
@@ -6521,13 +6541,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 try { tarih = new Date(m.updatedAt || 0).toLocaleDateString('tr-TR'); } catch (e) { tarih = ''; }
                 var adEsc = escapeHtml(m.name || '(adsız)');
                 var aktif = (m.id === aktifId);
-                return '<div class="x-gal-card' + (aktif ? ' aktif' : '') + '" data-rid="' + m.id + '" onclick="xGalAc(event,this)" title="Aç">' +
+                return '<div class="x-gal-card' + (aktif ? ' aktif' : '') + (m.locked ? ' kilitli' : '') + '" data-rid="' + m.id + '" data-locked="' + (m.locked ? '1' : '0') + '" onclick="xGalAc(event,this)" title="Aç">' +
                     '<div class="x-gal-page">' +
                         '<input type="checkbox" class="x-sr-check x-gal-check" data-rid="' + m.id + '" onclick="event.stopPropagation()" onchange="xSrSecimKayit(this)" title="Seç (toplu işlem)">' +
                         (aktif ? '<span class="x-gal-rozet">● Açık</span>' : '') +
+                        (m.locked ? '<span class="x-gal-kilit-rozet" title="Kilitli — silme/adlandırma/değişiklik korumalı">' + _SVG_KILIT_KAPALI + '</span>' : '') +
                         '<div class="x-gal-pageinner">' + xGalOnizlemeHtml(previews[idx]) + '</div>' +
                         '<div class="x-gal-ara">' +
                             '<button class="x-gal-ikon js-paylas-trig" data-rid="' + m.id + '" onclick="xGalIndir(event,this)" title="İndir">' + _SVG_INDIR + '</button>' +
+                            '<button class="x-gal-ikon x-gal-kilit' + (m.locked ? ' aktif' : '') + '" data-rid="' + m.id + '" onclick="xGalKilit(event,this)" title="' + (m.locked ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/değişikliğe karşı') + '">' + (m.locked ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
                             '<button class="x-gal-ikon x-gal-sil" data-rid="' + m.id + '" onclick="xGalSil(event,this)" title="Sil">' + _SVG_SIL + '</button>' +
                         '</div>' +
                     '</div>' +
@@ -6564,6 +6586,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (ev) ev.stopPropagation();
             if (!el || el._xDuzenle) return;
             var id = el.dataset.rid;
+            if (xRaporKilitliSync(id)) { showToast('Bu rapor kilitli — adını değiştirmek için önce kilidi aç.', 'warning'); return; }
             var cur = (el.textContent || '').trim();
             el._xDuzenle = true;
             el.setAttribute('contenteditable', 'true');
@@ -6598,6 +6621,25 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             }
         }
         window.xGalAc = xGalAc; window.xGalIndir = xGalIndir; window.xGalSil = xGalSil; window.xGalRename = xGalRename;
+        // [KİLİT] Rapor kilidi: silme + adlandırma + üzerine-kaydetmeye karşı korur. İkon kart hover'ında; kilitliyken kalıcı rozet.
+        function xRaporKilitliSync(id){ try{ var c=document.querySelector('.x-gal-card[data-rid="'+id+'"]'); return !!(c && c.getAttribute('data-locked')==='1'); }catch(e){ return false; } }
+        window.xRaporKilitliSync = xRaporKilitliSync;
+        async function xGalKilit(ev, el){
+            if(ev) ev.stopPropagation();
+            if(!el) return;
+            var id = el.dataset.rid; if(!id) return;
+            var suKilit = xRaporKilitliSync(id);
+            try{
+                await window.XSavedReports.whenReady();
+                await xSiraya(function(){ return window.XSavedReports.setLock(id, !suKilit); });   // kuyruk: uçuştaki oto-kayıtla yarışmasın
+                showToast(!suKilit ? 'Rapor kilitlendi — silme/adlandırma/değişikliğe karşı korumalı.' : 'Kilit açıldı.', 'success');
+                await renderSavedReports();
+            }catch(e){ showToast('Kilit değiştirilemedi: ' + (e && e.message ? e.message : e), 'danger'); }
+        }
+        window.xGalKilit = xGalKilit;
+        // [KİLİT] Kilitli aktif rapora oto-kayıt/commit engellendiğinde (saveReport) throttle'lı uyarı.
+        var _xKilitUyarTS = 0;
+        window.__xKilitKayitUyar = function(){ try{ var n=Date.now(); if(n - _xKilitUyarTS < 4000) return; _xKilitUyarTS=n; if(typeof showToast==='function') showToast('Bu rapor kilitli — değişiklikler kaydedilmiyor. Düzenlemek için kilidi aç.', 'warning'); }catch(e){} };
         // --- Seçim eylem çubuğu (alttan belirir): Birleştir / İndir / Sil ---
         function xSecimIdler() {
             var chks = document.querySelectorAll('.x-sr-check:checked'); var ids = [];
@@ -6654,11 +6696,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         async function deleteSelectedReports() {
             var ids = xSecimIdler();
             if (!ids.length) { return; }
-            if (!(await xConfirm(ids.length + ' raporu silmek istediğine emin misin? Bu işlem geri alınamaz.', { title: 'Seçilenleri Sil', icon: _XSVG_COP, okText: 'Sil', danger: true }))) return;
-            for (var i = 0; i < ids.length; i++) {
-                try { await xSiraya((function (rid) { return function () { return _deleteSavedReportImpl(rid); }; })(ids[i])); } catch (e) {}
+            var silinecek = ids.filter(function (id) { return !xRaporKilitliSync(id); });   // [KİLİT] kilitlileri atla
+            var _atlanan = ids.length - silinecek.length;
+            if (!silinecek.length) { showToast(_atlanan + ' kilitli rapor — silinmedi (önce kilidi aç).', 'warning'); return; }
+            if (!(await xConfirm(silinecek.length + ' raporu silmek istediğine emin misin? Bu işlem geri alınamaz.', { title: 'Seçilenleri Sil', icon: _XSVG_COP, okText: 'Sil', danger: true }))) return;
+            for (var i = 0; i < silinecek.length; i++) {
+                try { await xSiraya((function (rid) { return function () { return _deleteSavedReportImpl(rid); }; })(silinecek[i])); } catch (e) {}
             }
-            showToast(ids.length + ' rapor silindi.', 'success');
+            showToast(silinecek.length + ' rapor silindi.' + (_atlanan ? ' (' + _atlanan + ' kilitli atlandı)' : ''), 'success');
             await renderSavedReports();
         }
         window.deleteSelectedReports = deleteSelectedReports;
@@ -6677,6 +6722,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             }
         }
         async function deleteSavedReport(id) {
+            if (xRaporKilitliSync(id)) { showToast('Bu rapor kilitli — silmek için önce kilidi aç.', 'warning'); return; }
             if (!(await xConfirm('Bu kayıtlı raporu silmek istediğine emin misin? Bu işlem geri alınamaz.', { title: 'Raporu Sil', icon: _XSVG_COP, okText: 'Sil', danger: true }))) return;
             return xSiraya(function () { return _deleteSavedReportImpl(id); });   // kuyruk: in-flight oto-kayıt BİTMİŞ olur -> silinen rapor dirilmez
         }
@@ -9230,7 +9276,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         </div>
                     </div>
                     <button class="ed-ikon-btn ed-ik-indir ed-ik-paylas js-paylas-trig" onclick="window.xPaylasAc &amp;&amp; window.xPaylasAc('editor', this)" title="Paylaş — Word/PDF seç ve indir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v8.4"/><path d="M6.3 6.7L10 3l3.7 3.7"/><path d="M4.5 11.4v3.7a1.3 1.3 0 0 0 1.3 1.3h8.4a1.3 1.3 0 0 0 1.3-1.3v-3.7"/></svg></button>
-                    <button class="ed-ikon-btn ed-ik-kapat" onclick="window.XEditor &amp;&amp; window.XEditor.kapat()" title="Kapat"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5.5 5.5l9 9"/><path d="M14.5 5.5l-9 9"/></svg></button>
+                    <button class="ed-ikon-btn ed-ik-kucult" onclick="window.XEditor &amp;&amp; window.XEditor.kapat()" title="Küçült — yalnız editörü kapat, havuz açık kalır"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 10h10"/></svg></button>
+                    <button class="ed-ikon-btn ed-ik-kapat" onclick="window.xEdTamKapat &amp;&amp; window.xEdTamKapat()" title="Kapat — editörü ve raporu kapat (rapor Raporlarım bölümünde durur, silinmez)"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5.5 5.5l9 9"/><path d="M14.5 5.5l-9 9"/></svg></button>
                 </div>
             </div>
             <div class="preview-body">
@@ -12429,6 +12476,10 @@ X_SAVED_REPORTS_JS = r'''
     var _hasId = (o.id!=null && o.id!=='');
     var _lookup = _hasId ? _getMeta(o.id) : _findByName(o.name);
     return _lookup.then(function(existing){
+      if (existing && existing.locked) {   // [KİLİT] kilitli rapor ÜZERİNE YAZILMAZ (oto-kayıt/commit dahil); kilit yalnız setLock ile açılır
+        try{ if(window.__xKilitKayitUyar) window.__xKilitKayitUyar(); }catch(e){}
+        return existing;
+      }
       var id = _hasId ? o.id : (existing ? existing.id : genId());
       var createdAt = existing ? (existing.createdAt||now) : now;
       // Ad: açıkça verildiyse onu kullan; verilmediyse (null) mevcut adı KORU (oto-kayıt ad göndermez).
@@ -12449,7 +12500,8 @@ X_SAVED_REPORTS_JS = r'''
       return _uniqueSlug(_slugify(_ad||'rapor'), id).then(function(_slug){
        return _buildPreview(o).then(function(_prev){
         var meta = { id:id, name:_ad, slug:_slug, createdAt:createdAt,
-                     updatedAt:now, itemCount:((o.items&&o.items.length)||0), preview:_prev };
+                     updatedAt:now, itemCount:((o.items&&o.items.length)||0), preview:_prev,
+                     locked:(existing && existing.locked) ? 1 : 0 };   // [KİLİT] oto-kayıtta koru (o.locked gönderilmez)
         // [PDF MOTORU veri-kaybi guard] gelen pdfs BOS ise mevcut depolanani KORU ({} ile ezme; reload yarisi/oto-kayit).
         var _pdfsGelen = (o.pdfs && Object.keys(o.pdfs).length) ? o.pdfs : null;
         var _pdfsP = _pdfsGelen ? Promise.resolve(_pdfsGelen) : (_hasId ? get(id).then(function(d){ return (d&&d.pdfs)||{}; }).catch(function(){ return {}; }) : Promise.resolve({}));
@@ -12516,18 +12568,31 @@ X_SAVED_REPORTS_JS = r'''
   }
   function remove(id){
     if(!_db) return Promise.resolve();
-    return new Promise(function(resolve){
-      try{
-        var tx=_tx([META,DATA],'readwrite');
-        tx.objectStore(META).delete(id); tx.objectStore(DATA).delete(id);
-        tx.oncomplete=function(){ resolve(); }; tx.onerror=function(){ resolve(); };
-      }catch(e){ resolve(); }
-    });
+    return _reqP(_tx(META,'readonly').objectStore(META).get(id)).then(function(meta){
+      if(meta && meta.locked) return { blocked:true };   // [KİLİT] kilitli rapor SİLİNMEZ (UI önce engeller; bu son güvenlik ağı)
+      return new Promise(function(resolve){
+        try{
+          var tx=_tx([META,DATA],'readwrite');
+          tx.objectStore(META).delete(id); tx.objectStore(DATA).delete(id);
+          tx.oncomplete=function(){ resolve(); }; tx.onerror=function(){ resolve(); };
+        }catch(e){ resolve(); }
+      });
+    }).catch(function(){ return; });
+  }
+  // [KİLİT] Raporu silme/adlandırma/üzerine-kaydetmeye karşı kilitle/aç. updatedAt DEĞİŞMEZ.
+  function setLock(id, locked){
+    if(!_db) return Promise.resolve(null);
+    return _reqP(_tx(META,'readonly').objectStore(META).get(id)).then(function(meta){
+      if(!meta) return null;
+      meta.locked = locked ? 1 : 0;
+      return new Promise(function(res){ try{ var tx=_tx(META,'readwrite'); tx.objectStore(META).put(meta); tx.oncomplete=function(){ res(meta); }; tx.onerror=function(){ res(meta); }; }catch(e){ res(meta); } });
+    }).catch(function(){ return null; });
   }
   function rename(id, newName){
     if(!_db) return Promise.resolve();
     return _reqP(_tx(META,'readonly').objectStore(META).get(id)).then(function(meta){
       if(!meta) return;
+      if(meta.locked) return meta;   // [KİLİT] kilitli raporun adı DEĞİŞMEZ (UI önce engeller)
       meta.name=(newName==null?'':newName).toString().trim(); meta.updatedAt=_now();
       // Faz 3: ad değişti -> slug'ı da güncelle (URL ada uyar).
       return _uniqueSlug(_slugify(meta.name||'rapor'), id).then(function(sl){
@@ -12572,7 +12637,7 @@ X_SAVED_REPORTS_JS = r'''
   window.XSavedReports={
     whenReady:function(){ return _readyPromise||Promise.resolve(); },
     save:saveReport, list:list, get:get, getBlob:getBlob,
-    remove:remove, rename:rename, purgeExpired:purgeExpired,
+    remove:remove, rename:rename, setLock:setLock, purgeExpired:purgeExpired,
     getBySlug:getBySlug, slugify:_slugify, buildPreview:_buildPreview, refreshPreview:refreshPreview
   };
   _readyPromise = openDb().then(function(db){ _db=db; try{ window.dispatchEvent(new CustomEvent('x-saved-reports-ready')); }catch(e){} });
