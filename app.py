@@ -6328,8 +6328,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     try { if (window.XEditor && window.XEditor.kapat) window.XEditor.kapat(); } catch (e) {}
                     return;
                 }
-                if (!(await xConfirm('Rapor kapatılsın mı? Raporlarım bölümünde durur, silinmez.', { title: 'Raporu Kapat', okText: 'Kapat' }))) return;
-                return raporuKapat();
+                return raporuKapat();   // [ONAY KALDIRILDI] oto-kayıt var -> kapatırken onay istenmez (kullanıcı 29 Kas); rapor Raporlarım'da durur
             } catch (e) { try { if (window.XEditor && window.XEditor.kapat) window.XEditor.kapat(); } catch (_) {} }
         }
         window.xEdTamKapat = xEdTamKapat;
