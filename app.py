@@ -5672,6 +5672,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             xAktifRaporCizgiCiz();
             try { if (typeof xEdRaporAdiDoldur === 'function') xEdRaporAdiDoldur(); } catch (e) {}   // [RAPOR ADI] editör input'u senkron
             if (id) { xUrlRaporaGuncelle(window.__xActiveReportSlug || '', !!urlReplace); }   // Faz 3: adres çubuğu /<slug>
+            try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor kuruldu -> tepsi Bu-Rapora-Ekle butonunu canli tazele (refresh gerekmez)
         }
         function xAktifRaporTemizle(urlReplace) {
             try { localStorage.removeItem('x_active_report_id'); sessionStorage.removeItem('x_active_report_id'); } catch (e) {}
@@ -5679,6 +5680,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             window.__xActiveReportName = ''; window.__xActiveReportSlug = ''; window.__openReportName = '';
             xAktifRaporCizgiCiz();
             xUrlRaporaGuncelle('', !!urlReplace);   // Faz 3: aktif yok -> '/'
+            try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor temizlendi -> tepsi butonlarini canli tazele (refresh gerekmez)
         }
         // Üst çubuk (aktif rapor adı + oto-kayıt durumu). Aktif rapor yoksa gizli.
         function xAktifRaporCizgiCiz() {
