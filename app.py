@@ -9160,7 +9160,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                             <button class="ed-ikon-btn js-tema-btn" onclick="window.toggleTheme &amp;&amp; window.toggleTheme()" title="Temayı değiştir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg></button>
                             <button class="ed-ikon-btn js-fs-btn" onclick="window.toggleFullscreen &amp;&amp; window.toggleFullscreen()" title="Tam ekran"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3.5H3.5V7.5"/><path d="M12.5 3.5H16.5V7.5"/><path d="M7.5 16.5H3.5V12.5"/><path d="M12.5 16.5H16.5V12.5"/></svg></button>
                             <button class="ed-ikon-btn js-pwa-btn" onclick="window.xPwaYukleAc &amp;&amp; window.xPwaYukleAc()" title="Ana ekrana ekle"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="2.6" width="13.2" height="14.8" rx="2.6"/><path d="M10 7v5.2M7.4 9.6l2.6 2.6 2.6-2.6"/></svg></button>
-                            <button class="ed-ikon-btn js-forcetray-btn" onclick="window.xForceTrayToggle &amp;&amp; window.xForceTrayToggle(this)" title="Sosyal medya tekil eklemeleri Yakalama Tepsisine yaz (rapora değil)"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2.2-6h9.6L17 12"/><path d="M3 12v3.4h14V12"/><path d="M3 12h4l1 1.6h4l1-1.6h4"/><path d="M10 2.4v4.1M8.1 4.7L10 6.6l1.9-1.9"/></svg></button>
+                            <button class="ed-ikon-btn js-forcetray-btn" onclick="window.xForceTrayToggle &amp;&amp; window.xForceTrayToggle(this)" title="Sosyal medya tekil eklemeleri Yakalama Tepsisine yaz (rapora değil)"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="8.5" height="8.5" rx="1.6"/><path d="M4 12.5V5.6A1.6 1.6 0 0 1 5.6 4h6.9"/></svg></button>
                         </div>
                     </div>
                     <button class="ed-ikon-btn ed-ik-indir ed-ik-paylas js-paylas-trig" onclick="window.xPaylasAc &amp;&amp; window.xPaylasAc('editor', this)" title="Paylaş — Word/PDF seç ve indir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v8.4"/><path d="M6.3 6.7L10 3l3.7 3.7"/><path d="M4.5 11.4v3.7a1.3 1.3 0 0 0 1.3 1.3h8.4a1.3 1.3 0 0 0 1.3-1.3v-3.7"/></svg></button>
@@ -16259,7 +16259,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var govde=document.createElement('div'); govde.className='ed-yak-liste'; panel.appendChild(govde);
       var alt=document.createElement('div'); alt.className='ed-yak-altlar'; panel.appendChild(alt);
       d.appendChild(panel);
-      d.addEventListener('mouseenter', _genislet);
+      tab.addEventListener('mouseenter', _genislet);   // [TEPSİ AÇILIŞ] yalnız YEŞİL tab'a gelince aç (tüm dock-sütununa değil)
       d.addEventListener('mouseleave', function(){ if(_view==='ana') _daraltPlanla(); });
       if(!_disTik){ _disTik=true; document.addEventListener('mousedown', function(e){ var dk=document.querySelector('.ed-yak-dock'); if(dk && dk.classList.contains('genis') && !dk.contains(e.target)){ _daralt(); } }, true); }
       document.body.appendChild(d); try{ _tarafUygula(); }catch(_){}   // [TEPSİ TARAFI] kayıtlı sağ/sol uygula
@@ -16335,7 +16335,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         var no=document.createElement('span'); no.className='ed-yak-no'; no.textContent=String(ix+1); it.appendChild(no);
         var sil=document.createElement('button'); sil.className='ed-yak-sil'; sil.type='button'; sil.textContent='×'; sil.title='Kaldır';
         sil.addEventListener('click',function(e){ e.stopPropagation(); var a=window.__xPdfYakTepsi||[]; a.splice(ix,1); _ciz(); }); it.appendChild(sil);
-        it.addEventListener('dragstart',function(e){ _suruk=ix; _dropPos=null; it.classList.add('suruk');
+        it.addEventListener('dragstart',function(e){
+          if(e.target && e.target.closest && e.target.closest('.ed-yak-sec,.ed-yak-sil')){ e.preventDefault(); return; }   // [FIX] seçim(✓)/sil(×) butonundan drag BAŞLATMA (tıklarken kazara reorder/tepeye-atma olmasın)
+          _suruk=ix; _dropPos=null; it.classList.add('suruk');
           var a=window.__xPdfYakTepsi||[]; var secili=a.filter(function(x){ return x && x.sec!==false; });
           var payload=(a[ix] && a[ix].sec!==false && secili.length>0) ? secili : (a[ix]?[a[ix]]:[]);   // sürüklenen seçiliyse TÜM seçili set; değilse yalnız o
           window.__xTraySuruk=payload;   // [SÜRÜKLE-BIRAK] dış hedefler (editör/panel havuz) buradan okur
