@@ -16280,9 +16280,12 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       tab.addEventListener('mouseenter', _genislet);   // [TEPSİ AÇILIŞ] yalnız YEŞİL tab'a gelince aç (tüm dock-sütununa değil)
       d.addEventListener('mouseleave', function(){ if(_view==='ana') _daraltPlanla(); });
       // [GALERİ -> TEPSİ] Galeri kart/küme sürüklemesini dock üzerine bırak -> tepsiye taşı (sağ-tık "Tepsiye taşı" motoruyla AYNI).
-      d.addEventListener('dragover', function(e){ if(!_galTrayMarkerVar(e)) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='copy'; }catch(_){} d.classList.add('gal-drop-hover'); _genislet(); });
+      // ⚠dropEffect='move' OLMALI: galeri dragstart effectAllowed='move' -> 'copy' ile UYUMSUZ (tarayıcı drop'u reddeder, drop
+      // olayı HİÇ tetiklenmez, dragend 'none' ile biter). dragenter'da da preventDefault (bazı tarayıcılar drop için şart).
+      d.addEventListener('dragenter', function(e){ if(!_galTrayMarkerVar(e)) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} d.classList.add('gal-drop-hover'); _genislet(); });
+      d.addEventListener('dragover', function(e){ if(!_galTrayMarkerVar(e)) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} d.classList.add('gal-drop-hover'); _genislet(); });
       d.addEventListener('dragleave', function(e){ if(!_galTrayMarkerVar(e)) return; try{ if(!d.contains(e.relatedTarget)) d.classList.remove('gal-drop-hover'); }catch(_){} });
-      d.addEventListener('drop', function(e){ if(!_galTrayMarkerVar(e)) return; e.preventDefault(); d.classList.remove('gal-drop-hover'); var u=window.__xGalTepsiSuruk; window.__xGalTepsiSuruk=null; if(u && u.length){ try{ if(window.__xEdTepsiyeTasiCoklu) window.__xEdTepsiyeTasiCoklu(u); }catch(_){} } });
+      d.addEventListener('drop', function(e){ if(!_galTrayMarkerVar(e)) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} d.classList.remove('gal-drop-hover'); var u=window.__xGalTepsiSuruk; window.__xGalTepsiSuruk=null; if(u && u.length){ try{ if(window.__xEdTepsiyeTasiCoklu) window.__xEdTepsiyeTasiCoklu(u); }catch(_){} } });
       if(!_disTik){ _disTik=true; document.addEventListener('mousedown', function(e){ var dk=document.querySelector('.ed-yak-dock'); if(dk && dk.classList.contains('genis') && !dk.contains(e.target)){ _daralt(); } }, true); }
       document.body.appendChild(d); try{ _tarafUygula(); }catch(_){}   // [TEPSİ TARAFI] kayıtlı sağ/sol uygula
       try{ if(window.__xEdStilEnjekte) window.__xEdStilEnjekte(); }catch(_){} try{ if(window.__xEdTooltipKur) window.__xEdTooltipKur(); }catch(_){}   // [YAKALAMA TEPSİSİ] editör CSS'ini (#ed-tip) global enjekte et SONRA temalı tooltip (editör açılmasa da çalışsın)
