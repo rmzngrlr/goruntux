@@ -5689,12 +5689,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try {
                 var id = xAktifRaporId();
                 if (!id) return;
-                var poolLen = 0;
-                try { var pd = await fetch('/api/pool/data').then(function (r) { return r.json(); }); poolLen = (pd && pd.items && pd.items.length) || 0; } catch (e) {}
-                if (poolLen > 0) return;   // havuzda içerik var -> gerçek rapor, dokunma
+                // [TIMING FIX] Editörde silinen bölüm debounce'lu autosave ile HENÜZ yazılmamış olabilir -> ilk
+                // kapatışta bayat "dolu" görünürdü (kullanıcı: 2. aç-kapada kapanıyordu). Önce bekleyen kaydı FLUSH
+                // et (mevcut editör durumu kayda persist), SONRA KAYDA bak. Havuz (staging) bayat kalabildiği için
+                // artık havuza DEĞİL, flush sonrası güncel KAYDA (items/manualClusters) bakıyoruz.
+                try { if (typeof window.xOtoKayitFlush === 'function') await window.xOtoKayitFlush(); } catch (e) {}
+                if (xAktifRaporId() !== id) return;   // flush sırasında aktif rapor değiştiyse dokunma
                 var rec = null; try { rec = await window.XSavedReports.get(id); } catch (e) {}
                 var dolu = !!(rec && ((rec.items && rec.items.length) || (rec.manualClusters && rec.manualClusters.length)));
-                if (dolu) return;   // kayıt dolu -> dokunma
+                if (dolu) return;   // kayıt (flush sonrası) dolu -> gerçek rapor, dokunma
                 xAktifRaporTemizle(true);   // boş + editör kapandı -> aktiflikten düşür (kayıt listede kalır)
                 try { await renderSavedReports(); } catch (e) {}
             } catch (e) {}
