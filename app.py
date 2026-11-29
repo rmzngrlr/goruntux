@@ -5682,6 +5682,24 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             xUrlRaporaGuncelle('', !!urlReplace);   // Faz 3: aktif yok -> '/'
             try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor temizlendi -> tepsi butonlarini canli tazele (refresh gerekmez)
         }
+        // [BOŞ RAPOR DEAKTİF] Editör kapanınca aktif rapor HİÇ bölüm taşımıyorsa (havuz boş + kayıt boş) aktiflikten
+        // düşür -> Raporlarım'da "● Açık" KALMASIN (kullanıcı: boş rapor açıp bölüm eklemeden kapattıysa açık görülmesin).
+        // Kayıt listede KALIR (silme yok; kullanıcı kararı "sadece Açık kalksın"). İçerik VARSA (havuz/kayıt dolu) DOKUNMAZ.
+        async function xBosAktifRaporuKapat() {
+            try {
+                var id = xAktifRaporId();
+                if (!id) return;
+                var poolLen = 0;
+                try { var pd = await fetch('/api/pool/data').then(function (r) { return r.json(); }); poolLen = (pd && pd.items && pd.items.length) || 0; } catch (e) {}
+                if (poolLen > 0) return;   // havuzda içerik var -> gerçek rapor, dokunma
+                var rec = null; try { rec = await window.XSavedReports.get(id); } catch (e) {}
+                var dolu = !!(rec && ((rec.items && rec.items.length) || (rec.manualClusters && rec.manualClusters.length)));
+                if (dolu) return;   // kayıt dolu -> dokunma
+                xAktifRaporTemizle(true);   // boş + editör kapandı -> aktiflikten düşür (kayıt listede kalır)
+                try { await renderSavedReports(); } catch (e) {}
+            } catch (e) {}
+        }
+        window.xBosAktifRaporuKapat = xBosAktifRaporuKapat;
         // Üst çubuk (aktif rapor adı + oto-kayıt durumu). Aktif rapor yoksa gizli.
         function xAktifRaporCizgiCiz() {
             var bar = document.getElementById('x-aktif-rapor-bar');
@@ -14895,7 +14913,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     try{ if(window.__xEdRestoreIptalEt) window.__xEdRestoreIptalEt(); }catch(_){}
     try{ XE._kapatGen = XE._acGen||0; }catch(_){}
     try{ if(window.__xEdYukGizle) window.__xEdYukGizle(); }catch(_){}   /* gösterge varsa gizle (ayrı script -> window köprüsü) */
-    var m=document.getElementById('editorModal'); if(m){ m.classList.remove('active'); m.classList.remove('ed-tek-oge'); } try{ document.documentElement.classList.remove('x-ed-tam'); }catch(_){}   /* [KLAVYE FIX] editor X ile kapatilinca x-ed-tam ASILI KALMASIN (yoksa sonra panel/sayfa input'una odaklaninca backdrop paneli opak orter = regresyon) */ XE._tamBi=null; XE._tamLink=null; XE._dirty=false; };
+    var m=document.getElementById('editorModal'); if(m){ m.classList.remove('active'); m.classList.remove('ed-tek-oge'); } try{ document.documentElement.classList.remove('x-ed-tam'); }catch(_){}   /* [KLAVYE FIX] editor X ile kapatilinca x-ed-tam ASILI KALMASIN (yoksa sonra panel/sayfa input'una odaklaninca backdrop paneli opak orter = regresyon) */ XE._tamBi=null; XE._tamLink=null; XE._dirty=false; try{ if(window.xBosAktifRaporuKapat) window.xBosAktifRaporuKapat(); }catch(_){}   /* [BOŞ RAPOR DEAKTİF] editör ✕ -> aktif rapor boşsa (havuz+kayıt boş) "● Açık" kalkar (kayıt listede kalır) */ };
   // D3: editör "💾 Kaydet" -> panel snapshot rutinini (havuz+overlay) çağırır; indirmez. Başarıda kapatır.
   XE.kaydet = async function(){
     try{
