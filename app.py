@@ -19986,9 +19986,11 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     try{ var _kcBtn=document.getElementById('ed-kucult'); if(_kcBtn){ var _edBos=!((XE.belge.birimler||[]).length); _kcBtn.disabled=_edBos; _kcBtn.title=_edBos?'Küçült — rapor boş (önce bir bölüm ekle)':'Küçült — yalnız editörü kapat, havuz açık kalır'; } }catch(_){}
     // [scroll zıplamasını önle]: saklanan scroll varsa geri koy (re-render tepeye zıplamasın).
     if(_savedScroll!=null){ var _pb1=document.querySelector('#editorModal .preview-body'); if(_pb1){ try{ _pb1.scrollTop=_savedScroll; }catch(e){} } _savedScroll=null; }
-    // [RAPOR SCROLL HAFIZA] Rapor DEĞİŞTİYSE (farklı rapor açıldı / kapatılıp tekrar açıldı -> XE.kapat sonId'yi sıfırlar)
-    // kaydedilen konuma götür + "Burada kalmıştınız" işareti. Aynı rapor re-render'ında (ekle/sil) DOKUNMA (_savedScroll yeter).
-    try{ var _rid=''; try{ _rid=(window.xAktifRaporId&&window.xAktifRaporId())||''; }catch(_){} if(_rid && _rid!==XE.__scrollSonId){ XE.__scrollSonId=_rid; XE.__scrollRestoring=true; XE._rScrollRestore(_rid); } }catch(_){}
+    // [RAPOR SCROLL HAFIZA] Rapor DEĞİŞTİYSE (farklı rapor açıldı / kapatılıp tekrar açıldı -> XE.kapat sonId'yi sıfırlar):
+    // rapor DAİMA EN ÜSTTEN açılır (otomatik gidiş yok) + "Burada kalmıştınız" işareti gösterilir (tıkla->kayıtlı konum).
+    // ⚠ _savedScroll (yukarıda 19988) ÖNCEKİ raporun scroll'unu taşıyabiliyor -> rapor değişiminde scrollTop'u ZORLA 0 yap
+    // (onu ez). Aynı rapor re-render'ında (ekle/sil) bu dal çalışmaz -> _savedScroll meşru (scroll korunur).
+    try{ var _rid=''; try{ _rid=(window.xAktifRaporId&&window.xAktifRaporId())||''; }catch(_){} if(_rid && _rid!==XE.__scrollSonId){ XE.__scrollSonId=_rid; XE.__scrollRestoring=true; try{ var _pbT=document.querySelector('#editorModal .preview-body'); if(_pbT) _pbT.scrollTop=0; }catch(_){} XE._rScrollRestore(_rid); } }catch(_){}
 
     root.querySelectorAll('.ed-h2').forEach(function(el){
       el.addEventListener('focus', function(){ var bi=+el.getAttribute('data-i'); XE._seritSekmeCtx('b',{kind:'h2',bi:bi}); XE._alanOdak(); });
