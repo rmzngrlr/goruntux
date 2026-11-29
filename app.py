@@ -3523,7 +3523,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var m = btn.parentElement.querySelector('.ayar-menu'); if (!m) return;
                 var acik = (m.style.display === 'flex');
                 var hepsi = document.querySelectorAll('.ayar-menu'); for (var i = 0; i < hepsi.length; i++) { hepsi[i].style.display = 'none'; }
-                if (!acik) { xTemaUygula(); _fsIkonGuncelle(); m.style.display = 'flex'; }
+                if (!acik) { xTemaUygula(); _fsIkonGuncelle(); try { xForceTrayDurumYansit(); } catch (e) {} m.style.display = 'flex'; }   // [FORCE TRAY] menü açılınca toggle durumunu yansıt
             } catch(e) {}
         }
         window.toggleAyarMenu = toggleAyarMenu;
@@ -5611,6 +5611,39 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         }
         function xAktifRaporId() { try { return localStorage.getItem('x_active_report_id') || ''; } catch (e) { return ''; } }
         window.xAktifRaporId = xAktifRaporId;
+        // [FORCE TRAY] Rapora-ozel: force-tray ACIKken (editor Ayarlar menusu toggle) o rapor acikken gelen TEKIL
+        // sosyal-medya yakalamalari (gercek-platform linki; xmanual:// editor-ici DEGIL) dogrudan rapora degil
+        // Yakalama Tepsisine yazilir. Bayrak localStorage x_force_tray_<id>. Rapor-matik (status!=idle) HARIC.
+        function xForceTrayMi() { var id = xAktifRaporId(); if (!id) return false; try { return localStorage.getItem('x_force_tray_' + id) === '1'; } catch (e) { return false; } }
+        window.xForceTrayMi = xForceTrayMi;
+        function xForceTrayDurumYansit() {
+            var b = document.querySelector('.js-forcetray-btn'); if (!b) return;
+            var on = xForceTrayMi();
+            b.classList.toggle('aktif', on);
+            b.title = on ? 'Sosyal medya tekil eklemeleri TEPSİYE yazılıyor — kapatmak için tıkla' : 'Sosyal medya tekil eklemeleri Yakalama Tepsisine yaz (şu an doğrudan rapora)';
+        }
+        window.xForceTrayDurumYansit = xForceTrayDurumYansit;
+        function xForceTrayToggle(btn) {
+            var id = xAktifRaporId();
+            if (!id) { if (typeof showToast === 'function') showToast('Önce bir rapor açın.', 'warning'); return; }
+            var on = !xForceTrayMi();
+            try { localStorage.setItem('x_force_tray_' + id, on ? '1' : '0'); } catch (e) {}
+            if (on) { try { xForceTraySeed(); } catch (e) {} }   // şu anki gerçek-link içeriği "görülen" say -> mevcut rapor içeriği divert edilmesin
+            xForceTrayDurumYansit();
+            if (typeof showToast === 'function') showToast(on ? 'Bundan sonra sosyal medya eklemeleri TEPSİYE yazılacak.' : 'Sosyal medya eklemeleri yine doğrudan rapora eklenecek.', 'success');
+        }
+        window.xForceTrayToggle = xForceTrayToggle;
+        // "görülen" = raporun mevcut GERÇEK-link seti; yeni gelen gerçek-link bunda yoksa = dış yakalama -> divert.
+        var __xForceTrayGorulen = {}, __xForceTrayGorulenId = '';
+        function xForceTraySeed() {
+            var id = xAktifRaporId(); __xForceTrayGorulenId = '';   // fetch bitene kadar "seed yok" -> divert BU ARALIKTA çalışmaz (lazy-seed)
+            fetch('/api/pool/data').then(function (r) { return r.json(); }).then(function (pd) {
+                if (xAktifRaporId() !== id) return;
+                var g = {}, its = (pd && pd.items) || [];
+                for (var i = 0; i < its.length; i++) { var lk = its[i].link || ''; if (lk && String(lk).toLowerCase().indexOf('xmanual://') !== 0) g[lk] = 1; }
+                __xForceTrayGorulen = g; __xForceTrayGorulenId = id;
+            }).catch(function () {});
+        }
         // [VERİ KAYBI FİX K3/#9] AÇIK boşaltma onayını (Sıfırla/son öğe silme) rapor-id'ye BAĞLA -> başka raporun
         // snapshot'ı 10sn penceresinde yanlışlıkla boşla ezilmesin. Kayıtlı id yoksa (eski) eski davranış korunur.
         function xBosaltOnayVer() { try { window.__xOtoKayitBosaltOnayTS = Date.now(); window.__xOtoKayitBosaltOnayId = xAktifRaporId(); } catch (e) {} }
@@ -5813,6 +5846,30 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         }
         window._xHavuzuTepsiyeTasi = _xHavuzuTepsiyeTasi;
 
+        // [FORCE TRAY] Aktif rapor + force-tray AÇIK iken: havuza gelen YENİ gerçek-platform (sosyal) yakalamayı
+        // (görülen sette OLMAYAN; xmanual:// editör-içi DEĞİL) rapora yazma; Yakalama Tepsisine taşı + havuzdan sil.
+        // __xForceTrayGorulen = raporun mevcut gerçek-link içeriği (seed'li). İlk çağrı/başka rapor -> baz al, divert YOK.
+        async function _xForceTrayDivert(id) {
+            if (!window.XLocalImages || !window.__xYak) return;
+            var pd = null; try { pd = await fetch('/api/pool/data').then(function (r) { return r.json(); }); } catch (e) { return; }
+            var its = (pd && pd.items) || [], realNow = {}, i, lk;
+            for (i = 0; i < its.length; i++) { lk = its[i].link || ''; if (lk && String(lk).toLowerCase().indexOf('xmanual://') !== 0) realNow[lk] = its[i]; }
+            if (__xForceTrayGorulenId !== id) { __xForceTrayGorulen = {}; for (var ks in realNow) __xForceTrayGorulen[ks] = 1; __xForceTrayGorulenId = id; return; }   // seed (baz), divert YOK
+            var yeni = []; for (var k2 in realNow) { if (!__xForceTrayGorulen[k2]) yeni.push(k2); }
+            if (!yeni.length) return;
+            var silIdx = [];
+            for (i = 0; i < yeni.length; i++) {
+                lk = yeni[i]; var it = realNow[lk], b64 = '';
+                try { b64 = (window.XLocalImages.getBase64 ? (window.XLocalImages.getBase64(lk) || '') : ''); } catch (e) {}
+                try { window.__xPdfYakTepsi = window.__xPdfYakTepsi || []; window.__xPdfYakTepsi.push({ b64: b64, mime: 'image/png', title: (it.title || ''), link: lk, sec: true }); } catch (e) {}
+                if (it.index != null) silIdx.push(it.index);
+            }
+            silIdx.sort(function (a, b) { return b - a; });   // DESC -> pozisyon kaymaz
+            for (i = 0; i < silIdx.length; i++) { try { await fetch('/api/manual/delete/' + silIdx[i], { method: 'POST' }); } catch (e) {} }
+            try { window.__xPoolDirty = true; } catch (e) {}
+            try { var dk = document.querySelector('.ed-yak-dock'); if (dk) dk.style.display = 'flex'; if (window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}
+            try { if (window.showToast) showToast(yeni.length + ' sosyal yakalama Yakalama Tepsisine yazıldı (rapora değil).', 'success'); } catch (e) {}
+        }
         async function _xOtoKayitYapImpl() {
             if (!xOtoKayitAcik()) return;
             // [VERİ KAYBI FİX] Yükleme/uzlaştırma bitene kadar ERTELE: overlay snapshot'tan geri kurulmadan
@@ -5846,6 +5903,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         }
                     }
                     try { xStandartStiliUygula(); } catch (e) {}
+                }
+                else if (xForceTrayMi() && window.__xYak) {   // [FORCE TRAY] aktif rapor VAR + bu raporda force-tray AÇIK -> yeni sosyal yakalamayı tepsiye divert (Rapor'matik HARİÇ)
+                    var _stF = null; try { _stF = await fetch('/api/status').then(function (r) { return r.json(); }); } catch (e) {}
+                    var _rmF = !!(_stF && _stF.status && _stF.status !== 'idle');
+                    if (!_rmF) { try { await _xForceTrayDivert(id); } catch (e) {} }
                 }
                 var ad = window.__xActiveReportName || '';
                 xOtoKayitDurum('kaydediliyor');
@@ -9098,6 +9160,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                             <button class="ed-ikon-btn js-tema-btn" onclick="window.toggleTheme &amp;&amp; window.toggleTheme()" title="Temayı değiştir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg></button>
                             <button class="ed-ikon-btn js-fs-btn" onclick="window.toggleFullscreen &amp;&amp; window.toggleFullscreen()" title="Tam ekran"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3.5H3.5V7.5"/><path d="M12.5 3.5H16.5V7.5"/><path d="M7.5 16.5H3.5V12.5"/><path d="M12.5 16.5H16.5V12.5"/></svg></button>
                             <button class="ed-ikon-btn js-pwa-btn" onclick="window.xPwaYukleAc &amp;&amp; window.xPwaYukleAc()" title="Ana ekrana ekle"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="2.6" width="13.2" height="14.8" rx="2.6"/><path d="M10 7v5.2M7.4 9.6l2.6 2.6 2.6-2.6"/></svg></button>
+                            <button class="ed-ikon-btn js-forcetray-btn" onclick="window.xForceTrayToggle &amp;&amp; window.xForceTrayToggle(this)" title="Sosyal medya tekil eklemeleri Yakalama Tepsisine yaz (rapora değil)"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2.2-6h9.6L17 12"/><path d="M3 12v3.4h14V12"/><path d="M3 12h4l1 1.6h4l1-1.6h4"/><path d="M10 2.4v4.1M8.1 4.7L10 6.6l1.9-1.9"/></svg></button>
                         </div>
                     </div>
                     <button class="ed-ikon-btn ed-ik-indir ed-ik-paylas js-paylas-trig" onclick="window.xPaylasAc &amp;&amp; window.xPaylasAc('editor', this)" title="Paylaş — Word/PDF seç ve indir"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v8.4"/><path d="M6.3 6.7L10 3l3.7 3.7"/><path d="M4.5 11.4v3.7a1.3 1.3 0 0 0 1.3 1.3h8.4a1.3 1.3 0 0 0 1.3-1.3v-3.7"/></svg></button>
@@ -13623,6 +13686,8 @@ html.x-mobile #editorModal .ed-ikon-btn.js-pwa-btn{display:inline-flex;}
 #editorModal .ed-ik-nav:hover:not(:disabled),#editorModal .ed-ik-indir:hover:not(:disabled){color:#1565c0;}
 #editorModal .ed-ik-galeri:hover:not(:disabled){color:#1565c0;}
 #editorModal .ed-ik-galeri.aktif{color:#1d9bf0;background:#e8f4fd;}
+#editorModal .js-forcetray-btn.aktif{color:#1d9bf0;background:#e8f4fd;}   /* [FORCE TRAY] aktif = vurgulu (sosyal eklemeler tepsiye) */
+body:not(.light-theme) #editorModal .js-forcetray-btn.aktif{color:#8fc2f2;background:#15314a;}
 /* Galeri / Sırala görünümü — bölüm kartları ızgarası + sürükle-bırak (araya ekle / üste bırak=yer değiştir) */
 /* [KENAR BOŞLUĞU] Galeri #editor-root'a doğrudan render (.ed-root padding yok) -> sarmalayıcıyla kenar boşluğu. */
 #editorModal .ed-gal-pad{padding:16px 20px 24px;}
