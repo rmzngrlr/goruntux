@@ -16503,7 +16503,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     // [TEKRAR UYARI] Raftan AÇIK rapora eklerken, linki raporda ZATEN olan öğeleri tespit et + kullanıcıya SOR (Yine de ekle /
     // Sadece yeniler / Vazgeç). Kullanıcı kararı; SESSİZ dedup YOK (geçmişte ince-öğe dedup GERÇEK veri kaybı yaptı -> kaldırıldı).
     function _yakNk(l){ try{ return (window.XLocalImages&&window.XLocalImages.normLink)?window.XLocalImages.normLink(l||''):String(l||''); }catch(_){ return String(l||''); } }
-    function _yakRaporLinkSeti(){ return fetch('/api/pool/data').then(function(r){ return r.json(); }).then(function(pd){ var set={}; ((pd&&pd.items)||[]).forEach(function(it){ var l=(it&&it.link)?String(it.link).trim():''; if(l) set[_yakNk(l)]=true; }); return set; }).catch(function(){ return {}; }); }
+    function _yakRaporLinkSeti(){ return fetch('/api/pool/data').then(function(r){ return r.json(); }).then(function(pd){ var set={}; ((pd&&pd.items)||[]).forEach(function(it){ var l=(it&&it.link)?String(it.link).trim():''; if(l) set[_yakNk(l)]=true; }); _yakBelgeLinkEkle(set); return set; }).catch(function(){ var set={}; try{ _yakBelgeLinkEkle(set); }catch(_){} return set; }); }
+    // [EDİTÖR AÇIK] Rapor içeriği editör BELGE'sinde (havuz belge'den sapmış olabilir -> dedup havuzu okursa duplicate kaçar, kullanıcı kanıtı: aynı tweet raporda 2 kez). Belge linklerini de kat.
+    function _yakBelgeLinkEkle(set){ try{ var B=(window.XEditor && window.XEditor.belge && window.XEditor.belge.birimler)||[]; for(var i=0;i<B.length;i++){ var b=B[i]; var l=(b && b.item && b.item.link)?String(b.item.link).trim():''; if(l) set[_yakNk(l)]=true; } }catch(_){} }
     function _yakTekrarSuz(secItems){   // -> Promise<{devam:bool, ogeler:[...]}> (raporda zaten olanlar için sor)
       return _yakRaporLinkSeti().then(function(mevcut){
         var dup=[]; for(var i=0;i<secItems.length;i++){ var l=(secItems[i].link&&String(secItems[i].link).trim())?String(secItems[i].link).trim():''; if(l && mevcut[_yakNk(l)]) dup.push(secItems[i]); }
