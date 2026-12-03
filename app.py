@@ -10194,6 +10194,27 @@ LOCAL_DOCX_JS = r'''
       var _mSp='<w:spacing'+(_mBefore!=null?(' w:before="'+_mBefore+'"'):'')+' w:after="'+_mAfter+'"'+_mLine+'/>';
       return '<w:p><w:pPr>'+((keepN===false)?'':'<w:keepNext/>')+jc(opts.m_align)+_mSp+'</w:pPr>'+body+'</w:p>';   // [KEEPNEXT FIX] SON parçaysa keepNext yok
     }
+    // [ARA BAŞLIK] parça-içi başlık (tur:'baslik') -> Word: semantik Heading2 AMA metin boyutu + KALIN baseline
+    // (editör .ed-abas CSS'iyle tutarlı) + kullanıcının SATIR-İÇİ biçimi (italik/altçizgi/üstü-çizili/renk/boyut)
+    // KORUNUR. Eski kod HTML'i striplleyip tek düz bold run yapıyordu -> kullanıcının italik/renk/vb. kayboluyordu.
+    // textXml ile aynı textRuns motoru; fark: kalın her zaman açık (heading) + Heading2 pPr.
+    function abasXml(metin){
+      var runs=textRuns(metin), body='';
+      for(var r=0;r<runs.length;r++){ var run=runs[r];
+        if(run.br){ body+='<w:r><w:br/></w:r>'; continue; }
+        if(run.text==null || run.text==='') continue;
+        var rF=run.f||mFont, rC=run.c||mColor, rSz=run.sz||mSz;
+        var rPr='<w:rFonts w:ascii="'+xmlEsc(rF)+'" w:hAnsi="'+xmlEsc(rF)+'"/>';
+        rPr+='<w:b/>';                                   // ara başlık KALIN baseline (editörle tutarlı)
+        if(run.i) rPr+='<w:i/>';                         // kullanıcı italik yaptıysa korunur
+        if(run.u || run.link) rPr+='<w:u w:val="single"/>';
+        if(run.s) rPr+='<w:strike/>';                    // üstü çizili korunur
+        rPr+='<w:color w:val="'+rC+'"/><w:sz w:val="'+rSz+'"/><w:szCs w:val="'+rSz+'"/>';
+        body+='<w:r><w:rPr>'+rPr+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(run.text)+'</w:t></w:r>';
+      }
+      if(!body) return '';
+      return '<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:keepNext/><w:keepLines/><w:spacing w:after="120"/></w:pPr>'+body+'</w:p>';
+    }
     // Faz 4b: grup-sonu ayraç çizgisi (parçalar modunda link'ten AYRI boş sınır paragrafı).
     // Eskiden link paragrafının alt-sınırıydı; parça sırası serbest olunca link en altta olmayabilir.
     function grupSonuXml(){
@@ -10630,7 +10651,7 @@ LOCAL_DOCX_JS = r'''
               } else { var _imgBord=(_CIZGI_GORSELE && u.cizgi && _pi===_lastEmit); body.push(imageXmlRaw(_iu.b64, _iu.mime, _iu.w, _iu.h, _iu.align, _KN_FIX ? (_pi!==_lastEmit) : true, _imgBord, false)); if(_imgBord) _cizgiKondu=true; }
             } }   // çizim ORTALI (standart kenar boşluğu)
             else if(_p.tur==='metin'){ var _mh=String(_p.metin||''); var _mtxt=_mh.replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').trim(); if(_mtxt) body.push(textXml(_mh, _KN_FIX ? (_pi!==_lastEmit) : true)); }
-            else if(_p.tur==='baslik'){ var _bht=String(_p.metin||'').replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').trim(); if(_bht) body.push('<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:keepNext/><w:keepLines/><w:spacing w:after="120"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="'+xmlEsc(mFont)+'" w:hAnsi="'+xmlEsc(mFont)+'"/><w:b/><w:color w:val="'+mColor+'"/><w:sz w:val="'+mSz+'"/><w:szCs w:val="'+mSz+'"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(_bht)+'</w:t></w:r></w:p>'); }   // [ARA BAŞLIK] parça-içi başlık -> Word: semantik Heading2 (İçindekiler) AMA METİN boyutu (mSz) + kalın (editörle tutarlı, bölüm başlığından küçük)
+            else if(_p.tur==='baslik'){ var _bx=abasXml(String(_p.metin||'')); if(_bx) body.push(_bx); }   // [ARA BAŞLIK] parça-içi başlık -> Word: Heading2 + metin boyutu + kalın baseline + kullanıcının satır-içi biçimi (italik/renk/altçizgi/vb.) KORUNUR (abasXml)
             else if(_p.tur==='link'){ var _lu=(_p.url!=null && String(_p.url).trim()!=='')?String(_p.url).trim():((yeniLinkBosAcik() && _pi!==_asilL)?'':u.link);
               if(_lu){ var _bord=(u.cizgi && _pi===_lastEmit); body.push(linkXml(_lu, _bord?360:120, _bord, _KN_FIX ? (_pi!==_lastEmit) : false)); if(_bord) _cizgiKondu=true; } }   // [SAYFALAMA] son değilse (link üstte) link alt-boşluğu 120 = link-altta'daki ortadaki görselin af'ı -> iç boşluk deseni eşit
           }
