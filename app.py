@@ -9754,6 +9754,15 @@ LOCAL_DOCX_JS = r'''
     // '0' -> eski davranış (herhangi group_override her zaman tam birleşir). ELLE taşıma ('mc-'/run-key)
     // bu bayraktan BAĞIMSIZ her zaman tam birleşir.
     var _manualSplitsAuto=true; try{ _manualSplitsAuto = (localStorage.getItem('x_manual_splits_auto')!=='0'); }catch(e){}
+    // [RAFTAN BAŞLIKSIZ SABİT] Raftan FARKLI hesaba ait öğe, mevcut bir hesabın bloğunun ORTASINA bırakılınca
+    // drop handler group_override'a sentinel ('\u0002pin') yazar -> burada MANUEL gibi davranır: ardışık-diziyi
+    // açar (_hasManual=true -> host hesap O NOKTADA bölünür) + öğe BAŞLIKSIZ standalone olarak bırakıldığı
+    // konumda kalır (A1, pin-öğe, A2). Bayrak x_pin_basliksiz='0' -> kapalı: sentinel yok sayılır, öğe kendi
+    // hesabında normal gruplanır (eski davranış birebir). Kalıcılık group_override (grup) overlay'inden GELİR
+    // (ek serileştirme yok).
+    var _PINSEN='\u0002pin';
+    var _pinBasOn=true; try{ _pinBasOn=(localStorage.getItem('x_pin_basliksiz')!=='0'); }catch(e){}
+    if(_pinBasOn && !_hasManual){ for(var _ps=0;_ps<items.length;_ps++){ if(items[_ps] && String(items[_ps].group_override||'')===_PINSEN){ _hasManual=true; break; } } }
     var groups={}, order=[], idx, _prevAutoUser=null, _runFirst='';
     // [WEBSHOT TEK-LİNK] __linkGizle'i her planda SIFIRLA (yalnız webshot grubunun son-olmayan üyesinde true olacak).
     // Öğe webshot grubundan çıkarsa bayat true kalmasın; standalone/sosyal öğeler linklerini korur.
@@ -9761,11 +9770,15 @@ LOCAL_DOCX_JS = r'''
     for(idx=0; idx<items.length; idx++){
       var item=items[idx];
       var link=item.link||'';
+      // [RAFTAN BAŞLIKSIZ SABİT] sentinel'li öğe: bırakıldığı konuma BAŞLIKSIZ standalone otur (standalone
+      // _prevAutoUser'ı sıfırlar -> host hesap O NOKTADA bölünür). entryPlatform/emit için __pinbas işaretle.
+      if(_pinBasOn && String(item.group_override||'')===_PINSEN){ item.__native=''; item.__pinbas=true; order.push(['standalone', item]); _prevAutoUser=null; continue; }
       // v3.75: group_override EN YUKSEK oncelik — sunucudaki pool_group_key'in IKIZI.
       // RT'li tweet "Rapora Ekle" ile RT YAPANIN altinda gruplanir (widget socialContext'ten
       // @kullanici gonderir). Word TARAYICIDA uretildigi icin Baslik 2 gruplamasini belirleyen
       // yer BURASI; yalniz Python'u degistirmek yetmez (FB/TT/YT yorumlarindaki uyari).
-      var _go = ((item.group_override||'')+'').trim().replace(/^@+/, '').toLowerCase();
+      var _goSrc=(item.group_override||'')+''; if(_goSrc===_PINSEN) _goSrc='';   // [RAFTAN BAŞLIKSIZ] bayrak kapalıyken sentinel'i yok say (öğe kendi hesabında normal gruplanır)
+      var _go = _goSrc.trim().replace(/^@+/, '').toLowerCase();
       // #2: YERLI küme anahtarı (group_override YOK sayılarak) -> başlık türetmesi, kümeye elle
       // TAŞINAN yabancı öğenin başlığını kullanmasın (sadece yerli üyeler başlığı belirler).
       var _native = tweetKullaniciAdiOku(link);
@@ -10250,6 +10263,7 @@ LOCAL_DOCX_JS = r'''
     var PLAT_LABEL = { x:'X (Twitter)', ig:'Instagram', fb:'Facebook', tt:'TikTok', yt:'YouTube', manual:'Manuel Bölümler' };
     function entryPlatform(entry){
       var it = (entry[0]==='group') ? groups[entry[1]].items[0] : entry[1];
+      if(it && it.__pinbas) return 'manual';   // [RAFTAN BAŞLIKSIZ SABİT] pin'li öğe platform grubu oluşturmaz -> konumunda başlıksız kalır
       var lk = ((it && it.link)||'');
       if(window.XPlat) return XPlat.platform(lk);
       return (lk.toLowerCase().indexOf('instagram.com')!==-1) ? 'ig' : 'x';  // XPlat yoksa eski davranis
@@ -10420,10 +10434,11 @@ LOCAL_DOCX_JS = r'''
         var _ovr2=(item2.h2_override!=null && String(item2.h2_override).trim()!=='') ? String(item2.h2_override) : null;
         var b2;
         if(_ovr2!=null){ headerIndex++; b2=_ovr2; }
+        else if(item2.__pinbas){ b2=''; }   // [RAFTAN BAŞLIKSIZ SABİT] pin + kullanıcı başlığı yok -> başlıksız (kullanıcı başlık yazarsa yukarıdaki _ovr2 dalı gösterir)
         else { b2=(item2.title||'').trim(); if(b2){ headerIndex++; if(opts.b_numbered) b2=headerIndex+'. '+b2; } }
         // B5: editor-manuel standalone -> baslik satiri HER ZAMAN duzenlenebilir olsun diye h2 '' (null DEGIL);
         // bos kalirsa docx'te baslik BASILMAZ (if(u.h2)). Overlay geri-yukleme de b.h2!=null ister.
-        var _man2 = xIsManualLink(item2.link);
+        var _man2 = xIsManualLink(item2.link) || (item2.__pinbas && !_ovr2);   // [RAFTAN BAŞLIKSIZ SABİT] pin -> başlıksız alan (h2 '', null değil -> düzenlenebilir)
         birimler.push({ h1:(h1!=null ? (ovH1(item2)||h1) : null), h2:(opts.b_basliksiz?null:(b2?baslikFormatla(b2):(_man2?'':null))),
                         h1ov:(item2.h1_ov||null), h2ov:(item2.h2_ov||null),   // [BAŞLIK OVERRIDE] standalone başlık tekil biçim
                         item:item2, link:xRaporLinkGoster(item2), son:true,
@@ -16829,7 +16844,32 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     }
     function _tepsidenHavuzaEkleUygula(ogeler, insertIndex){
       var items=[], yeniSay=ogeler.length;
-      for(var i=0;i<ogeler.length;i++){ var o=ogeler[i]; var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=o.mime||'image/png'; var _bl=(o.link&&String(o.link).trim())?String(o.link).trim():('xmanual://pdfyak-'+uid); var _bt=(o.title!=null)?String(o.title):''; var _ib=_ogeImgB64(o); try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+_ib,mime); }catch(_){} items.push({ title:_bt, link:_bl }); _ogeOverlayKur(_bl, o.oge); }   // [SÜRÜKLE-BIRAK] oge varsa overlay (parcalar) de kurulur
+      // [RAFTAN BAŞLIKSIZ SABİT] blok-ortası tespiti: bırakma boşluğu (insertIndex) bir hesabın bloğunun TAM
+      // ORTASINDA mı? (önceki + sonraki kartın __native hesabı AYNI) ve bırakılan öğe o hesaba ait DEĞİL mi?
+      // Öyleyse öğeye group_override sentinel ('\u0002pin') yaz -> gruplama onu bırakıldığı yere BAŞLIKSIZ
+      // sabitler + host hesabı O NOKTADA böler; ayrıca engellemeyen bir uyarı (toast) göster. Kenar/uç/aynı-hesap
+      // bırakmada pin YOK (eski davranış). Bayrak x_pin_basliksiz='0' -> tamamen kapalı.
+      var _pinBasOn=true; try{ _pinBasOn=(localStorage.getItem('x_pin_basliksiz')!=='0'); }catch(e){}
+      var _blokOrta=false, _blokAcct='', _blokLabel='';
+      try{
+        var _em=document.getElementById('editorModal');
+        var _B=(window.XEditor&&window.XEditor.belge&&window.XEditor.belge.birimler)||[];
+        if(_pinBasOn && _em && _em.classList.contains('active') && insertIndex>0 && insertIndex<_B.length){
+          var _bOn=_B[insertIndex-1], _bSo=_B[insertIndex];
+          var _n1=(_bOn&&_bOn.item&&_bOn.item.__native)||'', _n2=(_bSo&&_bSo.item&&_bSo.item.__native)||'';
+          if(_n1 && _n1===_n2){ _blokOrta=true; _blokAcct=_n1; _blokLabel=String((_bOn.h2||_bOn.grupBaslik||'')).replace(/^\d+\.\s*/,'').trim(); }
+        }
+      }catch(e){}
+      function _ayniHesapMi(lk, acct){ try{ if(!acct) return false; var l=String(lk||'').toLowerCase(); var a=String(acct).toLowerCase().replace(/^(fb|tt|yt):/,'').replace(/^@+/,''); if(!a) return false; return l.indexOf(a)!==-1; }catch(e){ return false; } }
+      var _nkOv=(window.XLocalImages&&window.XLocalImages.normLink)?window.XLocalImages.normLink:function(x){return String(x||'');};
+      var _pinN=0;
+      for(var i=0;i<ogeler.length;i++){ var o=ogeler[i]; var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=o.mime||'image/png'; var _bl=(o.link&&String(o.link).trim())?String(o.link).trim():('xmanual://pdfyak-'+uid); var _bt=(o.title!=null)?String(o.title):''; var _ib=_ogeImgB64(o); try{ window.XLocalImages.put(_bl,'data:'+mime+';base64,'+_ib,mime); }catch(_){} items.push({ title:_bt, link:_bl }); _ogeOverlayKur(_bl, o.oge);
+        // [RAFTAN BAŞLIKSIZ SABİT] foreign-hesap + blok-ortası + gerçek link -> sentinel (başlıksız sabit)
+        if(_pinBasOn && _blokOrta && _bl.indexOf('xmanual://')!==0 && !_ayniHesapMi(_bl, _blokAcct)){
+          try{ var _ov=window.__xEditorOverlay||(window.__xEditorOverlay={byLink:{},style:null}); if(!_ov.byLink)_ov.byLink={}; var _ok=_nkOv(_bl); _ov.byLink[_ok]=Object.assign({}, _ov.byLink[_ok]||{}, {grup:'\u0002pin'}); _pinN++; }catch(_){}
+        }
+      }   // [SÜRÜKLE-BIRAK] oge varsa overlay (parcalar) de kurulur
+      if(_pinN>0 && window.showToast){ try{ window.showToast((_blokLabel?('"'+_blokLabel+'" '):'')+'bölümünün arasına başlıksız eklendi (farklı hesaba ait).','info'); }catch(_){} }
       try{ if(window.xForceTrayBaselineEkle) window.xForceTrayBaselineEkle(items.map(function(it){ return it.link; })); }catch(_){}   // [ÇATIŞMA FİX] sürükle-bırakla eklenen linkler baseline'a -> divert geri çekmesin
       return fetch('/api/manual/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ items:items, local:true })}).then(function(r){ return r.json(); }).then(function(res){
         if(!res || res.status!=='success'){ throw new Error((res&&res.message)||'havuza eklenemedi'); }
