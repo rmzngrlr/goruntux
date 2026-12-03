@@ -10194,10 +10194,12 @@ LOCAL_DOCX_JS = r'''
       var _mSp='<w:spacing'+(_mBefore!=null?(' w:before="'+_mBefore+'"'):'')+' w:after="'+_mAfter+'"'+_mLine+'/>';
       return '<w:p><w:pPr>'+((keepN===false)?'':'<w:keepNext/>')+jc(opts.m_align)+_mSp+'</w:pPr>'+body+'</w:p>';   // [KEEPNEXT FIX] SON parçaysa keepNext yok
     }
-    // [ARA BAŞLIK] parça-içi başlık (tur:'baslik') -> Word: semantik Heading2 AMA metin boyutu + KALIN baseline
-    // (editör .ed-abas CSS'iyle tutarlı) + kullanıcının SATIR-İÇİ biçimi (italik/altçizgi/üstü-çizili/renk/boyut)
-    // KORUNUR. Eski kod HTML'i striplleyip tek düz bold run yapıyordu -> kullanıcının italik/renk/vb. kayboluyordu.
-    // textXml ile aynı textRuns motoru; fark: kalın her zaman açık (heading) + Heading2 pPr.
+    // [ARA BAŞLIK] parça-içi başlık (tur:'baslik') -> Word: NORMAL paragraf (Başlık 2 stili DEĞİL) +
+    // metin boyutu + KALIN baseline (editör .ed-abas CSS'iyle tutarlı) + kullanıcının SATIR-İÇİ biçimi
+    // (italik/altçizgi/üstü-çizili/renk/boyut) KORUNUR.
+    // ⚠4 Ara: ESKİDEN <w:pStyle Heading2> vardı -> Word'de "Başlık 2" olarak görünüyordu (kullanıcı istemedi;
+    //   raporda İçindekiler/TOC yok, yani Heading2 semantik kazanç sağlamıyordu). pStyle KALDIRILDI.
+    // textXml ile aynı textRuns motoru; fark: kalın her zaman açık + keepNext/keepLines (sayfalama; stil değil).
     function abasXml(metin){
       var runs=textRuns(metin), body='';
       for(var r=0;r<runs.length;r++){ var run=runs[r];
@@ -10213,7 +10215,7 @@ LOCAL_DOCX_JS = r'''
         body+='<w:r><w:rPr>'+rPr+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(run.text)+'</w:t></w:r>';
       }
       if(!body) return '';
-      return '<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:keepNext/><w:keepLines/><w:spacing w:after="120"/></w:pPr>'+body+'</w:p>';
+      return '<w:p><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:after="120"/></w:pPr>'+body+'</w:p>';
     }
     // Faz 4b: grup-sonu ayraç çizgisi (parçalar modunda link'ten AYRI boş sınır paragrafı).
     // Eskiden link paragrafının alt-sınırıydı; parça sırası serbest olunca link en altta olmayabilir.
@@ -10651,7 +10653,7 @@ LOCAL_DOCX_JS = r'''
               } else { var _imgBord=(_CIZGI_GORSELE && u.cizgi && _pi===_lastEmit); body.push(imageXmlRaw(_iu.b64, _iu.mime, _iu.w, _iu.h, _iu.align, _KN_FIX ? (_pi!==_lastEmit) : true, _imgBord, false)); if(_imgBord) _cizgiKondu=true; }
             } }   // çizim ORTALI (standart kenar boşluğu)
             else if(_p.tur==='metin'){ var _mh=String(_p.metin||''); var _mtxt=_mh.replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').trim(); if(_mtxt) body.push(textXml(_mh, _KN_FIX ? (_pi!==_lastEmit) : true)); }
-            else if(_p.tur==='baslik'){ var _bx=abasXml(String(_p.metin||'')); if(_bx) body.push(_bx); }   // [ARA BAŞLIK] parça-içi başlık -> Word: Heading2 + metin boyutu + kalın baseline + kullanıcının satır-içi biçimi (italik/renk/altçizgi/vb.) KORUNUR (abasXml)
+            else if(_p.tur==='baslik'){ var _bx=abasXml(String(_p.metin||'')); if(_bx) body.push(_bx); }   // [ARA BAŞLIK] parça-içi başlık -> Word: NORMAL paragraf (Başlık 2 DEĞİL) + metin boyutu + kalın baseline + kullanıcının satır-içi biçimi (italik/renk/altçizgi/vb.) KORUNUR (abasXml)
             else if(_p.tur==='link'){ var _lu=(_p.url!=null && String(_p.url).trim()!=='')?String(_p.url).trim():((yeniLinkBosAcik() && _pi!==_asilL)?'':u.link);
               if(_lu){ var _bord=(u.cizgi && _pi===_lastEmit); body.push(linkXml(_lu, _bord?360:120, _bord, _KN_FIX ? (_pi!==_lastEmit) : false)); if(_bord) _cizgiKondu=true; } }   // [SAYFALAMA] son değilse (link üstte) link alt-boşluğu 120 = link-altta'daki ortadaki görselin af'ı -> iç boşluk deseni eşit
           }
