@@ -20016,6 +20016,21 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     root.querySelectorAll('.ed-h2').forEach(function(el){
       el.addEventListener('focus', function(){ var bi=+el.getAttribute('data-i'); XE._seritSekmeCtx('b',{kind:'h2',bi:bi}); XE._alanOdak(); });
       el.addEventListener('blur', function(){ XE._alanBlur(); });
+      // [DÜZ-METİN YAPIŞTIR] Başlık alanında da metin alanıyla AYNI davranış (kullanıcı 4 Ara): Ctrl+V kaynağın
+      // biçimini (font/renk/arka-bant) GETİRMESİN -> düz metin ekle. Başlık tek satır olduğundan satır sonları
+      // boşluğa çevrilir. Görsel zaten document-düzeyi guard (~19724) ile engelli. Bayrak x_duz_yapistir='0' -> eski zengin.
+      el.addEventListener('paste', function(e){
+        try{
+          if(localStorage.getItem('x_duz_yapistir')==='0') return;
+          var cd=e.clipboardData||window.clipboardData; if(!cd||!cd.getData) return;
+          var txt=cd.getData('text/plain');
+          if(txt==null||txt===''){ var _h=cd.getData('text/html'); if(_h){ var _tmp=document.createElement('div'); _tmp.innerHTML=_h; txt=_tmp.innerText||_tmp.textContent||''; } }
+          if(txt==null||txt==='') return;   // metin yok (görsel vb.) -> ortak guard halleder
+          e.preventDefault();
+          var _t=String(txt).replace(/\s*\r?\n\s*/g,' ');   // başlık tek satır -> satır sonlarını boşluğa indir
+          document.execCommand('insertText', false, _t);
+        }catch(_){}
+      });
       el.addEventListener('input', function(){ XE._alanGiris(); var bi=+el.getAttribute('data-i'); var b=XE.belge.birimler[bi]; if(b&&b.item){ b.item.h2_override=el.textContent; b.h2=el.textContent; XE._ovSet(bi); } });
     });
     root.querySelectorAll('.ed-metin').forEach(function(el){
