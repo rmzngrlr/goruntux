@@ -2364,21 +2364,12 @@ HTML_TEMPLATE = """
         .x-gal-kl-ikon { color: var(--accent-color); opacity: .92; }
         .x-gal-kl-ikon svg { width: 72px; height: 72px; display: block; }
         .x-gal-kl-ara { bottom: 8px; right: 8px; }
+        .x-gal-kl-ekle:hover { color: var(--accent-color) !important; border-color: var(--accent-color) !important; }   /* [KLASÖR] "+ klasör ekle" (sil butonunun solunda) */
         .x-gal-kl-ad { cursor: text; }
-        /* [KLASÖR] kart gövdesi mini-kolaj: içindeki raporların önizlemesi (Drive/macOS tarzı) + köşede klasör çipi */
-        .x-gal-kl-grid { display: grid; gap: 4px; width: 100%; height: 100%; padding: 9px; box-sizing: border-box; }
-        .x-gal-kl-grid.n1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
-        .x-gal-kl-grid.n2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
-        .x-gal-kl-grid.n3, .x-gal-kl-grid.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-        .x-gal-kl-grid.n3 .x-gal-kl-cell:first-child { grid-row: span 2; }
-        .x-gal-kl-cell { overflow: hidden; border-radius: 6px; background: var(--bg-primary, #0d1520); border: 1px solid var(--border-color, rgba(136,153,166,0.22)); display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
-        .x-gal-kl-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .x-gal-kl-cell-ck img { object-fit: contain; background: #17212e; }
-        body.light-theme .x-gal-kl-cell-ck img { background: #fff; }
-        .x-gal-kl-cell-txt span { font-size: 9px; line-height: 1.32; color: var(--text-secondary, #8899a6); padding: 4px; text-align: center; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-        .x-gal-kl-cell-bos { background: transparent; border-style: dashed; }
-        .x-gal-kl-chip { position: absolute; top: 7px; left: 7px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; background: var(--bg-card); border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 7px; color: var(--accent-color); box-shadow: 0 1px 4px rgba(0,0,0,0.25); z-index: 2; }
-        .x-gal-kl-chip svg { width: 15px; height: 15px; }
+        /* [KLASÖR] boş-durum "Klasör Oluştur" kartı (hiç klasör yokken; menüden kaldırıldı) */
+        .x-gal-kl-yeni { gap: 8px; }
+        .x-gal-card:hover .x-gal-kl-yeni { border-color: var(--accent-color); color: var(--accent-color); }
+        .x-gal-kl-yeni-ikon svg { width: 40px; height: 40px; display: block; }
         /* [KLASÖR] sürükleme: kaynak kart soluk, bırakma hedefi vurgulu */
         .x-gal-card.x-gal-dragging { opacity: .4; }
         .x-gal-klasor.x-gal-drophover .x-gal-kl-page,
@@ -6176,7 +6167,6 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var menu = btn.closest('.x-gal-menu'); if (menu) menu.classList.remove('acik');
             var sec = btn.getAttribute('data-sec');
             if (sec === 'cihaz') cihazdanYukle();
-            else if (sec === 'klasor') xKlasorOlustur();   // [KLASÖR] Yeni Klasör
             else yeniRaporVeEditor();
         }
         window.xRaporMenuSec = xRaporMenuSec;
@@ -6550,6 +6540,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         var _SVG_KLASOR = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 6.3a1.5 1.5 0 0 1 1.5-1.5h2.9l1.5 2h6a1.5 1.5 0 0 1 1.5 1.5v5.4a1.5 1.5 0 0 1-1.5 1.5H4.1a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
         var _SVG_KLASOR_BUYUK = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a3 3 0 0 1 3-3h8l3.5 4.5H40a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/></svg>';
         var _SVG_GERI = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l-5 5 5 5"/></svg>';
+        var _SVG_ARTI = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 4.8v10.4M4.8 10h10.4"/></svg>';
         // Kart içerik önizlemesi (Google-Docs tarzı küçük sayfa). meta.preview yoksa (eski kayıt) bir kez
         // get() ile hesapla + updatedAt'e göre önbellekle (blob tekrar tekrar okunmasın).
         var _xOnizlemeCache = {};
@@ -6574,14 +6565,6 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 else { s += '<div class="x-gal-pmetin">' + escapeHtml(ln.s || '') + '</div>'; }
             }
             return s;
-        }
-        // [KLASÖR] Klasör kartı önizleme hücresi: içindeki bir raporun önizlemesinden temsilî görsel (varsa) ya da başlık.
-        function xKlasorHucreHtml(prev) {
-            if (prev && prev.length) {
-                for (var i = 0; i < prev.length; i++) { var ln = prev[i] || {}; if ((ln.t === 'img' || ln.t === 'ckimg') && ln.s) { return '<div class="x-gal-kl-cell' + (ln.t === 'ckimg' ? ' x-gal-kl-cell-ck' : '') + '"><img src="' + ln.s + '" alt=""></div>'; } }
-                for (var j = 0; j < prev.length; j++) { var l2 = prev[j] || {}; if (l2.s) { return '<div class="x-gal-kl-cell x-gal-kl-cell-txt"><span>' + escapeHtml(l2.s) + '</span></div>'; } }
-            }
-            return '<div class="x-gal-kl-cell x-gal-kl-cell-bos"></div>';
         }
         async function renderSavedReports() {
             var section = document.getElementById('saved-reports-section');
@@ -6612,18 +6595,6 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var previews = [];
             for (var qi = 0; qi < gosterMetas.length; qi++) { try { previews.push(await xRaporOnizleme(gosterMetas[qi])); } catch (e) { previews.push(''); } }   // [NOT YÜKLENME] bir rapor önizlemesi patlarsa notlar da render edilsin
 
-            // [KLASÖR] Kök görünümde her klasörün içindeki İLK ~4 raporun önizlemesi (kart gövdesinde mini kolaj).
-            var klOnizle = {};
-            if (klasorAcik && !aktifKlasor) {
-                for (var kfi = 0; kfi < folders.length; kfi++) {
-                    var _fid0 = folders[kfi].id;
-                    var _uyeler = metas.filter(function (m) { return _fidOf(m) === _fid0; }).slice(0, 4);
-                    var _cells = [];
-                    for (var ui = 0; ui < _uyeler.length; ui++) { try { _cells.push(await xRaporOnizleme(_uyeler[ui])); } catch (e) { _cells.push(null); } }
-                    klOnizle[_fid0] = _cells;
-                }
-            }
-
             var html = '';
             // [KLASÖR] breadcrumb (klasör içindeyken); "Raporlarım" kök hem geri hem bırakma hedefi
             if (klasorAcik && aktifKlasor) {
@@ -6643,9 +6614,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 '<div class="x-gal-menu">' +
                     '<button type="button" class="x-gal-menu-item" data-sec="yeni" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg> Yeni Rapor</button>' +
                     '<button type="button" class="x-gal-menu-item" data-sec="cihaz" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="9.5" rx="1.5"/><path d="M7 16.5h6M10 13.5v3"/></svg> Cihazdan Yükle</button>' +
-                    ((klasorAcik && !aktifKlasor) ? ('<button type="button" class="x-gal-menu-item" data-sec="klasor" onclick="xRaporMenuSec(event,this)">' + _SVG_KLASOR + ' Yeni Klasör</button>') : '') +
                 '</div>' +
             '</div>';
+            // [KLASÖR] Hiç klasör yoksa: ilk klasörü oluşturmak için küçük "Klasör Oluştur" kartı (menüden kaldırıldı).
+            if (klasorAcik && !aktifKlasor && !folders.length) {
+                html += '<div class="x-gal-card x-gal-klasor-yeni" onclick="xKlasorEkleTik(event)" title="Yeni klasör oluştur">' +
+                    '<div class="x-gal-yeni x-gal-kl-yeni"><span class="x-gal-kl-yeni-ikon">' + _SVG_KLASOR + '</span><span style="font-size:13px; font-weight:600;">Klasör Oluştur</span></div>' +
+                '</div>';
+            }
             // [KLASÖR] Klasör kartları (yalnız kök görünümde; sürükle-bırak hedefi)
             if (klasorAcik && !aktifKlasor) {
                 html += folders.map(function (f) {
@@ -6654,14 +6630,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     var fidE = escapeHtml(f.id);
                     var fTarih = '';
                     try { fTarih = new Date(f.updatedAt || f.createdAt || 0).toLocaleDateString('tr-TR'); } catch (e) { fTarih = ''; }   // [KLASÖR] rapor kartı gibi tarih (son değişiklik)
-                    var _cells = klOnizle[f.id] || [];
-                    var _oniz;
-                    if (!_cells.length) { _oniz = '<div class="x-gal-kl-ikon">' + _SVG_KLASOR_BUYUK + '</div>'; }   // boş klasör -> büyük klasör ikonu
-                    else { _oniz = '<div class="x-gal-kl-grid n' + _cells.length + '">' + _cells.map(xKlasorHucreHtml).join('') + '</div><span class="x-gal-kl-chip" title="Klasör">' + _SVG_KLASOR + '</span>'; }
                     return '<div class="x-gal-card x-gal-klasor" data-fid="' + fidE + '" onclick="xKlasorGir(event,this)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Klasörü aç">' +
                         '<div class="x-gal-kl-page">' +
-                            _oniz +
+                            '<div class="x-gal-kl-ikon">' + _SVG_KLASOR_BUYUK + '</div>' +
                             '<div class="x-gal-ara x-gal-kl-ara">' +
+                                '<button class="x-gal-ikon x-gal-kl-ekle" onclick="xKlasorEkleTik(event)" title="Yeni klasör ekle">' + _SVG_ARTI + '</button>' +
                                 '<button class="x-gal-ikon x-gal-sil x-gal-kl-sil" data-fid="' + fidE + '" data-ad="' + adE + '" onclick="xKlasorSil(event,this)" title="Klasörü sil (raporlar köke taşınır)">' + _SVG_SIL + '</button>' +
                             '</div>' +
                         '</div>' +
@@ -6731,6 +6704,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             } catch (e) { showToast('Klasör oluşturulamadı: ' + (e && e.message ? e.message : e), 'danger'); }
         }
         window.xKlasorOlustur = xKlasorOlustur;
+        function xKlasorEkleTik(ev) { if (ev) ev.stopPropagation(); xKlasorOlustur(); }   // [KLASÖR] kart "+ klasör ekle" + boş-durum kartı
+        window.xKlasorEkleTik = xKlasorEkleTik;
         function xKlasorAdDuzenle(ev, el) {   // klasör adı inline düzenle (xGalRename deseni)
             if (ev) ev.stopPropagation();
             if (!el || el._xDuzenle) return;
