@@ -2358,6 +2358,38 @@ HTML_TEMPLATE = """
         .x-gal-menu-item { display: flex; align-items: center; gap: 11px; padding: 11px 13px; border: none; background: none; color: var(--text-primary); font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 9px; text-align: left; }
         .x-gal-menu-item:hover { background: var(--accent-glow); color: var(--accent-color); }
         .x-gal-menu-item svg { width: 19px; height: 19px; flex: none; }
+        /* ===== [KLASÖR] klasör kartı + breadcrumb + sürükle-bırak + popover ===== */
+        .x-gal-klasor .x-gal-kl-page { position: relative; height: 176px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border-color, rgba(136,153,166,0.25)); box-shadow: 0 1px 4px rgba(0,0,0,0.22); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; transition: border-color .12s ease, box-shadow .12s ease; }
+        .x-gal-klasor:hover .x-gal-kl-page { border-color: var(--accent-color); }
+        .x-gal-kl-ikon { color: var(--accent-color); opacity: .92; }
+        .x-gal-kl-ikon svg { width: 72px; height: 72px; display: block; }
+        .x-gal-kl-sayi { font-size: 11.5px; font-weight: 600; color: var(--text-secondary, #8899a6); }
+        .x-gal-kl-ara { bottom: 8px; right: 8px; }
+        .x-gal-kl-ad { cursor: text; }
+        /* [KLASÖR] sürükleme: kaynak kart soluk, bırakma hedefi vurgulu */
+        .x-gal-card.x-gal-dragging { opacity: .4; }
+        .x-gal-klasor.x-gal-drophover .x-gal-kl-page,
+        .x-gal-bc-kok.x-gal-drophover { border-color: var(--accent-color) !important; box-shadow: 0 0 0 2px var(--accent-color); background: var(--accent-glow); }
+        html.x-mobile.x-dik .x-gal-klasor .x-gal-kl-page { height: 108px; }
+        html.x-mobile.x-dik .x-gal-kl-ikon svg { width: 52px; height: 52px; }
+        html.x-mobile.x-dik.x-tablet .x-gal-klasor .x-gal-kl-page { height: 176px; }
+        html.x-mobile.x-dik.x-tablet .x-gal-kl-ikon svg { width: 72px; height: 72px; }
+        /* [KLASÖR] breadcrumb satırı */
+        .x-gal-bc { display: flex; align-items: center; gap: 9px; margin-bottom: 15px; font-size: 14px; }
+        .x-gal-bc-kok { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px 6px 7px; border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 9px; background: transparent; color: var(--text-primary, #e7e9ea); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .12s ease; }
+        .x-gal-bc-kok:hover { border-color: var(--accent-color); color: var(--accent-color); }
+        .x-gal-bc-kok svg { width: 16px; height: 16px; }
+        .x-gal-bc-sep { color: var(--text-secondary, #8899a6); }
+        .x-gal-bc-ad { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text-primary, #e7e9ea); }
+        .x-gal-bc-ad svg { width: 17px; height: 17px; color: var(--accent-color); }
+        /* [KLASÖR] "Klasöre Taşı" popover (body'ye eklenir, seçim çubuğunun üstünde) */
+        .x-klasor-pop { position: fixed; min-width: 210px; max-height: 60vh; overflow-y: auto; background: linear-gradient(var(--bg-card), var(--bg-card)), var(--bg-primary); border: 1px solid var(--border-color); border-radius: 13px; box-shadow: 0 14px 36px rgba(0,0,0,0.42); padding: 6px; z-index: 1300; opacity: 0; transform: translateY(6px); transition: opacity .14s ease, transform .14s ease; }
+        .x-klasor-pop.acik { opacity: 1; transform: translateY(0); }
+        .x-klasor-pop-bas { font-size: 11.5px; font-weight: 700; color: var(--text-secondary, #8899a6); padding: 7px 11px 5px; letter-spacing: .2px; }
+        .x-klasor-pop-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 12px; border: none; background: none; color: var(--text-primary); font-size: 13.5px; font-weight: 600; cursor: pointer; border-radius: 9px; text-align: left; }
+        .x-klasor-pop-item:hover { background: var(--accent-glow); color: var(--accent-color); }
+        .x-klasor-pop-item svg { width: 17px; height: 17px; flex: none; }
+        .x-klasor-pop-yeni { border-top: 1px solid var(--border-color, rgba(136,153,166,0.25)); margin-top: 3px; padding-top: 11px; }
         /* Seçim eylem çubuğu — rapor işaretlenince alttan belirir */
         .x-secim-bar { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(160%); display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--card-bg, #15202b); border: 1px solid var(--border-color, rgba(136,153,166,0.3)); box-shadow: 0 10px 30px rgba(0,0,0,0.45); z-index: 1200; transition: transform .22s cubic-bezier(.2,.8,.2,1); }
         .x-secim-bar.acik { transform: translateX(-50%) translateY(0); }
@@ -2670,6 +2702,7 @@ HTML_TEMPLATE = """
                     <span class="x-secim-sayi" id="x-secim-sayi">0 seçili</span>
                     <button class="x-secim-btn" id="x-secim-birlestir" onclick="mergeSelectedReports()" title="Seçili raporları tek rapora birleştir (tekrarlar elenir)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 11.5a3 3 0 0 0 4.24.17l2.3-2.3a3 3 0 0 0-4.24-4.24l-1.1 1.1"/><path d="M11.5 8.5a3 3 0 0 0-4.24-.17l-2.3 2.3a3 3 0 0 0 4.24 4.24l1.1-1.1"/></svg> Birleştir</button>
                     <button class="x-secim-btn" onclick="downloadSelectedReports()" title="Seçili raporların Word dosyalarını indir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10"/><path d="M6 9.5l4 3.5 4-3.5"/><path d="M4.5 16.5h11"/></svg> İndir</button>
+                    <button class="x-secim-btn" id="x-secim-klasor" onclick="xKlasoreTasiPopover(event)" title="Seçili raporları bir klasöre taşı"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 6.3a1.5 1.5 0 0 1 1.5-1.5h2.9l1.5 2h6a1.5 1.5 0 0 1 1.5 1.5v5.4a1.5 1.5 0 0 1-1.5 1.5H4.1a1.5 1.5 0 0 1-1.5-1.5z"/></svg> Klasöre Taşı</button>
                     <button class="x-secim-btn danger" onclick="deleteSelectedReports()" title="Seçili raporları sil"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6h11"/><path d="M8 6V4.5h4V6"/><path d="M6 6l.7 10h6.6L14 6"/><path d="M8.6 9v4M11.4 9v4"/></svg> Sil</button>
                     <button class="x-secim-kapat" onclick="xSecimTemizle()" title="Seçimi temizle">✕</button>
                 </div>
@@ -6129,7 +6162,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try { e.stopPropagation(); } catch (x) {}
             var menu = btn.closest('.x-gal-menu'); if (menu) menu.classList.remove('acik');
             var sec = btn.getAttribute('data-sec');
-            if (sec === 'cihaz') cihazdanYukle(); else yeniRaporVeEditor();
+            if (sec === 'cihaz') cihazdanYukle();
+            else if (sec === 'klasor') xKlasorOlustur();   // [KLASÖR] Yeni Klasör
+            else yeniRaporVeEditor();
         }
         window.xRaporMenuSec = xRaporMenuSec;
         try { document.addEventListener('click', function (e) { if (!(e.target.closest && e.target.closest('.x-gal-olustur'))) { document.querySelectorAll('.x-gal-menu.acik').forEach(function (m) { m.classList.remove('acik'); }); } }); } catch (e) {}
@@ -6498,6 +6533,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         var _SVG_SIL = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6h11"/><path d="M8 6V4.5h4V6"/><path d="M6 6l.7 10h6.6L14 6"/><path d="M8.6 9v4M11.4 9v4"/></svg>';
         var _SVG_KILIT_ACIK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="4.3" y="8.8" width="11.4" height="7.4" rx="1.7"/><path d="M7 8.8V6.4a3 3 0 0 1 5.8-1.1"/></svg>';
         var _SVG_KILIT_KAPALI = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="4.3" y="8.8" width="11.4" height="7.4" rx="1.7"/><path d="M7 8.8V6.4a3 3 0 0 1 6 0V8.8"/></svg>';
+        // [KLASÖR] klasör + geri ikonları (apostrofsuz literal)
+        var _SVG_KLASOR = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 6.3a1.5 1.5 0 0 1 1.5-1.5h2.9l1.5 2h6a1.5 1.5 0 0 1 1.5 1.5v5.4a1.5 1.5 0 0 1-1.5 1.5H4.1a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
+        var _SVG_KLASOR_BUYUK = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a3 3 0 0 1 3-3h8l3.5 4.5H40a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/></svg>';
+        var _SVG_GERI = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l-5 5 5 5"/></svg>';
         // Kart içerik önizlemesi (Google-Docs tarzı küçük sayfa). meta.preview yoksa (eski kayıt) bir kez
         // get() ile hesapla + updatedAt'e göre önbellekle (blob tekrar tekrar okunmasın).
         var _xOnizlemeCache = {};
@@ -6533,24 +6572,74 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             xUpdateSavedBadge(metas.length);   // sekme adindaki sayaci guncelle (0'da gizli)
             if (section) section.style.display = '';   // galeri HER ZAMAN görünür (boşken bile "Boş Rapor" kartı)
             var aktifId = (typeof xAktifRaporId === 'function') ? xAktifRaporId() : '';
-            // Önizlemeleri topla (meta.preview varsa anında; eski kayıtta lazy get, önbellekli).
+
+            // [KLASÖR] klasör modu + aktif klasör + klasör listesi. Bayrak x_klasor='0' -> tamamen düz (eski) liste.
+            var klasorAcik = xKlasorAcikMi();
+            var folders = [];
+            if (klasorAcik) { try { folders = await window.XSavedReports.foldersList(); } catch (e) { folders = []; } }
+            var aktifKlasor = klasorAcik ? xKlasorAktifOku() : '';
+            // orphan: aktif klasör silinmişse köke dön
+            if (aktifKlasor && !folders.some(function (f) { return f.id === aktifKlasor; })) { aktifKlasor = ''; xKlasorAktifYaz(''); }
+            // rapor->klasör (silinmiş klasöre atanmış rapor = kök); klasör başına sayaç
+            function _fidOf(m) { var f = (m.folder || ''); if (f && !folders.some(function (x) { return x.id === f; })) f = ''; return f; }
+            var sayim = {};
+            metas.forEach(function (m) { var f = _fidOf(m); if (f) sayim[f] = (sayim[f] || 0) + 1; });
+            // gösterilecek raporlar: aktif klasöre göre filtre (klasör kapalıysa hepsi)
+            var gosterMetas = !klasorAcik ? metas : metas.filter(function (m) { return _fidOf(m) === aktifKlasor; });
+
+            // Önizlemeleri topla (yalnız gösterilenler; meta.preview varsa anında, eski kayıtta lazy get önbellekli).
             var previews = [];
-            for (var qi = 0; qi < metas.length; qi++) { try { previews.push(await xRaporOnizleme(metas[qi])); } catch (e) { previews.push(''); } }   // [NOT YÜKLENME] bir rapor önizlemesi patlarsa notlar da render edilsin
-            // İlk kart: Boş Rapor
-            var html = '<div class="x-gal-grid">' +
-                '<div class="x-gal-card x-gal-olustur" title="Rapor oluştur">' +
-                    '<div class="x-gal-yeni" onclick="xRaporOlusturAc(event,this)"><span class="x-gal-arti">+</span><span style="font-size:13px; font-weight:600;">Rapor Oluştur</span></div>' +
-                    '<div class="x-gal-menu">' +
-                        '<button type="button" class="x-gal-menu-item" data-sec="yeni" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg> Yeni Rapor</button>' +
-                        '<button type="button" class="x-gal-menu-item" data-sec="cihaz" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="9.5" rx="1.5"/><path d="M7 16.5h6M10 13.5v3"/></svg> Cihazdan Yükle</button>' +
-                    '</div>' +
+            for (var qi = 0; qi < gosterMetas.length; qi++) { try { previews.push(await xRaporOnizleme(gosterMetas[qi])); } catch (e) { previews.push(''); } }   // [NOT YÜKLENME] bir rapor önizlemesi patlarsa notlar da render edilsin
+
+            var html = '';
+            // [KLASÖR] breadcrumb (klasör içindeyken); "Raporlarım" kök hem geri hem bırakma hedefi
+            if (klasorAcik && aktifKlasor) {
+                var fAd = 'Klasör';
+                for (var fk = 0; fk < folders.length; fk++) { if (folders[fk].id === aktifKlasor) { fAd = folders[fk].name || 'Klasör'; break; } }
+                html += '<div class="x-gal-bc">' +
+                    '<button type="button" class="x-gal-bc-kok" data-fid="" onclick="xKlasorGeri(event)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Raporlarım (köke dön / köke taşı)">' + _SVG_GERI + ' Raporlarım</button>' +
+                    '<span class="x-gal-bc-sep">/</span>' +
+                    '<span class="x-gal-bc-ad">' + _SVG_KLASOR + ' ' + escapeHtml(fAd) + '</span>' +
                 '</div>';
-            html += metas.map(function (m, idx) {
+            }
+
+            html += '<div class="x-gal-grid">';
+            // İlk kart: Rapor Oluştur (+ kökteyken "Yeni Klasör")
+            html += '<div class="x-gal-card x-gal-olustur" title="Rapor oluştur">' +
+                '<div class="x-gal-yeni" onclick="xRaporOlusturAc(event,this)"><span class="x-gal-arti">+</span><span style="font-size:13px; font-weight:600;">Rapor Oluştur</span></div>' +
+                '<div class="x-gal-menu">' +
+                    '<button type="button" class="x-gal-menu-item" data-sec="yeni" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg> Yeni Rapor</button>' +
+                    '<button type="button" class="x-gal-menu-item" data-sec="cihaz" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="9.5" rx="1.5"/><path d="M7 16.5h6M10 13.5v3"/></svg> Cihazdan Yükle</button>' +
+                    ((klasorAcik && !aktifKlasor) ? ('<button type="button" class="x-gal-menu-item" data-sec="klasor" onclick="xRaporMenuSec(event,this)">' + _SVG_KLASOR + ' Yeni Klasör</button>') : '') +
+                '</div>' +
+            '</div>';
+            // [KLASÖR] Klasör kartları (yalnız kök görünümde; sürükle-bırak hedefi)
+            if (klasorAcik && !aktifKlasor) {
+                html += folders.map(function (f) {
+                    var adE = escapeHtml(f.name || 'Klasör');
+                    var n = sayim[f.id] || 0;
+                    var fidE = escapeHtml(f.id);
+                    return '<div class="x-gal-card x-gal-klasor" data-fid="' + fidE + '" onclick="xKlasorGir(event,this)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Klasörü aç">' +
+                        '<div class="x-gal-kl-page">' +
+                            '<div class="x-gal-kl-ikon">' + _SVG_KLASOR_BUYUK + '</div>' +
+                            '<div class="x-gal-kl-sayi">' + n + ' rapor</div>' +
+                            '<div class="x-gal-ara x-gal-kl-ara">' +
+                                '<button class="x-gal-ikon x-gal-sil x-gal-kl-sil" data-fid="' + fidE + '" data-ad="' + adE + '" onclick="xKlasorSil(event,this)" title="Klasörü sil (raporlar köke taşınır)">' + _SVG_SIL + '</button>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="x-gal-meta">' +
+                            '<div class="x-gal-ad x-gal-kl-ad" data-fid="' + fidE + '" onclick="event.stopPropagation()" ondblclick="xKlasorAdDuzenle(event,this)" title="Çift tıkla: klasör adını düzenle">' + adE + '</div>' +
+                        '</div>' +
+                    '</div>';
+                }).join('');
+            }
+            // Rapor kartları (filtrelenmiş) — sürüklenebilir (klasöre bırak)
+            html += gosterMetas.map(function (m, idx) {
                 var tarih = '';
                 try { tarih = new Date(m.updatedAt || 0).toLocaleDateString('tr-TR'); } catch (e) { tarih = ''; }
                 var adEsc = escapeHtml(m.name || '(adsız)');
                 var aktif = (m.id === aktifId);
-                return '<div class="x-gal-card' + (aktif ? ' aktif' : '') + (m.locked ? ' kilitli' : '') + '" data-rid="' + m.id + '" data-locked="' + (m.locked ? '1' : '0') + '" onclick="xGalAc(event,this)" title="Aç">' +
+                return '<div class="x-gal-card' + (aktif ? ' aktif' : '') + (m.locked ? ' kilitli' : '') + '" data-rid="' + m.id + '" data-locked="' + (m.locked ? '1' : '0') + '" draggable="true" ondragstart="xGalKartDragStart(event,this)" ondragend="xGalKartDragEnd(event,this)" onclick="xGalAc(event,this)" title="Aç (klasöre sürükleyebilirsin)">' +
                     '<div class="x-gal-page">' +
                         '<input type="checkbox" class="x-sr-check x-gal-check" data-rid="' + m.id + '" onclick="event.stopPropagation()" onchange="xSrSecimKayit(this)" title="Seç (toplu işlem)">' +
                         (aktif ? '<span class="x-gal-rozet">● Açık</span>' : '') +
@@ -6574,6 +6663,170 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             xUpdateMergeBtn();   // liste yeniden cizildi -> secim sifirlandi, çubuğu güncelle
         }
         window.renderSavedReports = renderSavedReports;   // galeri yeniden çizme (dışarıdan tetiklenebilir)
+        // ===== [KLASÖR] Raporlarım klasörleme UI (durum/gezinme/CRUD/sürükle-bırak); veri katmanı = XSavedReports folders =====
+        function xKlasorAcikMi() { try { return localStorage.getItem('x_klasor') !== '0'; } catch (e) { return true; } }
+        function xKlasorAktifOku() { try { return localStorage.getItem('x_rapor_klasor_aktif') || ''; } catch (e) { return ''; } }
+        function xKlasorAktifYaz(v) { try { if (v) localStorage.setItem('x_rapor_klasor_aktif', v); else localStorage.removeItem('x_rapor_klasor_aktif'); } catch (e) {} }
+        function xKlasorGir(ev, el) {   // klasör kartına tıkla -> içine gir
+            if (ev) ev.stopPropagation();
+            var fid = el && el.getAttribute('data-fid'); if (!fid) return;
+            xKlasorAktifYaz(fid);
+            renderSavedReports();
+        }
+        window.xKlasorGir = xKlasorGir;
+        function xKlasorGeri(ev) {   // breadcrumb "Raporlarım" -> köke dön
+            if (ev) ev.stopPropagation();
+            xKlasorAktifYaz('');
+            renderSavedReports();
+        }
+        window.xKlasorGeri = xKlasorGeri;
+        async function xKlasorOlustur() {
+            try {
+                await window.XSavedReports.whenReady();
+                var ad = await xPrompt('Yeni klasör adı:', 'Klasör', { title: 'Yeni Klasör', okText: 'Oluştur' });
+                if (ad === null) return;   // iptal
+                var rec = await window.XSavedReports.folderCreate(ad);
+                if (!rec) { showToast('Klasör oluşturulamadı.', 'danger'); return; }
+                await renderSavedReports();
+                showToast('Klasör oluşturuldu: ' + (rec.name || 'Klasör'), 'success');
+            } catch (e) { showToast('Klasör oluşturulamadı: ' + (e && e.message ? e.message : e), 'danger'); }
+        }
+        window.xKlasorOlustur = xKlasorOlustur;
+        function xKlasorAdDuzenle(ev, el) {   // klasör adı inline düzenle (xGalRename deseni)
+            if (ev) ev.stopPropagation();
+            if (!el || el._xDuzenle) return;
+            var fid = el.getAttribute('data-fid'); if (!fid) return;
+            var cur = (el.textContent || '').trim();
+            el._xDuzenle = true;
+            el.setAttribute('contenteditable', 'true'); el.classList.add('x-gal-ad-edit'); el.focus();
+            try { var rng = document.createRange(); rng.selectNodeContents(el); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rng); } catch (e) {}
+            var _bitti = false;
+            function _son(kaydet) {
+                if (_bitti) return; _bitti = true;
+                el.removeAttribute('contenteditable'); el.classList.remove('x-gal-ad-edit'); el._xDuzenle = false;
+                var yeni = (el.textContent || '').trim();
+                if (!kaydet || !yeni || yeni === cur) { el.textContent = cur; return; }
+                el.textContent = yeni;
+                (async function () {
+                    try { await xSiraya(function () { return window.XSavedReports.folderRename(fid, yeni); }); await renderSavedReports(); }
+                    catch (e) { showToast('Klasör adı değiştirilemedi.', 'danger'); try { await renderSavedReports(); } catch (x) {} }
+                })();
+            }
+            el.addEventListener('keydown', function kd(e) {
+                if (e.key === 'Enter') { e.preventDefault(); el.removeEventListener('keydown', kd); el.blur(); }
+                else if (e.key === 'Escape') { e.preventDefault(); el.removeEventListener('keydown', kd); _son(false); }
+            });
+            el.addEventListener('blur', function ob() { el.removeEventListener('blur', ob); _son(true); });
+        }
+        window.xKlasorAdDuzenle = xKlasorAdDuzenle;
+        async function xKlasorSil(ev, el) {
+            if (ev) ev.stopPropagation();
+            var fid = el && el.getAttribute('data-fid'); if (!fid) return;
+            var ad = el.getAttribute('data-ad') || 'Klasör';
+            var ok = await xConfirm('"' + ad + '" klasörü silinsin mi? İçindeki raporlar SİLİNMEZ, köke (Raporlarım) taşınır.', { title: 'Klasörü sil', okText: 'Sil', danger: true });
+            if (!ok) return;
+            try {
+                await window.XSavedReports.whenReady();
+                await window.XSavedReports.folderRemove(fid);
+                if (xKlasorAktifOku() === fid) xKlasorAktifYaz('');
+                await renderSavedReports();
+                showToast('Klasör silindi; raporları köke taşındı.', 'success');
+            } catch (e) { showToast('Klasör silinemedi: ' + (e && e.message ? e.message : e), 'danger'); }
+        }
+        window.xKlasorSil = xKlasorSil;
+        // --- [KLASÖR] Sürükle-bırak: rapor kartı(ları) -> klasör kartı / breadcrumb kök ---
+        window.__xGalDrag = null;
+        function xGalKartDragStart(ev, el) {
+            var rid = el && el.dataset && el.dataset.rid; if (!rid) { try { ev.preventDefault(); } catch (e) {} return; }
+            var secili = (typeof xSecimIdlerSirali === 'function') ? xSecimIdlerSirali() : [];
+            var ids = (secili.indexOf(rid) >= 0 && secili.length > 1) ? secili : [rid];   // seçili kümeden biri sürükleniyorsa HEPSİ
+            window.__xGalDrag = ids;
+            try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', ids.join(',')); } catch (e) {}
+            try { el.classList.add('x-gal-dragging'); } catch (e) {}
+        }
+        window.xGalKartDragStart = xGalKartDragStart;
+        function xGalKartDragEnd(ev, el) {
+            try { el.classList.remove('x-gal-dragging'); } catch (e) {}
+            window.__xGalDrag = null;
+            try { document.querySelectorAll('.x-gal-drophover').forEach(function (n) { n.classList.remove('x-gal-drophover'); }); } catch (e) {}
+        }
+        window.xGalKartDragEnd = xGalKartDragEnd;
+        function xKlasorDragOver(ev, el) {
+            if (!window.__xGalDrag) return;
+            try { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; } catch (e) {}
+            try { el.classList.add('x-gal-drophover'); } catch (e) {}
+        }
+        window.xKlasorDragOver = xKlasorDragOver;
+        function xKlasorDragLeave(ev, el) { try { el.classList.remove('x-gal-drophover'); } catch (e) {} }
+        window.xKlasorDragLeave = xKlasorDragLeave;
+        async function xKlasorDrop(ev, el) {
+            try { ev.preventDefault(); } catch (e) {}
+            try { el.classList.remove('x-gal-drophover'); } catch (e) {}
+            var fid = el.getAttribute('data-fid') || '';   // breadcrumb kökte ''
+            var ids = window.__xGalDrag || []; window.__xGalDrag = null;
+            if (!ids.length) return;
+            await xKlasoreTasiIds(ids, fid);
+        }
+        window.xKlasorDrop = xKlasorDrop;
+        async function xKlasoreTasiIds(ids, fid) {
+            try {
+                await window.XSavedReports.whenReady();
+                for (var i = 0; i < ids.length; i++) {
+                    await xSiraya((function (rid) { return function () { return window.XSavedReports.setFolder(rid, fid || ''); }; })(ids[i]));
+                }
+                if (typeof xSecimTemizle === 'function') xSecimTemizle();
+                await renderSavedReports();
+                showToast(ids.length > 1 ? (ids.length + ' rapor taşındı.') : 'Rapor taşındı.', 'success');
+            } catch (e) { showToast('Taşınamadı: ' + (e && e.message ? e.message : e), 'danger'); }
+        }
+        window.xKlasoreTasiIds = xKlasoreTasiIds;
+        // --- [KLASÖR] Çoklu-seç "Klasöre Taşı" popover (seçim çubuğundan) ---
+        async function xKlasoreTasiPopover(ev) {
+            if (ev) ev.stopPropagation();
+            var ids = (typeof xSecimIdlerSirali === 'function') ? xSecimIdlerSirali() : [];
+            if (!ids.length) return;
+            await window.XSavedReports.whenReady();
+            var folders = []; try { folders = await window.XSavedReports.foldersList(); } catch (e) {}
+            var old = document.getElementById('x-klasor-pop'); if (old) { try { old.remove(); } catch (e) {} }
+            var pop = document.createElement('div'); pop.id = 'x-klasor-pop'; pop.className = 'x-klasor-pop';
+            var h = '<div class="x-klasor-pop-bas">' + ids.length + ' rapor → klasöre taşı</div>';
+            h += '<button type="button" class="x-klasor-pop-item" data-fid="" onclick="xKlasorPopSec(event,this)">' + _SVG_GERI + ' Kök (klasörsüz)</button>';
+            h += folders.map(function (f) { return '<button type="button" class="x-klasor-pop-item" data-fid="' + escapeHtml(f.id) + '" onclick="xKlasorPopSec(event,this)">' + _SVG_KLASOR + ' ' + escapeHtml(f.name || 'Klasör') + '</button>'; }).join('');
+            h += '<button type="button" class="x-klasor-pop-item x-klasor-pop-yeni" data-fid="__yeni" onclick="xKlasorPopSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg> Yeni klasör…</button>';
+            pop.innerHTML = h;
+            document.body.appendChild(pop);
+            var btn = document.getElementById('x-secim-klasor');
+            try {
+                var r = btn ? btn.getBoundingClientRect() : { left: window.innerWidth / 2 - 100, top: window.innerHeight - 80, width: 120 };
+                var pr = pop.getBoundingClientRect();
+                var left = Math.max(10, Math.min(r.left + r.width / 2 - pr.width / 2, window.innerWidth - pr.width - 10));
+                pop.style.left = left + 'px';
+                pop.style.top = Math.max(10, r.top - pr.height - 10) + 'px';
+            } catch (e) {}
+            setTimeout(function () { pop.classList.add('acik'); }, 10);
+            setTimeout(function () {
+                document.addEventListener('mousedown', function _kapat(e2) {
+                    if (!pop.contains(e2.target)) { try { pop.remove(); } catch (x) {} document.removeEventListener('mousedown', _kapat); }
+                });
+            }, 30);
+        }
+        window.xKlasoreTasiPopover = xKlasoreTasiPopover;
+        async function xKlasorPopSec(ev, btn) {
+            if (ev) ev.stopPropagation();
+            var fid = btn.getAttribute('data-fid');
+            var pop = document.getElementById('x-klasor-pop'); if (pop) { try { pop.remove(); } catch (e) {} }
+            var ids = (typeof xSecimIdlerSirali === 'function') ? xSecimIdlerSirali() : [];
+            if (!ids.length) return;
+            if (fid === '__yeni') {
+                var ad = await xPrompt('Yeni klasör adı:', 'Klasör', { title: 'Yeni Klasör', okText: 'Oluştur' });
+                if (ad === null) return;
+                var rec = await window.XSavedReports.folderCreate(ad);
+                if (!rec) { showToast('Klasör oluşturulamadı.', 'danger'); return; }
+                fid = rec.id;
+            }
+            await xKlasoreTasiIds(ids, fid || '');
+        }
+        window.xKlasorPopSec = xKlasorPopSec;
         // Kart olay yardımcıları (iç butonlar/kutu stopPropagation ile kart-tıkla=Aç'ı engeller).
         function xGalAc(ev, el) {
             try {
@@ -6598,6 +6851,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (xRaporKilitliSync(id)) { showToast('Bu rapor kilitli — adını değiştirmek için önce kilidi aç.', 'warning'); return; }
             var cur = (el.textContent || '').trim();
             el._xDuzenle = true;
+            var _kartEl = el.closest('.x-gal-card'); if (_kartEl) { try { _kartEl.setAttribute('draggable', 'false'); } catch (e) {} }   // [KLASÖR] düzenlerken metin-seçimi sürükleme ile çakışmasın
             el.setAttribute('contenteditable', 'true');
             el.classList.add('x-gal-ad-edit');
             el.focus();
@@ -6606,6 +6860,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             function _son(kaydet) {
                 if (_bitti) return; _bitti = true;
                 el.removeAttribute('contenteditable'); el.classList.remove('x-gal-ad-edit'); el._xDuzenle = false;
+                if (_kartEl) { try { _kartEl.setAttribute('draggable', 'true'); } catch (e) {} }
                 var yeni = (el.textContent || '').trim();
                 if (!kaydet || !yeni || yeni === cur) { el.textContent = cur; return; }   // iptal/boş/aynı -> eski ad
                 el.textContent = yeni;
@@ -6661,6 +6916,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (bar) { if (n > 0) { bar.classList.add('acik'); } else { bar.classList.remove('acik'); } }
             var sayi = document.getElementById('x-secim-sayi'); if (sayi) { sayi.textContent = n + ' seçili'; }
             var mb = document.getElementById('x-secim-birlestir'); if (mb) { mb.disabled = (n < 2); mb.title = (n < 2) ? 'Birleştirmek için en az 2 rapor seç' : 'Seçili raporları tek rapora birleştir'; }
+            var kb = document.getElementById('x-secim-klasor'); if (kb) { kb.style.display = (typeof xKlasorAcikMi === 'function' && xKlasorAcikMi()) ? '' : 'none'; }   // [KLASÖR] "Klasöre Taşı" yalnız klasör modunda
         }
         window.xUpdateMergeBtn = xUpdateMergeBtn;
         // [BİRLEŞTİRME SIRASI] Onay kutuları işaretlenme (tıklama) SIRASINI takip et -> birleştirmede
@@ -12332,21 +12588,33 @@ def vendor_serve(fn):
 # + 'data' (agir: items/images/blob). id ile baglanir; liste yalniz meta okur (hizli).
 X_SAVED_REPORTS_JS = r'''
 (function(){
-  var DB_NAME='goruntux_saved_reports', META='meta', DATA='data', VER=1;
+  var DB_NAME='goruntux_saved_reports', META='meta', DATA='data', FOLDERS='folders', VER=2;
   var _db=null, _readyPromise=null;
 
   function openDb(){
     return new Promise(function(resolve){
+      var _ans=false; function _res(v){ if(_ans) return; _ans=true; resolve(v); }
       try{
         var req=indexedDB.open(DB_NAME, VER);
         req.onupgradeneeded=function(e){
           var db=e.target.result;
           if(!db.objectStoreNames.contains(META)) db.createObjectStore(META,{keyPath:'id'});
           if(!db.objectStoreNames.contains(DATA)) db.createObjectStore(DATA,{keyPath:'id'});
+          // [KLASÖR] VER=2: rapor klasörleri (ayrı store; meta/data DOKUNULMAZ -> mevcut raporlar birebir korunur).
+          if(!db.objectStoreNames.contains(FOLDERS)) db.createObjectStore(FOLDERS,{keyPath:'id'});
         };
-        req.onsuccess=function(e){ resolve(e.target.result); };
-        req.onerror=function(){ resolve(null); };
-      }catch(err){ resolve(null); }
+        req.onsuccess=function(e){
+          var db=e.target.result;
+          // [KLASÖR] Çoklu-sekme güvenliği: başka sekme yeni sürüme yükseltmek isterse bu bağlantıyı KAPAT (onları
+          // bloklama). onblocked'ta asılı kalmamak için de aşağıda guard var. (Sürüm yükseltme = VER bump.)
+          try{ db.onversionchange=function(){ try{ db.close(); }catch(x){} _db=null; }; }catch(x){}
+          _res(db);
+        };
+        req.onerror=function(){ _res(null); };
+        // [KLASÖR] Başka (eski) sekme v1 bağlantıyı açık tutuyorsa v2 yükseltme BLOKLANIR -> asılı kalmak yerine
+        // null ile çöz (galeri boş render olur, donmaz); sekme kapanınca sonraki açılışta yükselir.
+        req.onblocked=function(){ _res(null); };
+      }catch(err){ _res(null); }
     });
   }
   function _tx(stores, mode){ return _db.transaction(stores, mode); }
@@ -12548,7 +12816,8 @@ X_SAVED_REPORTS_JS = r'''
        return _buildPreview(o).then(function(_prev){
         var meta = { id:id, name:_ad, slug:_slug, createdAt:createdAt,
                      updatedAt:now, itemCount:((o.items&&o.items.length)||0), preview:_prev,
-                     locked:(existing && existing.locked) ? 1 : 0 };   // [KİLİT] oto-kayıtta koru (o.locked gönderilmez)
+                     locked:(existing && existing.locked) ? 1 : 0,   // [KİLİT] oto-kayıtta koru (o.locked gönderilmez)
+                     folder:(o.folder!=null ? String(o.folder) : (existing ? (existing.folder||'') : '')) };   // [KLASÖR] oto-kayıtta koru (o.folder normalde gönderilmez); yeni raporda o.folder (klasör-içi oluşturma) varsa onu al
         // [PDF MOTORU veri-kaybi guard] gelen pdfs BOS ise mevcut depolanani KORU ({} ile ezme; reload yarisi/oto-kayit).
         var _pdfsGelen = (o.pdfs && Object.keys(o.pdfs).length) ? o.pdfs : null;
         var _pdfsP = _pdfsGelen ? Promise.resolve(_pdfsGelen) : (_hasId ? get(id).then(function(d){ return (d&&d.pdfs)||{}; }).catch(function(){ return {}; }) : Promise.resolve({}));
@@ -12681,11 +12950,59 @@ X_SAVED_REPORTS_JS = r'''
       });
     }).catch(function(){ return null; });
   }
+  // ===== [KLASÖR] rapor klasörleri (VER=2 'folders' store) + rapor->klasör ataması (meta.folder) =====
+  function setFolder(id, folderId){
+    if(!_db||!id) return Promise.resolve(null);
+    return _reqP(_tx(META,'readonly').objectStore(META).get(id)).then(function(meta){
+      if(!meta) return null;
+      meta.folder = (folderId==null?'':String(folderId)); meta.updatedAt=_now();
+      return new Promise(function(res){ try{ var tx=_tx(META,'readwrite'); tx.objectStore(META).put(meta); tx.oncomplete=function(){ res(meta); }; tx.onerror=function(){ res(meta); }; }catch(e){ res(meta); } });
+    }).catch(function(){ return null; });
+  }
+  function foldersList(){
+    if(!_db) return Promise.resolve([]);
+    return new Promise(function(resolve){
+      try{
+        var req=_tx(FOLDERS,'readonly').objectStore(FOLDERS).getAll();
+        req.onsuccess=function(){ var arr=req.result||[]; arr.sort(function(a,b){ return ((a.order||0)-(b.order||0)) || ((a.createdAt||0)-(b.createdAt||0)); }); resolve(arr); };
+        req.onerror=function(){ resolve([]); };
+      }catch(e){ resolve([]); }
+    });
+  }
+  function folderCreate(name){
+    if(!_db) return Promise.resolve(null);
+    var rec={ id:genId(), name:(name==null?'':name).toString().trim()||'Klasör', createdAt:_now(), updatedAt:_now(), order:_now() };
+    return new Promise(function(res){ try{ var tx=_tx(FOLDERS,'readwrite'); tx.objectStore(FOLDERS).put(rec); tx.oncomplete=function(){ res(rec); }; tx.onerror=function(){ res(null); }; }catch(e){ res(null); } });
+  }
+  function folderRename(id, name){
+    if(!_db||!id) return Promise.resolve(null);
+    return _reqP(_tx(FOLDERS,'readonly').objectStore(FOLDERS).get(id)).then(function(rec){
+      if(!rec) return null; rec.name=(name==null?'':name).toString().trim()||rec.name; rec.updatedAt=_now();
+      return new Promise(function(res){ try{ var tx=_tx(FOLDERS,'readwrite'); tx.objectStore(FOLDERS).put(rec); tx.oncomplete=function(){ res(rec); }; tx.onerror=function(){ res(rec); }; }catch(e){ res(rec); } });
+    }).catch(function(){ return null; });
+  }
+  function folderRemove(id){
+    if(!_db||!id) return Promise.resolve(false);
+    // [KLASÖR] klasör silinince İÇİNDEKİ raporlar KÖKE döner (meta.folder=''), rapor SİLİNMEZ.
+    return list().then(function(metas){
+      var inside=metas.filter(function(m){ return (m.folder||'')===id; });
+      return new Promise(function(resolve){
+        try{
+          var tx=_tx([META,FOLDERS],'readwrite');
+          var ms=tx.objectStore(META);
+          inside.forEach(function(m){ m.folder=''; m.updatedAt=_now(); ms.put(m); });
+          tx.objectStore(FOLDERS).delete(id);
+          tx.oncomplete=function(){ resolve(true); }; tx.onerror=function(){ resolve(false); };
+        }catch(e){ resolve(false); }
+      });
+    }).catch(function(){ return false; });
+  }
   window.XSavedReports={
     whenReady:function(){ return _readyPromise||Promise.resolve(); },
     save:saveReport, list:list, get:get, getBlob:getBlob,
     remove:remove, rename:rename, setLock:setLock, purgeExpired:purgeExpired,
-    getBySlug:getBySlug, slugify:_slugify, buildPreview:_buildPreview, refreshPreview:refreshPreview
+    getBySlug:getBySlug, slugify:_slugify, buildPreview:_buildPreview, refreshPreview:refreshPreview,
+    setFolder:setFolder, foldersList:foldersList, folderCreate:folderCreate, folderRename:folderRename, folderRemove:folderRemove   // [KLASÖR]
   };
   _readyPromise = openDb().then(function(db){ _db=db; try{ window.dispatchEvent(new CustomEvent('x-saved-reports-ready')); }catch(e){} });
 })();
