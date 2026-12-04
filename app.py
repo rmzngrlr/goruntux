@@ -5760,31 +5760,25 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             }
             return true;
         }
-        // Faz 3: URL yardımcıları. Pathname'in İLK segmenti = rapor slug'ı (/<slug>).
+        // [HİYERARŞİK URL] Şema: '/'=kök galeri, '/<klasör>'=klasör galeri, '/r/<rapor>'=kök rapor,
+        // '/<klasör>/<rapor>'=klasördeki rapor. Çıplak tek segment (eski rapor linki): önce klasör, yoksa rapor.
         function xUrlSlugOku() {
             try { var p = (window.location.pathname || '/').replace(/^\/+/, '').split('/')[0]; return p ? decodeURIComponent(p) : ''; } catch (e) { return ''; }
         }
-        // Adres çubuğunu aktif rapora göre güncelle (slug boşsa '/'). search korunur. Zaten oradaysa no-op.
-        function xUrlRaporaGuncelle(slug, replace) {
+        // Path'i çöz: {kind:'root'} | {kind:'tek',seg} | {kind:'rapor',report} | {kind:'klasorRapor',folder,report}
+        function xUrlYolAyir() {
             try {
-                var hedef = slug ? ('/' + encodeURIComponent(slug)) : '/';
-                if (window.location.pathname === hedef) return;
-                var tam = hedef + (window.location.search || '');
-                var st = { xslug: slug || '' };
-                if (replace) { history.replaceState(st, '', tam); } else { history.pushState(st, '', tam); }
-            } catch (e) {}
-        }
-        window.xUrlRaporaGuncelle = xUrlRaporaGuncelle;
-        // [KLASÖR URL] klasör görünümü URL'leri: /k/<slug> (ikinci segment = klasör slug'ı).
-        function xUrlKlasorSlugOku() {
-            try {
-                var segs = (window.location.pathname || '/').replace(/^\/+/, '').split('/');
-                if (segs[0] === 'k' && segs[1]) return decodeURIComponent(segs[1]);
-                return '';
-            } catch (e) { return ''; }
-        }
-        function xUrlPathKlasorMu() {
-            try { return (window.location.pathname || '/').replace(/^\/+/, '').split('/')[0] === 'k'; } catch (e) { return false; }
+                var segs = (window.location.pathname || '/').replace(/^\/+/, '').replace(/\/+$/, '').split('/').filter(Boolean);
+                if (!segs.length) return { kind: 'root' };
+                if (segs.length === 1) {
+                    var a = decodeURIComponent(segs[0]);
+                    if (a === 'r') return { kind: 'root' };
+                    return { kind: 'tek', seg: a };
+                }
+                var s0 = decodeURIComponent(segs[0]), s1 = decodeURIComponent(segs[1]);
+                if (s0 === 'r') return { kind: 'rapor', folder: '', report: s1 };
+                return { kind: 'klasorRapor', folder: s0, report: s1 };
+            } catch (e) { return { kind: 'root' }; }
         }
         function xKlasorUrlAcikMi() { try { return localStorage.getItem('x_klasor_url') !== '0'; } catch (e) { return true; } }   // geri-dönüş bayrağı
         // slug<->id önbelleği: renderSavedReports her çizimde doldurur -> URL senkron (async IndexedDB gerekmez).
@@ -5795,29 +5789,61 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 return (window.__xKlasorCache && window.__xKlasorCache.slug2id[s]) || '';
             } catch (e) { return ''; }
         }
-        // Adres çubuğunu klasör görünümüne göre güncelle (slug boşsa köke '/'). Zaten oradaysa no-op.
-        function xUrlKlasoreGuncelle(slug, replace) {
+        function _xUrlYaz(hedef, replace, st) {
             try {
-                if (!xKlasorUrlAcikMi()) return;
-                var hedef = slug ? ('/k/' + encodeURIComponent(slug)) : '/';
                 if (window.location.pathname === hedef) return;
                 var tam = hedef + (window.location.search || '');
-                var st = { xkslug: slug || '' };
-                if (replace) { history.replaceState(st, '', tam); } else { history.pushState(st, '', tam); }
+                if (replace) { history.replaceState(st || {}, '', tam); } else { history.pushState(st || {}, '', tam); }
             } catch (e) {}
         }
-        window.xUrlKlasoreGuncelle = xUrlKlasoreGuncelle;
-        // [KLASÖR URL] geri/ileri (popstate): klasör görünümleri arası geçiş. Editör açıksa küçült (galeriyi göster; URL'ye dokunmaz).
-        async function xPopstateKlasorYonet(slug) {
+        // Rapora göre adres: klasördeyse /<klasör>/<rapor>, değilse /r/<rapor>. slug boşsa galeri.
+        function xUrlRaporaGuncelle(slug, folderId, replace) {
             try {
-                var m = document.getElementById('editorModal');
-                if (m && m.classList.contains('active')) { try { if (window.XEditor && XEditor.kapat) XEditor.kapat(); } catch (e) {} }
-                var fid = slug ? xKlasorIdBySlug(slug) : '';
-                if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(fid || '');
+                if (!xKlasorUrlAcikMi()) { _xUrlYaz(slug ? ('/' + encodeURIComponent(slug)) : '/', replace, { xslug: slug || '' }); return; }
+                if (!slug) { xUrlGaleriyeGuncelle(folderId, replace); return; }
+                var fsl = folderId ? xKlasorSlugById(folderId) : '';
+                var hedef = fsl ? ('/' + encodeURIComponent(fsl) + '/' + encodeURIComponent(slug)) : ('/r/' + encodeURIComponent(slug));
+                _xUrlYaz(hedef, replace, { xslug: slug, xfolder: fsl });
+            } catch (e) {}
+        }
+        window.xUrlRaporaGuncelle = xUrlRaporaGuncelle;
+        // Galeri görünümüne göre adres: klasördeyse /<klasör>, kökte '/'.
+        function xUrlGaleriyeGuncelle(folderId, replace) {
+            try {
+                if (!xKlasorUrlAcikMi()) { _xUrlYaz('/', replace, {}); return; }
+                var fsl = folderId ? xKlasorSlugById(folderId) : '';
+                _xUrlYaz(fsl ? ('/' + encodeURIComponent(fsl)) : '/', replace, { xkslug: fsl || '' });
+            } catch (e) {}
+        }
+        window.xUrlGaleriyeGuncelle = xUrlGaleriyeGuncelle;
+        // [HİYERARŞİK URL] geri/ileri: galeri görünümü. Açık rapor varsa temiz kapat (flush+ayır+editör+havuz
+        // -> galeri görünür). Aktif klasörü ÖNCE ayarla -> raporuKapat'ın URL yazımı zaten hedefte olduğundan no-op.
+        async function xPopstateGaleriYonet(folderId) {
+            try {
+                if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(folderId || '');
+                if (typeof xAktifRaporId === 'function' && xAktifRaporId() && typeof raporuKapat === 'function') {
+                    await raporuKapat();   // flush + temizle + editör/havuz kapat + galeri render (oto-kayıt -> onaysız)
+                } else {
+                    var m = document.getElementById('editorModal');
+                    if (m && m.classList.contains('active')) { try { if (window.XEditor && XEditor.kapat) XEditor.kapat(); } catch (e) {} }
+                }
                 if (typeof renderSavedReports === 'function') await renderSavedReports();
             } catch (e) {}
         }
-        window.xPopstateKlasorYonet = xPopstateKlasorYonet;
+        window.xPopstateGaleriYonet = xPopstateGaleriYonet;
+        // [HİYERARŞİK URL] geri/ileri: rapor aç (önce aktif klasörü raporun klasörüne ayarla -> kapanınca doğru klasöre döner).
+        async function xPopstateRaporYonet(reportSlug) {
+            try {
+                if (!reportSlug) return;
+                if (reportSlug === (window.__xActiveReportSlug || '')) return;   // zaten o rapordayız
+                var meta = null; try { meta = await window.XSavedReports.getBySlug(reportSlug); } catch (e) {}
+                if (meta && meta.id) {
+                    try { if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(meta.folder || ''); } catch (e) {}
+                    await openSavedReport(meta.id, { urlReplace: true });
+                } else if (window.showToast) { showToast('Bu adreste rapor yok.', 'warning'); }
+            } catch (e) {}
+        }
+        window.xPopstateRaporYonet = xPopstateRaporYonet;
         function xAktifRaporKur(id, ad, slug, urlReplace) {
             try { if (id) { localStorage.setItem('x_active_report_id', id); sessionStorage.setItem('x_active_report_id', id); } else { localStorage.removeItem('x_active_report_id'); sessionStorage.removeItem('x_active_report_id'); } } catch (e) {}   // [SEKME-KAPAT] sessionStorage = bu SEKMENIN oturumu (F5'te kalir, sekme kapanınca silinir)
             try { window.__xYukluRaporId = id || ''; } catch (e) {}   // [VERİ KAYBI FİX K3/#18] bu SEKMENİN yüklediği rapor (in-memory; çok-sekme guard'ı)
@@ -5826,7 +5852,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             window.__openReportName = window.__xActiveReportName || '';   // mevcut upsert/indir adı bununla uyumlu
             xAktifRaporCizgiCiz();
             try { if (typeof xEdRaporAdiDoldur === 'function') xEdRaporAdiDoldur(); } catch (e) {}   // [RAPOR ADI] editör input'u senkron
-            if (id) { xUrlRaporaGuncelle(window.__xActiveReportSlug || '', !!urlReplace); }   // Faz 3: adres çubuğu /<slug>
+            if (id) { xUrlRaporaGuncelle(window.__xActiveReportSlug || '', (typeof xKlasorAktifOku === 'function' ? xKlasorAktifOku() : ''), !!urlReplace); }   // [HİYERARŞİK URL] /r/<slug> veya /<klasör>/<slug>
             try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor kuruldu -> tepsi Bu-Rapora-Ekle butonunu canli tazele (refresh gerekmez)
             try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); } catch (e) {}   // [FORCE-TRAY] yeni aktif raporun force-tray durumunu sunucuya bildir (dedup gate)
             // [FORCE-TRAY LAZY-SEED FIX] Rapor açık + force-tray AÇIK ise baseline'ı ŞİMDİ (yakalamadan ÖNCE) seed et. Yoksa
@@ -5839,11 +5865,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try { window.__xYukluRaporId = ''; } catch (e) {}   // [VERİ KAYBI FİX K3/#18]
             window.__xActiveReportName = ''; window.__xActiveReportSlug = ''; window.__openReportName = '';
             xAktifRaporCizgiCiz();
-            // [KLASÖR URL] aktif rapor yok -> galeri klasör görünümündeysek '/k/<slug>', değilse '/'
+            // [HİYERARŞİK URL] aktif rapor yok -> galeri: klasör görünümündeysek '/<klasör>', değilse '/'
             var _kfid = ''; try { _kfid = (typeof xKlasorAcikMi === 'function' && xKlasorAcikMi() && typeof xKlasorAktifOku === 'function') ? xKlasorAktifOku() : ''; } catch (e) {}
-            var _kslug = (_kfid && typeof xKlasorSlugById === 'function') ? xKlasorSlugById(_kfid) : '';
-            if (_kslug && typeof xUrlKlasoreGuncelle === 'function') { xUrlKlasoreGuncelle(_kslug, !!urlReplace); }
-            else { xUrlRaporaGuncelle('', !!urlReplace); }   // Faz 3: aktif yok -> '/'
+            if (typeof xUrlGaleriyeGuncelle === 'function') { xUrlGaleriyeGuncelle(_kfid, !!urlReplace); }
+            else { xUrlRaporaGuncelle('', '', !!urlReplace); }
             try { if (window.__xYak && window.__xYak.ciz) window.__xYak.ciz(); } catch (e) {}   // [YAKALAMA TEPSİSİ] aktif rapor temizlendi -> tepsi butonlarini canli tazele (refresh gerekmez)
             try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); } catch (e) {}   // [FORCE-TRAY] aktif rapor yok -> sunucuda force-tray kapalı (dedup normale döner)
         }
@@ -6752,14 +6777,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var fid = el && el.getAttribute('data-fid'); if (!fid) return;
             xKlasorAktifYaz(fid);
             renderSavedReports();
-            try { if (typeof xUrlKlasoreGuncelle === 'function') xUrlKlasoreGuncelle(xKlasorSlugById(fid), false); } catch (e) {}   // [KLASÖR URL] /k/<slug>
+            try { if (typeof xUrlGaleriyeGuncelle === 'function') xUrlGaleriyeGuncelle(fid, false); } catch (e) {}   // [HİYERARŞİK URL] /<klasör>
         }
         window.xKlasorGir = xKlasorGir;
         function xKlasorGeri(ev) {   // breadcrumb "Raporlarım" -> köke dön
             if (ev) ev.stopPropagation();
             xKlasorAktifYaz('');
             renderSavedReports();
-            try { if (typeof xUrlKlasoreGuncelle === 'function') xUrlKlasoreGuncelle('', false); } catch (e) {}   // [KLASÖR URL] köke '/'
+            try { if (typeof xUrlGaleriyeGuncelle === 'function') xUrlGaleriyeGuncelle('', false); } catch (e) {}   // [HİYERARŞİK URL] köke '/'
         }
         window.xKlasorGeri = xKlasorGeri;
         async function xKlasorOlustur() {
@@ -7364,15 +7389,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // Faz 3: geri/ileri (popstate) -> URL slug'ına göre raporu aç.
                 window.addEventListener('popstate', function () {
                     try {
-                        // [KLASÖR URL] /k/<slug> -> klasör görünümü; '/'e klasördeyken (editör kapalı) dönünce kök galeri.
-                        if (typeof xUrlPathKlasorMu === 'function' && xUrlPathKlasorMu()) { xPopstateKlasorYonet(xUrlKlasorSlugOku()); return; }
-                        var _s = xUrlSlugOku();
-                        if (!_s) {
-                            var _m = document.getElementById('editorModal');
-                            var _edAcik = !!(_m && _m.classList.contains('active'));
-                            if (!_edAcik && typeof xKlasorAktifOku === 'function' && xKlasorAktifOku()) { xPopstateKlasorYonet(''); return; }
+                        // [HİYERARŞİK URL] geri/ileri: path'e göre galeri veya rapor.
+                        var yol = xUrlYolAyir();
+                        if (yol.kind === 'root') { xPopstateGaleriYonet(''); return; }   // '/' -> kök galeri (editör açıksa küçült)
+                        if (yol.kind === 'tek') {
+                            var fid = xKlasorIdBySlug(yol.seg);
+                            if (fid) { xPopstateGaleriYonet(fid); return; }   // klasör galeri
+                            xPopstateRaporYonet(yol.seg); return;            // eski rapor linki
                         }
-                        xPopstateYonet(_s);
+                        if (yol.kind === 'rapor' || yol.kind === 'klasorRapor') { xPopstateRaporYonet(yol.report); return; }
                     } catch (e) {}
                 });
             } catch (e) {}
@@ -7528,30 +7553,34 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         // slug yoksa (/) Faz 2 uzlaştırma + URL'i aktif rapora göre düzelt. Slug var ama rapor yoksa uyar + uzlaştır.
         async function xRaporRouterVeyaBagla() {
             try {
-                // [KLASÖR URL] path /k/<slug> -> klasör görünümü aç; rapor router'ını ATLA (rapor açma yok).
-                if (typeof xUrlPathKlasorMu === 'function' && xUrlPathKlasorMu()) {
-                    try {
-                        var kslug = xUrlKlasorSlugOku();
-                        var kfid = kslug ? xKlasorIdBySlug(kslug) : '';
-                        if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(kfid || '');
-                        await renderSavedReports();
-                        if (kslug && !kfid && window.showToast) showToast('Bu adreste klasör yok; Raporlarım açıldı.', 'warning');
-                    } catch (e) {}
-                    return;
-                }
-                var slug = xUrlSlugOku();
-                if (slug) {
-                    var meta = null; try { meta = await window.XSavedReports.getBySlug(slug); } catch (e) {}
-                    if (meta && meta.id) {
-                        // Slug ZATEN aktif rapora çözülüyorsa (normal F5): openSavedReport havuzu ezer ve
-                        // henüz kaydedilmemiş canlı havuzu kaybedebilir -> bunun yerine uzlaştırma kullan
-                        // (dolu havuzu KORUR, yalnız boşsa re-hidre eder). Farklı rapora geçişte aç.
-                        if (meta.id === xAktifRaporId()) { await xAktifRaporYenidenBagla(); return; }
-                        await openSavedReport(meta.id, { urlReplace: true }); return;
+                var yol = xUrlYolAyir();
+                // [HİYERARŞİK URL] kök değilse rapor/klasör çözümle.
+                if (yol.kind !== 'root') {
+                    var reportSlug = '';
+                    if (yol.kind === 'rapor' || yol.kind === 'klasorRapor') { reportSlug = yol.report; }
+                    else if (yol.kind === 'tek') {
+                        // Çıplak tek segment: ÖNCE klasör, yoksa (eski) rapor linki.
+                        var fid = xKlasorIdBySlug(yol.seg);
+                        if (fid) {
+                            if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(fid);
+                            await renderSavedReports();
+                            return;
+                        }
+                        reportSlug = yol.seg;
                     }
-                    if (window.showToast) showToast('Bu adreste rapor yok; mevcut rapora dönüldü.', 'warning');
+                    if (reportSlug) {
+                        var meta = null; try { meta = await window.XSavedReports.getBySlug(reportSlug); } catch (e) {}
+                        if (meta && meta.id) {
+                            try { if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(meta.folder || ''); } catch (e) {}   // kapanınca doğru klasöre dön + URL uyumu
+                            // Slug ZATEN aktif rapora çözülüyorsa (normal F5): openSavedReport havuzu ezebilir -> uzlaştır.
+                            if (meta.id === xAktifRaporId()) { await xAktifRaporYenidenBagla(); return; }
+                            await openSavedReport(meta.id, { urlReplace: true }); return;
+                        }
+                        if (yol.kind === 'tek') { if (window.showToast) showToast('Bu adreste klasör/rapor yok; Raporlarım açıldı.', 'warning'); }
+                        else if (window.showToast) { showToast('Bu adreste rapor yok; mevcut rapora dönüldü.', 'warning'); }
+                    }
                 }
-                // [SEKME-KAPAT = RAPOR-KAPAT] Slug yok (ana sayfa). Bu sekmede oturum VARSA (F5) normal yeniden-bağla;
+                // [SEKME-KAPAT = RAPOR-KAPAT] Kök ('/') veya çözülemeyen. Bu sekmede oturum VARSA (F5) normal yeniden-bağla;
                 // YOKSA (yeni sekme / sekme-kapat sonrası) son raporu OTOMATIK AÇMA -> hafif kapat (Raporlarım listesi).
                 // Aktif rapor yoksa zaten yeniden-bağla no-op. Bayrak x_sekme_kapat='0' -> eski davranış (hep aç).
                 var _skAcik = true; try { _skAcik = localStorage.getItem('x_sekme_kapat') !== '0'; } catch (e) {}
@@ -13076,10 +13105,11 @@ X_SAVED_REPORTS_JS = r'''
       }catch(e){ resolve([]); }
     });
   }
-  // [KLASÖR URL] klasör slug'ını diğer klasörlere karşı benzersizleştir (self hariç).
+  // [KLASÖR URL] klasör slug'ını diğer klasörlere karşı benzersizleştir (self hariç). 'r' REZERVE
+  // (kök rapor öneki /r/<slug> ile çakışmasın; klasör 'r' olamaz).
   function _folderUniqueSlug(base, selfId){
     return foldersList().then(function(fs){
-      var used={};
+      var used={ 'r':true };
       fs.forEach(function(f){ if(f.id!==selfId){ var sl=f.slug||_slugify(f.name); if(sl) used[sl]=true; } });
       if(!used[base]) return base;
       var i=2; while(used[base+'-'+i]) i++;
@@ -21094,11 +21124,19 @@ def spa_slug(slug):
         return ('', 404)
     return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
 
-# [KLASÖR URL] klasör görünümü URL'leri /k/<slug> -> SPA'yı sun; istemci router pathname'den klasörü açar.
-# İki segment olduğu için /<slug> (tek segment) ve /api/... ile ÇAKIŞMAZ. Nokta içeren path -> 404.
-@app.route('/k/<slug>', methods=['GET'])
-def spa_klasor(slug):
+# [HİYERARŞİK URL] kök rapor /r/<slug> -> SPA. Statik 'r' öneki genel /<a>/<b>'den daha özel -> önce eşleşir.
+@app.route('/r/<slug>', methods=['GET'])
+def spa_rapor(slug):
     if '.' in slug:
+        return ('', 404)
+    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
+
+# [HİYERARŞİK URL] klasördeki rapor /<klasör>/<rapor> -> SPA (genel iki-segment). İstemci router çözümler.
+# /api, /pdfjs, /vendor, /r/<slug> gibi STATİK-önekli route'lar daha özeldir -> bunlar GÖLGELENMEZ.
+# Herhangi bir segmentte nokta varsa (asset istekleri) -> 404.
+@app.route('/<seg1>/<seg2>', methods=['GET'])
+def spa_klasor_rapor(seg1, seg2):
+    if '.' in seg1 or '.' in seg2:
         return ('', 404)
     return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
 
