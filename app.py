@@ -6254,6 +6254,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var menu = btn.closest('.x-gal-menu'); if (menu) menu.classList.remove('acik');
             var sec = btn.getAttribute('data-sec');
             if (sec === 'cihaz') cihazdanYukle();
+            else if (sec === 'klasor') { if (typeof xKlasorOlustur === 'function') xKlasorOlustur(); }   // [KLASÖR] hiç klasör yokken menüden yeni klasör
             else yeniRaporVeEditor();
         }
         window.xRaporMenuSec = xRaporMenuSec;
@@ -6712,20 +6713,18 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             }
 
             html += '<div class="x-gal-grid">';
-            // İlk kart: Rapor Oluştur (+ kökteyken "Yeni Klasör")
-            html += '<div class="x-gal-card x-gal-olustur" title="Rapor oluştur">' +
-                '<div class="x-gal-yeni" onclick="xRaporOlusturAc(event,this)"><span class="x-gal-arti">+</span><span style="font-size:13px; font-weight:600;">Rapor Oluştur</span></div>' +
+            // İlk kart: "Rapor Oluştur" (menü: Yeni Rapor / Cihazdan Yükle).
+            // [KLASÖR] HİÇ KLASÖR YOKKEN (kök + klasör modu açık): etiket "Yeni" + menüye "Yeni Klasör"
+            // eklenir (ayrı boş-durum kartı yerine). ≥1 klasör olunca eski davranış (klasör = kart "+").
+            var hicKlasorYok = (klasorAcik && !aktifKlasor && !folders.length);
+            html += '<div class="x-gal-card x-gal-olustur" title="' + (hicKlasorYok ? 'Yeni (rapor / klasör)' : 'Rapor oluştur') + '">' +
+                '<div class="x-gal-yeni" onclick="xRaporOlusturAc(event,this)"><span class="x-gal-arti">+</span><span style="font-size:13px; font-weight:600;">' + (hicKlasorYok ? 'Yeni' : 'Rapor Oluştur') + '</span></div>' +
                 '<div class="x-gal-menu">' +
                     '<button type="button" class="x-gal-menu-item" data-sec="yeni" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg> Yeni Rapor</button>' +
                     '<button type="button" class="x-gal-menu-item" data-sec="cihaz" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="9.5" rx="1.5"/><path d="M7 16.5h6M10 13.5v3"/></svg> Cihazdan Yükle</button>' +
+                    (hicKlasorYok ? '<button type="button" class="x-gal-menu-item" data-sec="klasor" onclick="xRaporMenuSec(event,this)">' + _SVG_KLASOR + ' Yeni Klasör</button>' : '') +
                 '</div>' +
             '</div>';
-            // [KLASÖR] Hiç klasör yoksa: ilk klasörü oluşturmak için küçük "Klasör Oluştur" kartı (menüden kaldırıldı).
-            if (klasorAcik && !aktifKlasor && !folders.length) {
-                html += '<div class="x-gal-card x-gal-klasor-yeni" onclick="xKlasorEkleTik(event)" title="Yeni klasör oluştur">' +
-                    '<div class="x-gal-yeni x-gal-kl-yeni"><span class="x-gal-kl-yeni-ikon">' + _SVG_KLASOR + '</span><span style="font-size:13px; font-weight:600;">Klasör Oluştur</span></div>' +
-                '</div>';
-            }
             // [KLASÖR] Klasör kartları (yalnız kök görünümde; sürükle-bırak hedefi)
             if (klasorAcik && !aktifKlasor) {
                 html += folders.map(function (f) {
