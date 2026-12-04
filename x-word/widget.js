@@ -4498,6 +4498,26 @@
             return true;
         } catch (e) { return false; }
     }
+    // [SAAT FİLTRESİ] Yerel tarih (YYYY-MM-DD) + saat (HH:MM) -> Unix epoch (saniye). getTime() mutlak
+    // an verir (yerel bileşenlerden kurulan Date UTC epoch'a çevrilir) -> since_time/until_time (X UTC değerlendirir).
+    function xAraEpoch(dateStr, timeStr) {
+        try {
+            var dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '')); if (!dm) return null;
+            var tm = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || '')); if (!tm) return null;
+            var d = new Date(+dm[1], +dm[2] - 1, +dm[3], +tm[1], +tm[2], 0, 0);
+            if (isNaN(d.getTime())) return null;
+            return Math.floor(d.getTime() / 1000);
+        } catch (e) { return null; }
+    }
+    // [SAAT FİLTRESİ] Unix epoch (saniye) -> yerel {date:'YYYY-MM-DD', time:'HH:MM'} (ters-senkron için).
+    function xAraEpochAyir(unixStr) {
+        try {
+            var n = parseInt(unixStr, 10); if (!isFinite(n)) return null;
+            var d = new Date(n * 1000); if (isNaN(d.getTime())) return null;
+            var p2 = function (x) { return (x < 10 ? '0' : '') + x; };
+            return { date: d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()), time: p2(d.getHours()) + ':' + p2(d.getMinutes()) };
+        } catch (e) { return null; }
+    }
     function xAramaQueryKur(yaz) {
         try {
             var card = document.getElementById('x-gx-card'); if (!card) return '';
@@ -4512,8 +4532,12 @@
             var from = g('ara-from'); if (from) p.push('from:' + from.replace(/^@/, ''));
             var to = g('ara-to'); if (to) p.push('to:' + to.replace(/^@/, ''));
             kel(g('ara-mention')).forEach(function (m) { p.push(m.charAt(0) === '@' ? m : '@' + m); });
-            var since = g('ara-since'); if (since) p.push('since:' + since);
-            var until = g('ara-until'); if (until) p.push('until:' + until);
+            // [SAAT FİLTRESİ] tarih yanında saat de doluysa since_time/until_time (epoch, saat hassasiyeti);
+            // saat boşsa eskisi gibi since/until (gün). Saat tek başına (tarihsiz) yok sayılır.
+            var since = g('ara-since'); var sinceSa = g('ara-since-saat');
+            if (since) { var _se = sinceSa ? xAraEpoch(since, sinceSa) : null; p.push(_se != null ? ('since_time:' + _se) : ('since:' + since)); }
+            var until = g('ara-until'); var untilSa = g('ara-until-saat');
+            if (until) { var _ue = untilSa ? xAraEpoch(until, untilSa) : null; p.push(_ue != null ? ('until_time:' + _ue) : ('until:' + until)); }
             var yanit = g('ara-yanit'); if (yanit === 'only') p.push('filter:replies'); else if (yanit === 'exclude') p.push('-filter:replies');
             var link = g('ara-link'); if (link === 'only') p.push('filter:links'); else if (link === 'exclude') p.push('-filter:links');
             var mr = g('ara-minrep'); if (mr) p.push('min_replies:' + mr);
@@ -4531,7 +4555,7 @@
         try {
             var card = document.getElementById('x-gx-card'); if (!card) return;
             var set = function (id, v) { var e = card.querySelector('#' + id); if (e) e.value = v; };
-            var tumu = [], hicbiri = [], etiket = [], mention = [], tam = '', herhangi = '', dil = '', since = '', until = '', from = '', to = '', yanit = '', link = '', minrep = '', minfav = '', minrt = '';
+            var tumu = [], hicbiri = [], etiket = [], mention = [], tam = '', herhangi = '', dil = '', since = '', until = '', sinceSaat = '', untilSaat = '', from = '', to = '', yanit = '', link = '', minrep = '', minfav = '', minrt = '';
             var tokens = String(q || '').match(/"[^"]*"|\([^)]*\)|\S+/g) || [];
             tokens.forEach(function (t) {
                 var m;
@@ -4539,6 +4563,8 @@
                 if (t.charAt(0) === '(') { herhangi = t.replace(/^\(|\)$/g, '').split(/\s+OR\s+/i).filter(Boolean).join(' '); return; }
                 if (/^-?filter:replies$/i.test(t)) { yanit = t.charAt(0) === '-' ? 'exclude' : 'only'; return; }
                 if (/^-?filter:links$/i.test(t)) { link = t.charAt(0) === '-' ? 'exclude' : 'only'; return; }
+                if ((m = t.match(/^since_time:(\d+)$/i))) { var _sd = xAraEpochAyir(m[1]); if (_sd) { since = _sd.date; sinceSaat = _sd.time; } return; }   // [SAAT FİLTRESİ]
+                if ((m = t.match(/^until_time:(\d+)$/i))) { var _ud = xAraEpochAyir(m[1]); if (_ud) { until = _ud.date; untilSaat = _ud.time; } return; }   // [SAAT FİLTRESİ]
                 if ((m = t.match(/^since:(\S+)$/i))) { since = m[1]; return; }
                 if ((m = t.match(/^until:(\S+)$/i))) { until = m[1]; return; }
                 if ((m = t.match(/^lang:(\S+)$/i))) { dil = m[1]; return; }
@@ -4555,6 +4581,7 @@
             set('ara-tumu', tumu.join(' ')); set('ara-tam', tam); set('ara-herhangi', herhangi);
             set('ara-hicbiri', hicbiri.join(' ')); set('ara-etiket', etiket.join(' ')); set('ara-mention', mention.join(' '));
             set('ara-from', from); set('ara-to', to); set('ara-since', since); set('ara-until', until);
+            set('ara-since-saat', sinceSaat); set('ara-until-saat', untilSaat);   // [SAAT FİLTRESİ]
             set('ara-minrep', minrep); set('ara-minfav', minfav); set('ara-minrt', minrt);
             var _ds = card.querySelector('#ara-dil'); if (_ds) { _ds.value = dil; if (_ds.value !== dil) _ds.value = ''; }   // listede yoksa Herhangi
             var _ys = card.querySelector('#ara-yanit'); if (_ys) _ys.value = yanit;
@@ -4590,7 +4617,8 @@
                 + '<button type="button" class="x-gx-dahafazla" id="x-gx-kelime-toggle"><span class="t">+ Daha fazla seçenek</span></button>'
                 + '<div class="x-gx-ekstra" id="x-gx-kelime-ekstra"><input id="ara-hicbiri" placeholder="Hiçbiri (istenmeyen)"><input id="ara-etiket" placeholder="Etiketler (#konu)"><label>Dil</label><select id="ara-dil">' + dilOpt + '</select></div>')
             + akor('Tarihler', true,
-                '<div class="x-gx-ikili"><div><label>Kaçtan</label><input type="date" id="ara-since"></div><div><label>Kaça</label><input type="date" id="ara-until"></div></div>')
+                '<div class="x-gx-ikili"><div><label>Kaçtan</label><input type="date" id="ara-since"><input type="time" id="ara-since-saat" title="Saat (opsiyonel)" style="margin-top:6px"></div><div><label>Kaça</label><input type="date" id="ara-until"><input type="time" id="ara-until-saat" title="Saat (opsiyonel)" style="margin-top:6px"></div></div>'
+                + '<div class="x-gx-sub" style="margin-top:7px">Saat de girersen tam saat aralığı (since_time/until_time) kullanılır.</div>')
             + akor('Hesaplar', false,
                 '<div class="x-gx-ikili"><div><label>Kimden</label><input id="ara-from" placeholder="@kullanıcı"></div><div><label>Kime</label><input id="ara-to" placeholder="@kullanıcı"></div></div>'
                 + '<label>Bahseden</label><input id="ara-mention" placeholder="@kullanıcı">')
