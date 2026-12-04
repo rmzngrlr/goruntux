@@ -2365,6 +2365,9 @@ HTML_TEMPLATE = """
         .x-gal-kl-ikon svg { width: 72px; height: 72px; display: block; }
         .x-gal-kl-ara { bottom: 8px; right: 8px; }
         .x-gal-kl-ekle:hover { color: var(--accent-color) !important; border-color: var(--accent-color) !important; }   /* [KLASÖR] "+ klasör ekle" (sil butonunun solunda) */
+        /* [KLASÖR] "+" butonu özel ipucu baloncugu (anlik; native title gecikmesini gidermek icin) */
+        .x-gal-kl-ekle[data-tip]::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); white-space: nowrap; background: linear-gradient(var(--bg-card), var(--bg-card)), var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 7px; padding: 4px 9px; font-size: 11px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,0.3); opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 70; }
+        .x-gal-kl-ekle[data-tip]:hover::after { opacity: 1; }
         .x-gal-kl-ad { cursor: text; }
         /* [KLASÖR] boş-durum "Klasör Oluştur" kartı (hiç klasör yokken; menüden kaldırıldı) */
         .x-gal-kl-yeni { gap: 8px; }
@@ -6634,7 +6637,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         '<div class="x-gal-kl-page">' +
                             '<div class="x-gal-kl-ikon">' + _SVG_KLASOR_BUYUK + '</div>' +
                             '<div class="x-gal-ara x-gal-kl-ara">' +
-                                '<button class="x-gal-ikon x-gal-kl-ekle" onclick="xKlasorEkleTik(event)" title="Yeni klasör ekle">' + _SVG_ARTI + '</button>' +
+                                '<button class="x-gal-ikon x-gal-kl-ekle" onclick="xKlasorEkleTik(event)" aria-label="Yeni klasör ekle" data-tip="Yeni klasör ekle">' + _SVG_ARTI + '</button>' +
                                 '<button class="x-gal-ikon x-gal-sil x-gal-kl-sil" data-fid="' + fidE + '" data-ad="' + adE + '" onclick="xKlasorSil(event,this)" title="Klasörü sil (raporlar köke taşınır)">' + _SVG_SIL + '</button>' +
                             '</div>' +
                         '</div>' +
