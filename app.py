@@ -2382,13 +2382,17 @@ HTML_TEMPLATE = """
         html.x-mobile.x-dik.x-tablet .x-gal-klasor .x-gal-kl-page { height: 176px; }
         html.x-mobile.x-dik.x-tablet .x-gal-kl-ikon svg { width: 72px; height: 72px; }
         /* [KLASÖR] breadcrumb satırı */
-        .x-gal-bc { display: flex; align-items: center; gap: 9px; margin-bottom: 15px; font-size: 14px; }
+        .x-gal-bc { display: flex; align-items: center; gap: 9px; margin-bottom: 15px; font-size: 14px; min-height: 35px; }   /* sabit yükseklik: kök<->klasör geçişinde kartlar zıplamasın */
         .x-gal-bc-kok { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px 6px 7px; border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 9px; background: transparent; color: var(--text-primary, #e7e9ea); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .12s ease; }
         .x-gal-bc-kok:hover { border-color: var(--accent-color); color: var(--accent-color); }
         .x-gal-bc-kok svg { width: 16px; height: 16px; }
         .x-gal-bc-sep { color: var(--text-secondary, #8899a6); }
         .x-gal-bc-ad { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text-primary, #e7e9ea); }
         .x-gal-bc-ad svg { width: 17px; height: 17px; color: var(--accent-color); }
+        /* [KLASÖR] kök breadcrumb statik başlık ("Raporlarım"); geri-butonuyla aynı yükseklik ama tıklanmaz */
+        .x-gal-bc-statik { cursor: default; }
+        .x-gal-bc-statik:hover { border-color: var(--border-color, rgba(136,153,166,0.3)); color: var(--text-primary, #e7e9ea); }
+        .x-gal-bc-statik svg { color: var(--accent-color); }
         /* [KLASÖR] "Klasöre Taşı" popover (body'ye eklenir, seçim çubuğunun üstünde) */
         .x-klasor-pop { position: fixed; min-width: 210px; max-height: 60vh; overflow-y: auto; background: linear-gradient(var(--bg-card), var(--bg-card)), var(--bg-primary); border: 1px solid var(--border-color); border-radius: 13px; box-shadow: 0 14px 36px rgba(0,0,0,0.42); padding: 6px; z-index: 1300; opacity: 0; transform: translateY(6px); transition: opacity .14s ease, transform .14s ease; }
         .x-klasor-pop.acik { opacity: 1; transform: translateY(0); }
@@ -6599,15 +6603,23 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             for (var qi = 0; qi < gosterMetas.length; qi++) { try { previews.push(await xRaporOnizleme(gosterMetas[qi])); } catch (e) { previews.push(''); } }   // [NOT YÜKLENME] bir rapor önizlemesi patlarsa notlar da render edilsin
 
             var html = '';
-            // [KLASÖR] breadcrumb (klasör içindeyken); "Raporlarım" kök hem geri hem bırakma hedefi
-            if (klasorAcik && aktifKlasor) {
-                var fAd = 'Klasör';
-                for (var fk = 0; fk < folders.length; fk++) { if (folders[fk].id === aktifKlasor) { fAd = folders[fk].name || 'Klasör'; break; } }
-                html += '<div class="x-gal-bc">' +
-                    '<button type="button" class="x-gal-bc-kok" data-fid="" onclick="xKlasorGeri(event)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Raporlarım (köke dön / köke taşı)">' + _SVG_GERI + ' Raporlarım</button>' +
-                    '<span class="x-gal-bc-sep">/</span>' +
-                    '<span class="x-gal-bc-ad">' + _SVG_KLASOR + ' ' + escapeHtml(fAd) + '</span>' +
-                '</div>';
+            // [KLASÖR] breadcrumb — HER ZAMAN görünür (kök dahil), ki klasöre girince satır eklenip
+            // düzen aşağı kaymasın; kart boyutu her görünümde ana-menüyle AYNI kalsın.
+            if (klasorAcik) {
+                if (aktifKlasor) {
+                    var fAd = 'Klasör';
+                    for (var fk = 0; fk < folders.length; fk++) { if (folders[fk].id === aktifKlasor) { fAd = folders[fk].name || 'Klasör'; break; } }
+                    html += '<div class="x-gal-bc">' +
+                        '<button type="button" class="x-gal-bc-kok" data-fid="" onclick="xKlasorGeri(event)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Raporlarım (köke dön / köke taşı)">' + _SVG_GERI + ' Raporlarım</button>' +
+                        '<span class="x-gal-bc-sep">/</span>' +
+                        '<span class="x-gal-bc-ad">' + _SVG_KLASOR + ' ' + escapeHtml(fAd) + '</span>' +
+                    '</div>';
+                } else {
+                    // Kök: statik başlık (geri oku yok, tıklanmaz) — breadcrumb satırı kökte de dursun.
+                    html += '<div class="x-gal-bc">' +
+                        '<span class="x-gal-bc-kok x-gal-bc-statik">' + _SVG_KLASOR + ' Raporlarım</span>' +
+                    '</div>';
+                }
             }
 
             html += '<div class="x-gal-grid">';
