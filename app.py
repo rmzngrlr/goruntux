@@ -2322,7 +2322,7 @@ HTML_TEMPLATE = """
         /* [KART ADI INLINE] çift tıkla düzenleme durumu: akıcı, taşmasız, odak çerçeveli */
         .x-gal-ad.x-gal-ad-edit { white-space: normal; overflow: visible; text-overflow: clip; outline: 2px solid var(--accent-color, #1d9bf0); background: rgba(29,155,240,0.1); border-radius: 6px; padding: 1px 5px; cursor: text; }
         .x-gal-alt { font-size: 11px; color: var(--text-secondary, #8899a6); white-space: nowrap; flex-shrink: 0; }
-        .x-gal-rozet { position: absolute; top: 7px; right: 7px; background: var(--accent-color); color: #fff; font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 10px; z-index: 2; letter-spacing: .3px; }
+        .x-gal-rozet { position: absolute; top: 7px; left: 7px; background: var(--accent-color); color: #fff; font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 10px; z-index: 2; letter-spacing: .3px; }   /* [KİLİT] kilit butonu sağ-üste geçti -> "● Açık" sol-üste */
         .x-gal-check { position: absolute; bottom: 9px; left: 9px; width: 17px; height: 17px; cursor: pointer; accent-color: var(--accent-color); z-index: 3; opacity: 0; transition: opacity .12s ease; }
         .x-gal-card:hover .x-gal-check, .x-gal-check:checked { opacity: 1; }
         .x-gal-ara { position: absolute; bottom: 8px; right: 8px; display: flex; gap: 6px; opacity: 0; transition: opacity .12s ease; z-index: 2; }
@@ -2331,9 +2331,11 @@ HTML_TEMPLATE = """
         .x-gal-ikon:hover { color: var(--accent-color); border-color: var(--accent-color); }
         .x-gal-sil:hover { color: #e0245e !important; border-color: #e0245e !important; }   /* [SİL] çöp kutusu hover -> ikon + çerçeve KIRMIZI */
         .x-gal-kilit:hover { color: #e0a52e !important; border-color: #e0a52e !important; }   /* [KİLİT] hover -> amber */
-        .x-gal-kilit.aktif { color: #e0a52e; border-color: rgba(224,165,46,0.55); }   /* [KİLİT] kilitliyken toggle amber (kapalı asma kilit) */
-        .x-gal-kilit-rozet { position: absolute; bottom: 8px; left: 8px; z-index: 2; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: rgba(224,165,46,0.16); color: #e0a52e; border: 1px solid rgba(224,165,46,0.5); border-radius: 7px; pointer-events: none; }   /* [KİLİT] kalıcı rozet (hover gerekmez; alt-solda çakışmasız) */
-        .x-gal-kilit-rozet svg { width: 14px; height: 14px; }
+        .x-gal-kilit.aktif { color: #e0a52e; border-color: rgba(224,165,46,0.55); background: rgba(224,165,46,0.14); }   /* [KİLİT] kilitliyken amber (kapalı asma kilit) = hem toggle hem gösterge */
+        /* [KİLİT] Kilit butonu kartın SAĞ-ÜST köşesinde: normalde yalnız hover'da; kilitliyken KALICI görünür (gösterge). */
+        .x-gal-kilit-ust { position: absolute; top: 7px; right: 7px; z-index: 4; opacity: 0; transition: opacity .12s ease; }
+        .x-gal-card:hover .x-gal-kilit-ust { opacity: 1; }
+        .x-gal-card.kilitli .x-gal-kilit-ust { opacity: 1; }
         .x-gal-ikon svg { width: 15px; height: 15px; display: block; }
         .x-gal-yeni { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 176px; border: 2px dashed var(--border-color, rgba(136,153,166,0.45)); border-radius: 8px; color: var(--text-secondary, #8899a6); gap: 6px; transition: all .12s ease; }
         .x-gal-card:hover .x-gal-yeni { border-color: var(--accent-color); color: var(--accent-color); }
@@ -6732,10 +6734,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     return '<div class="x-gal-card x-gal-klasor' + (kil ? ' kilitli' : '') + '" data-fid="' + fidE + '" data-locked="' + (kil ? '1' : '0') + '" onclick="xKlasorGir(event,this)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Klasörü aç">' +
                         '<div class="x-gal-kl-page">' +
                             '<div class="x-gal-kl-ikon">' + _SVG_KLASOR_BUYUK + '</div>' +
-                            (kil ? '<span class="x-gal-kilit-rozet" title="Kilitli — silme/adlandırma/rapor taşıma korumalı">' + _SVG_KILIT_KAPALI + '</span>' : '') +
+                            '<button class="x-gal-ikon x-gal-kilit x-gal-kilit-ust x-gal-kl-kilit' + (kil ? ' aktif' : '') + '" data-fid="' + fidE + '" onclick="xKlasorKilit(event,this)" title="' + (kil ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/rapor taşımaya karşı') + '">' + (kil ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
                             '<div class="x-gal-ara x-gal-kl-ara">' +
                                 '<button class="x-gal-ikon x-gal-kl-ekle" onclick="xKlasorEkleTik(event)" aria-label="Yeni klasör ekle" data-tip="Yeni klasör ekle">' + _SVG_ARTI + '</button>' +
-                                '<button class="x-gal-ikon x-gal-kilit x-gal-kl-kilit' + (kil ? ' aktif' : '') + '" data-fid="' + fidE + '" onclick="xKlasorKilit(event,this)" title="' + (kil ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/rapor taşımaya karşı') + '">' + (kil ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
                                 '<button class="x-gal-ikon x-gal-sil x-gal-kl-sil" data-fid="' + fidE + '" data-ad="' + adE + '" onclick="xKlasorSil(event,this)" title="Klasörü sil (raporlar köke taşınır)">' + _SVG_SIL + '</button>' +
                             '</div>' +
                         '</div>' +
@@ -6756,11 +6757,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     '<div class="x-gal-page">' +
                         '<input type="checkbox" class="x-sr-check x-gal-check" data-rid="' + m.id + '" onclick="event.stopPropagation()" onchange="xSrSecimKayit(this)" title="Seç (toplu işlem)">' +
                         (aktif ? '<span class="x-gal-rozet">● Açık</span>' : '') +
-                        (m.locked ? '<span class="x-gal-kilit-rozet" title="Kilitli — silme/adlandırma/değişiklik korumalı">' + _SVG_KILIT_KAPALI + '</span>' : '') +
+                        '<button class="x-gal-ikon x-gal-kilit x-gal-kilit-ust' + (m.locked ? ' aktif' : '') + '" data-rid="' + m.id + '" onclick="xGalKilit(event,this)" title="' + (m.locked ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/değişikliğe karşı') + '">' + (m.locked ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
                         '<div class="x-gal-pageinner">' + xGalOnizlemeHtml(previews[idx]) + '</div>' +
                         '<div class="x-gal-ara">' +
                             '<button class="x-gal-ikon js-paylas-trig" data-rid="' + m.id + '" onclick="xGalIndir(event,this)" title="İndir">' + _SVG_INDIR + '</button>' +
-                            '<button class="x-gal-ikon x-gal-kilit' + (m.locked ? ' aktif' : '') + '" data-rid="' + m.id + '" onclick="xGalKilit(event,this)" title="' + (m.locked ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/değişikliğe karşı') + '">' + (m.locked ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
                             '<button class="x-gal-ikon x-gal-sil" data-rid="' + m.id + '" onclick="xGalSil(event,this)" title="Sil">' + _SVG_SIL + '</button>' +
                         '</div>' +
                     '</div>' +
