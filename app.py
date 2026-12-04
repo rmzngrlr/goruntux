@@ -2323,8 +2323,12 @@ HTML_TEMPLATE = """
         .x-gal-ad.x-gal-ad-edit { white-space: normal; overflow: visible; text-overflow: clip; outline: 2px solid var(--accent-color, #1d9bf0); background: rgba(29,155,240,0.1); border-radius: 6px; padding: 1px 5px; cursor: text; }
         .x-gal-alt { font-size: 11px; color: var(--text-secondary, #8899a6); white-space: nowrap; flex-shrink: 0; }
         .x-gal-rozet { position: absolute; top: 7px; left: 7px; background: var(--accent-color); color: #fff; font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 10px; z-index: 2; letter-spacing: .3px; }   /* [KİLİT] kilit butonu sağ-üste geçti -> "● Açık" sol-üste */
-        .x-gal-check { position: absolute; bottom: 9px; left: 9px; width: 17px; height: 17px; cursor: pointer; accent-color: var(--accent-color); z-index: 3; opacity: 0; transition: opacity .12s ease; }
+        /* [KİLİT/SEÇİM] Seçim kutusu = sağ-alt indir/sil butonlarıyla AYNI boyut/hiza (28x28, bottom:8px) + TEMA uyumlu (beyaz native değil). */
+        .x-gal-check { position: absolute; bottom: 8px; left: 8px; width: 28px; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 7px; background: var(--bg-card); cursor: pointer; z-index: 3; opacity: 0; display: flex; align-items: center; justify-content: center; transition: opacity .12s ease, border-color .12s ease, background .12s ease; }
         .x-gal-card:hover .x-gal-check, .x-gal-check:checked { opacity: 1; }
+        .x-gal-check:hover { border-color: var(--accent-color); }
+        .x-gal-check:checked { background: var(--accent-color); border-color: var(--accent-color); }
+        .x-gal-check:checked::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
         .x-gal-ara { position: absolute; bottom: 8px; right: 8px; display: flex; gap: 6px; opacity: 0; transition: opacity .12s ease; z-index: 2; }
         .x-gal-card:hover .x-gal-ara { opacity: 1; }
         .x-gal-ikon { width: 28px; height: 28px; border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: center; background: var(--bg-card); color: var(--text-secondary, #8899a6); padding: 0; transition: all .12s ease; }
