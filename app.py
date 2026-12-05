@@ -2391,7 +2391,7 @@ HTML_TEMPLATE = """
         html.x-mobile.x-dik.x-tablet .x-gal-klasor .x-gal-kl-page { height: 176px; }
         html.x-mobile.x-dik.x-tablet .x-gal-kl-ikon svg { width: 72px; height: 72px; }
         /* [KLASÖR] breadcrumb satırı */
-        .x-gal-bc { display: flex; align-items: center; gap: 9px; margin-bottom: 15px; font-size: 14px; min-height: 35px; }   /* sabit yükseklik: kök<->klasör geçişinde kartlar zıplamasın */
+        .x-gal-bc { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; margin-bottom: 15px; font-size: 14px; min-height: 35px; }   /* sabit yükseklik: kök<->klasör geçişinde kartlar zıplamasın; [İÇ-İÇE] uzun zincir sarsın */
         .x-gal-bc-kok { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px 6px 7px; border: 1px solid var(--border-color, rgba(136,153,166,0.3)); border-radius: 9px; background: transparent; color: var(--text-primary, #e7e9ea); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .12s ease; }
         .x-gal-bc-kok:hover { border-color: var(--accent-color); color: var(--accent-color); }
         .x-gal-bc-kok svg { width: 16px; height: 16px; }
@@ -5776,21 +5776,37 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         function xUrlSlugOku() {
             try { var p = (window.location.pathname || '/').replace(/^\/+/, '').split('/')[0]; return p ? decodeURIComponent(p) : ''; } catch (e) { return ''; }
         }
-        // Path'i çöz: {kind:'root'} | {kind:'tek',seg} | {kind:'rapor',report} | {kind:'klasorRapor',folder,report}
-        function xUrlYolAyir() {
+        // [İÇ-İÇE] Path çözümle (async; klasör zincirini foldersList ile yürür — Yol 2 dinamik).
+        // Dönüş kind: 'root' | 'klasor'(folder=leafId,chain) | 'klasorRapor'(folder=parentId,report)
+        //          | 'rapor'(folder='',report) | 'tek'(seg: eski düz rapor fallback) | 'bulunamadi'
+        async function xUrlCoz() {
             try {
-                var segs = (window.location.pathname || '/').replace(/^\/+/, '').replace(/\/+$/, '').split('/').filter(Boolean);
+                var segs = (window.location.pathname || '/').replace(/^\/+/, '').replace(/\/+$/, '').split('/').filter(Boolean).map(function (s) { try { return decodeURIComponent(s); } catch (e) { return s; } });
                 if (!segs.length) return { kind: 'root' };
-                if (segs.length === 1) {
-                    var a = decodeURIComponent(segs[0]);
-                    if (a === 'r') return { kind: 'root' };
-                    return { kind: 'tek', seg: a };
+                if (segs[0] === 'r') { return (segs.length >= 2) ? { kind: 'rapor', folder: '', report: segs[1] } : { kind: 'root' }; }   // kök rapor KORUNUR
+                var folders = [];
+                try { folders = await window.XSavedReports.foldersList(); } catch (e) { folders = []; }
+                xKlasorCacheKur(folders);   // cache sıcak kalsın (çıkış URL kurma için)
+                var slf = (window.XSavedReports && XSavedReports.slugify) ? XSavedReports.slugify : function (x) { return x; };
+                var parent = '', chain = [];
+                for (var i = 0; i < segs.length; i++) {
+                    var want = slf(segs[i]), hit = null;
+                    for (var j = 0; j < folders.length; j++) {
+                        var f = folders[j], sl = f.slug || slf(f.name);
+                        if ((f.parent || '') === parent && sl === want) { hit = f; break; }
+                    }
+                    if (hit) { chain.push(hit.id); parent = hit.id; continue; }
+                    // klasöre çözülmedi -> yalnız SON segment rapor olabilir
+                    if (i === segs.length - 1) {
+                        if (chain.length) return { kind: 'klasorRapor', folder: parent, report: segs[i], chain: chain };
+                        return { kind: 'tek', seg: segs[i] };   // tek çıplak segment: eski düz rapor linki
+                    }
+                    return { kind: 'bulunamadi' };   // ara segment çözülmedi -> kırık yol
                 }
-                var s0 = decodeURIComponent(segs[0]), s1 = decodeURIComponent(segs[1]);
-                if (s0 === 'r') return { kind: 'rapor', folder: '', report: s1 };
-                return { kind: 'klasorRapor', folder: s0, report: s1 };
+                return { kind: 'klasor', folder: parent, chain: chain };
             } catch (e) { return { kind: 'root' }; }
         }
+        window.xUrlCoz = xUrlCoz;
         function xKlasorUrlAcikMi() { try { return localStorage.getItem('x_klasor_url') !== '0'; } catch (e) { return true; } }   // geri-dönüş bayrağı
         // slug<->id önbelleği: renderSavedReports her çizimde doldurur -> URL senkron (async IndexedDB gerekmez).
         function xKlasorSlugById(id) { try { return (window.__xKlasorCache && window.__xKlasorCache.id2slug[id]) || ''; } catch (e) { return ''; } }
@@ -5800,6 +5816,37 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 return (window.__xKlasorCache && window.__xKlasorCache.slug2id[s]) || '';
             } catch (e) { return ''; }
         }
+        // [İÇ-İÇE] nested bayrağı (geri-dönüş): '0' -> alt-klasör yok (hep ana dizin altında tek seviye).
+        function xKlasorNestedAcikMi() { try { return localStorage.getItem('x_klasor_nested') !== '0'; } catch (e) { return true; } }
+        // [İÇ-İÇE] slug<->id + id->parent önbelleği (zincir URL kurmak için). foldersList dizisinden kurulur.
+        function xKlasorCacheKur(folders) {
+            try {
+                var slf = (window.XSavedReports && XSavedReports.slugify) ? XSavedReports.slugify : function (x) { return x; };
+                var c = { id2slug: {}, slug2id: {}, id2parent: {} };
+                (folders || []).forEach(function (f) {
+                    var sl = f.slug || slf(f.name);
+                    if (sl) { c.id2slug[f.id] = sl; if (!c.slug2id[sl]) c.slug2id[sl] = f.id; }   // slug2id: çok-eşleşmede ilk (tek-seg back-compat)
+                    c.id2parent[f.id] = (f.parent || '');
+                });
+                window.__xKlasorCache = c;
+            } catch (e) {}
+        }
+        window.xKlasorCacheKur = xKlasorCacheKur;
+        // [İÇ-İÇE] folderId -> ['a','b','c'] ata-zinciri (kök->yaprak). Döngü-güvenli; cache'ten senkron.
+        function xKlasorZincirSlug(folderId) {
+            var out = [];
+            try {
+                var c = window.__xKlasorCache || {}, seen = {}, cur = folderId;
+                while (cur && c.id2slug && c.id2slug[cur] && !seen[cur]) {
+                    seen[cur] = 1; out.unshift(c.id2slug[cur]); cur = (c.id2parent && c.id2parent[cur]) || '';
+                }
+            } catch (e) {}
+            return out;
+        }
+        window.xKlasorZincirSlug = xKlasorZincirSlug;
+        // [İÇ-İÇE] folderId -> parent id (cache). Üst-seviye gezinme için.
+        function xKlasorParentId(folderId) { try { return (window.__xKlasorCache && window.__xKlasorCache.id2parent && window.__xKlasorCache.id2parent[folderId]) || ''; } catch (e) { return ''; } }
+        window.xKlasorParentId = xKlasorParentId;
         function _xUrlYaz(hedef, replace, st) {
             try {
                 if (window.location.pathname === hedef) return;
@@ -5807,23 +5854,23 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 if (replace) { history.replaceState(st || {}, '', tam); } else { history.pushState(st || {}, '', tam); }
             } catch (e) {}
         }
-        // Rapora göre adres: klasördeyse /<klasör>/<rapor>, değilse /r/<rapor>. slug boşsa galeri.
+        // [İÇ-İÇE] Rapora göre adres: klasördeyse /<a>/<b>/<c>/<rapor> (ata-zinciri), değilse /r/<rapor>. slug boşsa galeri.
         function xUrlRaporaGuncelle(slug, folderId, replace) {
             try {
                 if (!xKlasorUrlAcikMi()) { _xUrlYaz(slug ? ('/' + encodeURIComponent(slug)) : '/', replace, { xslug: slug || '' }); return; }
                 if (!slug) { xUrlGaleriyeGuncelle(folderId, replace); return; }
-                var fsl = folderId ? xKlasorSlugById(folderId) : '';
-                var hedef = fsl ? ('/' + encodeURIComponent(fsl) + '/' + encodeURIComponent(slug)) : ('/r/' + encodeURIComponent(slug));
-                _xUrlYaz(hedef, replace, { xslug: slug, xfolder: fsl });
+                var zinc = folderId ? xKlasorZincirSlug(folderId) : [];
+                var hedef = zinc.length ? ('/' + zinc.map(encodeURIComponent).join('/') + '/' + encodeURIComponent(slug)) : ('/r/' + encodeURIComponent(slug));
+                _xUrlYaz(hedef, replace, { xslug: slug, xfolder: folderId || '' });
             } catch (e) {}
         }
         window.xUrlRaporaGuncelle = xUrlRaporaGuncelle;
-        // Galeri görünümüne göre adres: klasördeyse /<klasör>, kökte '/'.
+        // [İÇ-İÇE] Galeri adresi: klasördeyse /<a>/<b>/<c> (ata-zinciri), ana dizinde '/'.
         function xUrlGaleriyeGuncelle(folderId, replace) {
             try {
                 if (!xKlasorUrlAcikMi()) { _xUrlYaz('/', replace, {}); return; }
-                var fsl = folderId ? xKlasorSlugById(folderId) : '';
-                _xUrlYaz(fsl ? ('/' + encodeURIComponent(fsl)) : '/', replace, { xkslug: fsl || '' });
+                var zinc = folderId ? xKlasorZincirSlug(folderId) : [];
+                _xUrlYaz(zinc.length ? ('/' + zinc.map(encodeURIComponent).join('/')) : '/', replace, { xkslug: folderId || '' });
             } catch (e) {}
         }
         window.xUrlGaleriyeGuncelle = xUrlGaleriyeGuncelle;
@@ -6211,8 +6258,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var ad = xTarihSaatDamgasi();
                 // TAZE id: flush bu arada aynı saniye zaman-damgalı bir rapor oto-oluşturmuş olabilir;
                 // ad-bazlı kayıt onu EZMESİN -> yeni boş rapora benzersiz id ver.
-                var meta = await window.XSavedReports.save({ id: generateUUID(), name: ad, items: [], images: {}, blob: null, filename: '', editorStyle: xBuildStyleOpts(), manualClusters: [] });
-                xAktifRaporKur(meta.id, meta.name, meta.slug);   // Faz 3: URL /<slug> (push)
+                var _yrKlasor = (typeof xKlasorAcikMi === 'function' && xKlasorAcikMi() && typeof xKlasorAktifOku === 'function') ? xKlasorAktifOku() : '';   // [İÇ-İÇE] aktif klasörde açıldıysa rapor o klasöre düşsün
+                var meta = await window.XSavedReports.save({ id: generateUUID(), name: ad, items: [], images: {}, blob: null, filename: '', editorStyle: xBuildStyleOpts(), manualClusters: [], folder: _yrKlasor });
+                xAktifRaporKur(meta.id, meta.name, meta.slug);   // Faz 3: URL /<slug> veya /<klasör zinciri>/<slug> (push)
                 xOtoKayitDurum('kaydedildi');
                 await renderSavedReports();
                 refreshStatus();
@@ -6672,22 +6720,19 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var klasorAcik = xKlasorAcikMi();
             var folders = [];
             if (klasorAcik) { try { folders = await window.XSavedReports.foldersList(); } catch (e) { folders = []; } }
-            // [KLASÖR URL] slug<->id önbelleği (senkron URL güncellemesi için; her çizimde tazelenir)
-            try {
-                var _kc = { id2slug: {}, slug2id: {} };
-                folders.forEach(function (f) { var sl = f.slug || ((window.XSavedReports && XSavedReports.slugify) ? XSavedReports.slugify(f.name) : ''); if (sl) { _kc.id2slug[f.id] = sl; _kc.slug2id[sl] = f.id; } });
-                window.__xKlasorCache = _kc;
-            } catch (e) {}
+            // [İÇ-İÇE] slug<->id + id->parent önbelleği (senkron zincir-URL için; her çizimde tazelenir)
+            xKlasorCacheKur(folders);
             var aktifKlasor = klasorAcik ? xKlasorAktifOku() : '';
-            // orphan: aktif klasör silinmişse köke dön
+            // orphan: aktif klasör silinmişse ana dizine dön (silme anında parent'a geçiş xKlasorSil'de)
             if (aktifKlasor && !folders.some(function (f) { return f.id === aktifKlasor; })) { aktifKlasor = ''; xKlasorAktifYaz(''); }
             // [KİLİT] aktif klasör kilitliyse içindeki raporlar sürüklenemez (dışarı taşıma engeli)
             var aktifKlasorKilitli = false;
             if (aktifKlasor) { for (var _fi = 0; _fi < folders.length; _fi++) { if (folders[_fi].id === aktifKlasor) { aktifKlasorKilitli = !!folders[_fi].locked; break; } } }
             // rapor->klasör (silinmiş klasöre atanmış rapor = kök); klasör başına sayaç
             function _fidOf(m) { var f = (m.folder || ''); if (f && !folders.some(function (x) { return x.id === f; })) f = ''; return f; }
-            var sayim = {};
+            var sayim = {}, altSayim = {};
             metas.forEach(function (m) { var f = _fidOf(m); if (f) sayim[f] = (sayim[f] || 0) + 1; });
+            if (klasorAcik) { folders.forEach(function (f) { var p = (f.parent || ''); if (p) altSayim[p] = (altSayim[p] || 0) + 1; }); }   // [İÇ-İÇE] alt klasör sayısı (parent başına)
             // gösterilecek raporlar: aktif klasöre göre filtre (klasör kapalıysa hepsi)
             var gosterMetas = !klasorAcik ? metas : metas.filter(function (m) { return _fidOf(m) === aktifKlasor; });
 
@@ -6699,27 +6744,32 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             // [KLASÖR] breadcrumb — HER ZAMAN görünür (kök dahil), ki klasöre girince satır eklenip
             // düzen aşağı kaymasın; kart boyutu her görünümde ana-menüyle AYNI kalsın.
             if (klasorAcik) {
-                if (aktifKlasor) {
-                    var fAd = 'Klasör';
-                    for (var fk = 0; fk < folders.length; fk++) { if (folders[fk].id === aktifKlasor) { fAd = folders[fk].name || 'Klasör'; break; } }
-                    html += '<div class="x-gal-bc">' +
-                        '<button type="button" class="x-gal-bc-kok" data-fid="" onclick="xKlasorGeri(event)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Raporlarım (köke dön / köke taşı)">' + _SVG_GERI + ' Raporlarım</button>' +
-                        '<span class="x-gal-bc-sep">/</span>' +
-                        '<span class="x-gal-bc-ad">' + _SVG_KLASOR + ' ' + escapeHtml(fAd) + '</span>' +
-                    '</div>';
+                // [İÇ-İÇE] çok-seviyeli breadcrumb: Raporlarım / A / B / C (atalar tıklanır + bırakma hedefi; yaprak kalın).
+                var _fById = {}; folders.forEach(function (f) { _fById[f.id] = f; });
+                var zincir = [];   // ana dizin->yaprak klasör kayıtları
+                (function () { var seen = {}, cur = aktifKlasor; while (cur && _fById[cur] && !seen[cur]) { seen[cur] = 1; zincir.unshift(_fById[cur]); cur = (_fById[cur].parent || ''); } })();
+                var bc = '<div class="x-gal-bc">';
+                if (!zincir.length) {
+                    // Ana dizin: statik başlık (tıklanmaz) — breadcrumb satırı ana dizinde de dursun.
+                    bc += '<span class="x-gal-bc-kok x-gal-bc-statik">' + _SVG_KLASOR + ' Raporlarım</span>';
                 } else {
-                    // Kök: statik başlık (geri oku yok, tıklanmaz) — breadcrumb satırı kökte de dursun.
-                    html += '<div class="x-gal-bc">' +
-                        '<span class="x-gal-bc-kok x-gal-bc-statik">' + _SVG_KLASOR + ' Raporlarım</span>' +
-                    '</div>';
+                    bc += '<button type="button" class="x-gal-bc-kok" data-fid="" onclick="xKlasorGeri(event)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Ana dizin (git / buraya taşı)">' + _SVG_GERI + ' Raporlarım</button>';
+                    for (var zi = 0; zi < zincir.length; zi++) {
+                        var zf = zincir[zi], son = (zi === zincir.length - 1), zad = escapeHtml(zf.name || 'Klasör');
+                        bc += '<span class="x-gal-bc-sep">/</span>';
+                        if (son) { bc += '<span class="x-gal-bc-ad">' + _SVG_KLASOR + ' ' + zad + '</span>'; }
+                        else { bc += '<button type="button" class="x-gal-bc-kok" data-fid="' + escapeHtml(zf.id) + '" onclick="xKlasorGir(event,this)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="' + zad + ' (git / buraya taşı)">' + zad + '</button>'; }
+                    }
                 }
+                bc += '</div>';
+                html += bc;
             }
 
             html += '<div class="x-gal-grid">';
             // İlk kart: DAİMA "Yeni" (menü: Yeni Rapor / Cihazdan Yükle [+ Yeni Klasör]).
-            // [KLASÖR] "Yeni Klasör" seçeneği YALNIZ kök + klasör modu açıkken (klasör içinde İÇ-İÇE
-            // klasör YOK -> gizlenir). Etiket her durumda "Yeni". Klasör kartındaki "+" buton kaldırıldı.
-            var klasorMenu = (klasorAcik && !aktifKlasor);
+            // [İÇ-İÇE] "Yeni Klasör": ana dizinde HER ZAMAN; klasör içinde nested bayrağı açıksa (alt klasör).
+            // Oluşturulan klasör AKTİF klasörün altına düşer. Etiket her durumda "Yeni".
+            var klasorMenu = klasorAcik && (!aktifKlasor || xKlasorNestedAcikMi());
             html += '<div class="x-gal-card x-gal-olustur" title="' + (klasorMenu ? 'Yeni (rapor / klasör)' : 'Yeni rapor') + '">' +
                 '<div class="x-gal-yeni" onclick="xRaporOlusturAc(event,this)"><span class="x-gal-arti">+</span><span style="font-size:13px; font-weight:600;">Yeni</span></div>' +
                 '<div class="x-gal-menu">' +
@@ -6728,26 +6778,30 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     (klasorMenu ? '<button type="button" class="x-gal-menu-item" data-sec="klasor" onclick="xRaporMenuSec(event,this)">' + _SVG_KLASOR + ' Yeni Klasör</button>' : '') +
                 '</div>' +
             '</div>';
-            // [KLASÖR] Klasör kartları (yalnız kök görünümde; sürükle-bırak hedefi)
-            if (klasorAcik && !aktifKlasor) {
-                html += folders.map(function (f) {
+            // [İÇ-İÇE] Klasör kartları: AKTİF seviyenin alt klasörleri (parent===aktifKlasor). Her kart hem
+            // bırakma hedefi (rapor/klasör taşı) hem SÜRÜKLENEBİLİR (başka klasöre/ana dizine taşı).
+            if (klasorAcik) {
+                var altKlasorler = folders.filter(function (f) { return (f.parent || '') === aktifKlasor; });
+                html += altKlasorler.map(function (f) {
                     var adE = escapeHtml(f.name || 'Klasör');
                     var n = sayim[f.id] || 0;
+                    var ak = altSayim[f.id] || 0;
                     var fidE = escapeHtml(f.id);
                     var kil = !!f.locked;   // [KİLİT] klasör kilidi
                     var fTarih = '';
-                    try { fTarih = new Date(f.updatedAt || f.createdAt || 0).toLocaleDateString('tr-TR'); } catch (e) { fTarih = ''; }   // [KLASÖR] rapor kartı gibi tarih (son değişiklik)
-                    return '<div class="x-gal-card x-gal-klasor' + (kil ? ' kilitli' : '') + '" data-fid="' + fidE + '" data-locked="' + (kil ? '1' : '0') + '" onclick="xKlasorGir(event,this)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Klasörü aç">' +
+                    try { fTarih = new Date(f.updatedAt || f.createdAt || 0).toLocaleDateString('tr-TR'); } catch (e) { fTarih = ''; }
+                    var altBilgi = n + ' rapor' + (ak ? (' · ' + ak + ' klasör') : '') + ' · ' + fTarih;
+                    return '<div class="x-gal-card x-gal-klasor' + (kil ? ' kilitli' : '') + '" data-fid="' + fidE + '" data-locked="' + (kil ? '1' : '0') + '" draggable="' + (kil ? 'false' : 'true') + '" onclick="xKlasorGir(event,this)" ondragstart="xGalKlasorDragStart(event,this)" ondragend="xGalKartDragEnd(event,this)" ondragover="xKlasorDragOver(event,this)" ondragleave="xKlasorDragLeave(event,this)" ondrop="xKlasorDrop(event,this)" title="Klasörü aç (başka klasöre sürükleyebilirsin)">' +
                         '<div class="x-gal-kl-page">' +
                             '<div class="x-gal-kl-ikon">' + _SVG_KLASOR_BUYUK + '</div>' +
-                            '<button class="x-gal-ikon x-gal-kilit x-gal-kilit-ust x-gal-kl-kilit' + (kil ? ' aktif' : '') + '" data-fid="' + fidE + '" onclick="xKlasorKilit(event,this)" title="' + (kil ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/rapor taşımaya karşı') + '">' + (kil ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
+                            '<button class="x-gal-ikon x-gal-kilit x-gal-kilit-ust x-gal-kl-kilit' + (kil ? ' aktif' : '') + '" data-fid="' + fidE + '" onclick="xKlasorKilit(event,this)" title="' + (kil ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/taşımaya karşı') + '">' + (kil ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
                             '<div class="x-gal-ara x-gal-kl-ara">' +
-                                '<button class="x-gal-ikon x-gal-sil x-gal-kl-sil" data-fid="' + fidE + '" data-ad="' + adE + '" onclick="xKlasorSil(event,this)" title="Klasörü sil (raporlar köke taşınır)">' + _SVG_SIL + '</button>' +
+                                '<button class="x-gal-ikon x-gal-sil x-gal-kl-sil" data-fid="' + fidE + '" data-ad="' + adE + '" onclick="xKlasorSil(event,this)" title="Klasörü sil (içindekiler bir üst seviyeye taşınır)">' + _SVG_SIL + '</button>' +
                             '</div>' +
                         '</div>' +
                         '<div class="x-gal-meta">' +
                             '<div class="x-gal-ad x-gal-kl-ad" data-fid="' + fidE + '" onclick="event.stopPropagation()" ondblclick="xKlasorAdDuzenle(event,this)" title="Çift tıkla: klasör adını düzenle">' + adE + '</div>' +
-                            '<div class="x-gal-alt">' + n + ' rapor · ' + fTarih + '</div>' +
+                            '<div class="x-gal-alt">' + altBilgi + '</div>' +
                         '</div>' +
                     '</div>';
                 }).join('');
@@ -6805,7 +6859,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 await window.XSavedReports.whenReady();
                 var ad = await xPrompt('Yeni klasör adı:', 'Klasör', { title: 'Yeni Klasör', okText: 'Oluştur' });
                 if (ad === null) return;   // iptal
-                var rec = await window.XSavedReports.folderCreate(ad);
+                var _par = (typeof xKlasorAktifOku === 'function') ? xKlasorAktifOku() : '';   // [İÇ-İÇE] aktif klasörün altına
+                if (_par && typeof xKlasorNestedAcikMi === 'function' && !xKlasorNestedAcikMi()) _par = '';   // nested kapalı -> hep ana dizin
+                var rec = await window.XSavedReports.folderCreate(ad, _par);
                 if (!rec) { showToast('Klasör oluşturulamadı.', 'danger'); return; }
                 await renderSavedReports();
                 showToast('Klasör oluşturuldu: ' + (rec.name || 'Klasör'), 'success');
@@ -6820,12 +6876,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var fid = el.getAttribute('data-fid'); if (!fid) return;
             if (xKlasorKilitliSync(fid)) { showToast('Bu klasör kilitli — adını değiştirmek için önce kilidi aç.', 'warning'); return; }
             var cur = (el.textContent || '').trim();
+            var _kart = el.closest ? el.closest('.x-gal-klasor') : null;   // [İÇ-İÇE] düzenlerken kart sürüklemesi kapalı (metin seçimi çakışması)
+            if (_kart) try { _kart.setAttribute('draggable', 'false'); } catch (e) {}
             el._xDuzenle = true;
             el.setAttribute('contenteditable', 'true'); el.classList.add('x-gal-ad-edit'); el.focus();
             try { var rng = document.createRange(); rng.selectNodeContents(el); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rng); } catch (e) {}
             var _bitti = false;
             function _son(kaydet) {
                 if (_bitti) return; _bitti = true;
+                if (_kart) try { _kart.setAttribute('draggable', 'true'); } catch (e) {}
                 el.removeAttribute('contenteditable'); el.classList.remove('x-gal-ad-edit'); el._xDuzenle = false;
                 var yeni = (el.textContent || '').trim();
                 if (!kaydet || !yeni || yeni === cur) { el.textContent = cur; return; }
@@ -6847,14 +6906,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var fid = el && el.getAttribute('data-fid'); if (!fid) return;
             if (xKlasorKilitliSync(fid)) { showToast('Bu klasör kilitli — silmek için önce kilidi aç.', 'warning'); return; }
             var ad = el.getAttribute('data-ad') || 'Klasör';
-            var ok = await xConfirm('"' + ad + '" klasörü silinsin mi? İçindeki raporlar SİLİNMEZ, köke (Raporlarım) taşınır.', { title: 'Klasörü sil', okText: 'Sil', danger: true });
+            var ok = await xConfirm('"' + ad + '" klasörü silinsin mi? İçindeki raporlar (ve alt klasörlerdekiler) SİLİNMEZ, bir üst seviyeye taşınır. Alt klasörler kaldırılır.', { title: 'Klasörü sil', okText: 'Sil', danger: true });
             if (!ok) return;
             try {
                 await window.XSavedReports.whenReady();
+                var _par = (typeof xKlasorParentId === 'function') ? xKlasorParentId(fid) : '';   // [İÇ-İÇE] aktif silinen klasörse bir üste çık
                 await window.XSavedReports.folderRemove(fid);
-                if (xKlasorAktifOku() === fid) xKlasorAktifYaz('');
+                if (xKlasorAktifOku() === fid) xKlasorAktifYaz(_par || '');
                 await renderSavedReports();
-                showToast('Klasör silindi; raporları köke taşındı.', 'success');
+                showToast('Klasör silindi; içindekiler bir üst seviyeye taşındı.', 'success');
             } catch (e) { showToast('Klasör silinemedi: ' + (e && e.message ? e.message : e), 'danger'); }
         }
         window.xKlasorSil = xKlasorSil;
@@ -6874,10 +6934,12 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             } catch (e) { showToast('Kilit değiştirilemedi: ' + (e && e.message ? e.message : e), 'danger'); }
         }
         window.xKlasorKilit = xKlasorKilit;
-        // --- [KLASÖR] Sürükle-bırak: rapor kartı(ları) -> klasör kartı / breadcrumb kök ---
-        window.__xGalDrag = null;
+        // --- [KLASÖR] Sürükle-bırak: rapor kartı(ları) -> klasör/breadcrumb; [İÇ-İÇE] klasör kartı -> başka klasör/ana dizin ---
+        window.__xGalDrag = null;          // sürüklenen rapor id'leri
+        window.__xGalDragFolder = null;    // [İÇ-İÇE] sürüklenen klasör id (rapor ile aynı anda olmaz)
         function xGalKartDragStart(ev, el) {
             var rid = el && el.dataset && el.dataset.rid; if (!rid) { try { ev.preventDefault(); } catch (e) {} return; }
+            window.__xGalDragFolder = null;
             var secili = (typeof xSecimIdlerSirali === 'function') ? xSecimIdlerSirali() : [];
             var ids = (secili.indexOf(rid) >= 0 && secili.length > 1) ? secili : [rid];   // seçili kümeden biri sürükleniyorsa HEPSİ
             window.__xGalDrag = ids;
@@ -6885,13 +6947,38 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try { el.classList.add('x-gal-dragging'); } catch (e) {}
         }
         window.xGalKartDragStart = xGalKartDragStart;
+        // [İÇ-İÇE] klasör kartını sürükle (başka klasöre/ana dizine taşımak için)
+        function xGalKlasorDragStart(ev, el) {
+            var fid = el && el.getAttribute('data-fid'); if (!fid) { try { ev.preventDefault(); } catch (e) {} return; }
+            if (el.getAttribute('data-locked') === '1') { try { ev.preventDefault(); } catch (e) {} return; }   // [KİLİT] kilitli klasör sürüklenemez
+            window.__xGalDrag = null;
+            window.__xGalDragFolder = fid;
+            try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', 'folder:' + fid); } catch (e) {}
+            try { el.classList.add('x-gal-dragging'); } catch (e) {}
+        }
+        window.xGalKlasorDragStart = xGalKlasorDragStart;
         function xGalKartDragEnd(ev, el) {
             try { el.classList.remove('x-gal-dragging'); } catch (e) {}
-            window.__xGalDrag = null;
-            try { document.querySelectorAll('.x-gal-drophover').forEach(function (n) { n.classList.remove('x-gal-drophover'); }); } catch (e) {}
+            window.__xGalDrag = null; window.__xGalDragFolder = null;
+            try { document.querySelectorAll('.x-gal-drophover, .x-gal-grup-hedef').forEach(function (n) { n.classList.remove('x-gal-drophover'); n.classList.remove('x-gal-grup-hedef'); }); } catch (e) {}
         }
         window.xGalKartDragEnd = xGalKartDragEnd;
+        // [İÇ-İÇE] ataId, dusukId'nin kendisi ya da atası mı? (cache id2parent ile; döngü-güvenli)
+        function _xKlasorAtaMi(ataId, dusukId) {
+            var cur = dusukId, seen = {};
+            while (cur && !seen[cur]) { if (cur === ataId) return true; seen[cur] = 1; cur = xKlasorParentId(cur); }
+            return false;
+        }
         function xKlasorDragOver(ev, el) {
+            var fid = el ? (el.getAttribute('data-fid') || '') : '';
+            // [İÇ-İÇE] klasör taşıma: hedef, sürüklenen klasörün kendisi/alt-ağacı OLAMAZ; kilitli hedef olamaz
+            if (window.__xGalDragFolder) {
+                if (el && el.getAttribute('data-locked') === '1') return;
+                if (fid && _xKlasorAtaMi(window.__xGalDragFolder, fid)) return;   // kendine/alt-ağaca reddet (döngü)
+                try { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; } catch (e) {}
+                try { el.classList.add('x-gal-drophover'); } catch (e) {}
+                return;
+            }
             if (!window.__xGalDrag) return;
             // [KİLİT] kilitli hedef klasör = geçerli bırakma alanı DEĞİL (preventDefault yok -> drop tetiklenmez, no-drop imleci)
             if (el && el.getAttribute('data-locked') === '1') { return; }
@@ -6904,7 +6991,21 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         async function xKlasorDrop(ev, el) {
             try { ev.preventDefault(); } catch (e) {}
             try { el.classList.remove('x-gal-drophover'); } catch (e) {}
-            var fid = el.getAttribute('data-fid') || '';   // breadcrumb kökte ''
+            var fid = el.getAttribute('data-fid') || '';   // breadcrumb/ana dizinde ''
+            // [İÇ-İÇE] klasör taşıma yükü
+            if (window.__xGalDragFolder) {
+                var src = window.__xGalDragFolder; window.__xGalDragFolder = null;
+                if (el && el.getAttribute('data-locked') === '1') { showToast('Bu klasör kilitli — içine taşınamaz. Önce kilidi aç.', 'warning'); return; }
+                if (fid === src) return;
+                try {
+                    await window.XSavedReports.whenReady();
+                    var r = await xSiraya(function () { return window.XSavedReports.folderSetParent(src, fid); });
+                    await renderSavedReports();
+                    if (r && r.blocked) showToast('Klasör taşınamadı (kilitli ya da döngü oluşturur).', 'warning');
+                    else showToast('Klasör taşındı.', 'success');
+                } catch (e) { showToast('Klasör taşınamadı: ' + (e && e.message ? e.message : e), 'danger'); }
+                return;
+            }
             if (el && el.getAttribute('data-locked') === '1') { window.__xGalDrag = null; showToast('Bu klasör kilitli — rapor eklenemez. Önce kilidi aç.', 'warning'); return; }   // [KİLİT] güvenlik ağı
             var ids = window.__xGalDrag || []; window.__xGalDrag = null;
             if (!ids.length) return;
@@ -6927,11 +7028,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             } catch (e) { showToast('Taşınamadı: ' + (e && e.message ? e.message : e), 'danger'); }
         }
         window.xKlasoreTasiIds = xKlasoreTasiIds;
-        // --- [KLASÖR] iOS/Finder tarzı: ANA DİZİNDE raporu başka rapor üstüne bırak -> ikisini içeren yeni klasör ---
-        // Yalnız kök (klasör modu açık + aktif klasör yok). Klasör içinde iç-içe klasör YOK -> devre dışı.
+        // --- [KLASÖR] iOS/Finder tarzı: raporu başka rapor üstüne bırak -> ikisini içeren yeni klasör ---
+        // [İÇ-İÇE] Artık HER seviyede (ana dizin ya da klasör içi); yeni klasör aktif klasörün altına düşer.
         function xRaporUstuGrupOk(el) {
             if (!window.__xGalDrag || !window.__xGalDrag.length) return false;
-            if (!xKlasorAcikMi() || xKlasorAktifOku()) return false;   // yalnız ana dizin
+            if (!xKlasorAcikMi()) return false;
             var rid = el && el.getAttribute('data-rid'); if (!rid) return false;
             if (window.__xGalDrag.indexOf(rid) >= 0) return false;   // hedef, sürüklenenlerden biri olamaz (kendi üstüne bırakma)
             return true;
@@ -6954,7 +7055,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (ids.length < 2) return;   // en az 2 rapor
             try {
                 await window.XSavedReports.whenReady();
-                var rec = await xSiraya(function () { return window.XSavedReports.folderCreate('Yeni Klasör'); });
+                var _par = (typeof xKlasorAktifOku === 'function') ? xKlasorAktifOku() : '';   // [İÇ-İÇE] yeni klasör aktif seviyenin altına
+                if (_par && typeof xKlasorNestedAcikMi === 'function' && !xKlasorNestedAcikMi()) _par = '';
+                var rec = await xSiraya(function () { return window.XSavedReports.folderCreate('Yeni Klasör', _par); });
                 if (!rec || !rec.id) { showToast('Klasör oluşturulamadı.', 'danger'); return; }
                 var tasindi = 0;
                 for (var i = 0; i < ids.length; i++) {
@@ -6982,10 +7085,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var old = document.getElementById('x-klasor-pop'); if (old) { try { old.remove(); } catch (e) {} }
             var pop = document.createElement('div'); pop.id = 'x-klasor-pop'; pop.className = 'x-klasor-pop';
             var h = '<div class="x-klasor-pop-bas">' + ids.length + ' rapor → klasöre taşı</div>';
-            h += '<button type="button" class="x-klasor-pop-item" data-fid="" onclick="xKlasorPopSec(event,this)">' + _SVG_GERI + ' Kök (klasörsüz)</button>';
-            h += folders.map(function (f) {
-                if (f.locked) { return '<button type="button" class="x-klasor-pop-item x-klasor-pop-kilitli" disabled title="Kilitli klasör — rapor eklenemez">' + _SVG_KILIT_KAPALI + ' ' + escapeHtml(f.name || 'Klasör') + '</button>'; }   // [KİLİT] kilitli klasör hedef olamaz
-                return '<button type="button" class="x-klasor-pop-item" data-fid="' + escapeHtml(f.id) + '" onclick="xKlasorPopSec(event,this)">' + _SVG_KLASOR + ' ' + escapeHtml(f.name || 'Klasör') + '</button>';
+            h += '<button type="button" class="x-klasor-pop-item" data-fid="" onclick="xKlasorPopSec(event,this)">' + _SVG_GERI + ' Ana dizin</button>';
+            // [İÇ-İÇE] her klasörü TAM YOLUYLA göster (A / B / C) ki aynı adlı iç klasörler ayırt edilsin
+            var _fm = {}; folders.forEach(function (f) { _fm[f.id] = f; });
+            function _yol(f) { var p = [], cur = f, seen = {}; while (cur && !seen[cur.id]) { seen[cur.id] = 1; p.unshift(cur.name || 'Klasör'); cur = _fm[cur.parent || '']; } return p.join(' / '); }
+            var _sirali = folders.slice().sort(function (a, b) { return _yol(a).localeCompare(_yol(b), 'tr'); });
+            h += _sirali.map(function (f) {
+                var yolAd = escapeHtml(_yol(f));
+                if (f.locked) { return '<button type="button" class="x-klasor-pop-item x-klasor-pop-kilitli" disabled title="Kilitli klasör — rapor eklenemez">' + _SVG_KILIT_KAPALI + ' ' + yolAd + '</button>'; }   // [KİLİT] kilitli klasör hedef olamaz
+                return '<button type="button" class="x-klasor-pop-item" data-fid="' + escapeHtml(f.id) + '" onclick="xKlasorPopSec(event,this)">' + _SVG_KLASOR + ' ' + yolAd + '</button>';
             }).join('');
             h += '<button type="button" class="x-klasor-pop-item x-klasor-pop-yeni" data-fid="__yeni" onclick="xKlasorPopSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg> Yeni klasör…</button>';
             pop.innerHTML = h;
@@ -7015,7 +7123,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (fid === '__yeni') {
                 var ad = await xPrompt('Yeni klasör adı:', 'Klasör', { title: 'Yeni Klasör', okText: 'Oluştur' });
                 if (ad === null) return;
-                var rec = await window.XSavedReports.folderCreate(ad);
+                var _par = (typeof xKlasorAktifOku === 'function') ? xKlasorAktifOku() : '';   // [İÇ-İÇE] aktif seviyenin altına
+                if (_par && typeof xKlasorNestedAcikMi === 'function' && !xKlasorNestedAcikMi()) _par = '';
+                var rec = await window.XSavedReports.folderCreate(ad, _par);
                 if (!rec) { showToast('Klasör oluşturulamadı.', 'danger'); return; }
                 fid = rec.id;
             }
@@ -7473,16 +7583,13 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 window.addEventListener('x-saved-reports-ready', _baslat);
                 if (window.XSavedReports) { _baslat(); }
                 // Faz 3: geri/ileri (popstate) -> URL slug'ına göre raporu aç.
-                window.addEventListener('popstate', function () {
+                window.addEventListener('popstate', async function () {
                     try {
-                        // [HİYERARŞİK URL] geri/ileri: path'e göre galeri veya rapor.
-                        var yol = xUrlYolAyir();
-                        if (yol.kind === 'root') { xPopstateGaleriYonet(''); return; }   // '/' -> kök galeri (editör açıksa küçült)
-                        if (yol.kind === 'tek') {
-                            var fid = xKlasorIdBySlug(yol.seg);
-                            if (fid) { xPopstateGaleriYonet(fid); return; }   // klasör galeri
-                            xPopstateRaporYonet(yol.seg); return;            // eski rapor linki
-                        }
+                        // [İÇ-İÇE] geri/ileri: path'i zincir-çöz, galeri veya rapor.
+                        var yol = await xUrlCoz();
+                        if (yol.kind === 'root' || yol.kind === 'bulunamadi') { xPopstateGaleriYonet(''); return; }   // ana dizin galeri (editör açıksa küçült)
+                        if (yol.kind === 'klasor') { xPopstateGaleriYonet(yol.folder || ''); return; }   // klasör galerisi (zincir yaprağı)
+                        if (yol.kind === 'tek') { xPopstateRaporYonet(yol.seg); return; }   // eski düz rapor linki
                         if (yol.kind === 'rapor' || yol.kind === 'klasorRapor') { xPopstateRaporYonet(yol.report); return; }
                     } catch (e) {}
                 });
@@ -7639,21 +7746,16 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         // slug yoksa (/) Faz 2 uzlaştırma + URL'i aktif rapora göre düzelt. Slug var ama rapor yoksa uyar + uzlaştır.
         async function xRaporRouterVeyaBagla() {
             try {
-                var yol = xUrlYolAyir();
-                // [HİYERARŞİK URL] kök değilse rapor/klasör çözümle.
-                if (yol.kind !== 'root') {
-                    var reportSlug = '';
-                    if (yol.kind === 'rapor' || yol.kind === 'klasorRapor') { reportSlug = yol.report; }
-                    else if (yol.kind === 'tek') {
-                        // Çıplak tek segment: ÖNCE klasör, yoksa (eski) rapor linki.
-                        var fid = xKlasorIdBySlug(yol.seg);
-                        if (fid) {
-                            if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(fid);
-                            await renderSavedReports();
-                            return;
-                        }
-                        reportSlug = yol.seg;
-                    }
+                var yol = await xUrlCoz();
+                // [İÇ-İÇE] klasör galerisi (zincir yaprağı) -> o klasörü aç.
+                if (yol.kind === 'klasor') {
+                    if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz(yol.folder || '');
+                    await renderSavedReports();
+                    return;
+                }
+                // Rapor (klasör-içi/kök/eski-düz) çözümle.
+                if (yol.kind !== 'root' && yol.kind !== 'bulunamadi') {
+                    var reportSlug = (yol.kind === 'rapor' || yol.kind === 'klasorRapor') ? yol.report : (yol.kind === 'tek' ? yol.seg : '');
                     if (reportSlug) {
                         var meta = null; try { meta = await window.XSavedReports.getBySlug(reportSlug); } catch (e) {}
                         if (meta && meta.id) {
@@ -7665,6 +7767,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         if (yol.kind === 'tek') { if (window.showToast) showToast('Bu adreste klasör/rapor yok; Raporlarım açıldı.', 'warning'); }
                         else if (window.showToast) { showToast('Bu adreste rapor yok; mevcut rapora dönüldü.', 'warning'); }
                     }
+                } else if (yol.kind === 'bulunamadi') {
+                    if (window.showToast) showToast('Bu adres çözülemedi; Raporlarım açıldı.', 'warning');
                 }
                 // [SEKME-KAPAT = RAPOR-KAPAT] Kök ('/') veya çözülemeyen. Bu sekmede oturum VARSA (F5) normal yeniden-bağla;
                 // YOKSA (yeni sekme / sekme-kapat sonrası) son raporu OTOMATIK AÇMA -> hafif kapat (Raporlarım listesi).
@@ -13202,20 +13306,27 @@ X_SAVED_REPORTS_JS = r'''
   }
   // [KLASÖR URL] klasör slug'ını diğer klasörlere karşı benzersizleştir (self hariç). 'r' REZERVE
   // (kök rapor öneki /r/<slug> ile çakışmasın; klasör 'r' olamaz).
-  function _folderUniqueSlug(base, selfId){
-    return foldersList().then(function(fs){
-      var used={ 'r':true };
-      fs.forEach(function(f){ if(f.id!==selfId){ var sl=f.slug||_slugify(f.name); if(sl) used[sl]=true; } });
+  function _folderUniqueSlug(base, selfId, parentId){
+    var pid=(parentId==null?'':String(parentId));
+    return Promise.all([foldersList(), list()]).then(function(r){
+      var fs=r[0]||[], metas=r[1]||[];
+      var used={};
+      if(pid==='') used['r']=true;   // [KLASÖR URL] 'r' yalnız KÖKTE rezerve (/r/<rapor>); derinde /A/r tek-anlamlı
+      // [İÇ-İÇE] kardeş klasörler (aynı parent)
+      fs.forEach(function(f){ if(f.id!==selfId && (f.parent||'')===pid){ var sl=f.slug||_slugify(f.name); if(sl) used[sl]=true; } });
+      // [İÇ-İÇE] aynı klasördeki raporların slug'ları da (Yol-2: klasör rapor-u GÖLGELEMESİN)
+      metas.forEach(function(m){ if((m.folder||'')===pid){ var sl=m.slug||_slugify(m.name); if(sl) used[sl]=true; } });
       if(!used[base]) return base;
       var i=2; while(used[base+'-'+i]) i++;
       return base+'-'+i;
     });
   }
-  function folderCreate(name){
+  function folderCreate(name, parentId){
     if(!_db) return Promise.resolve(null);
     var nm=(name==null?'':name).toString().trim()||'Klasör';
-    return _folderUniqueSlug(_slugify(nm), null).then(function(slug){
-      var rec={ id:genId(), name:nm, slug:slug, createdAt:_now(), updatedAt:_now(), order:_now(), locked:0 };   // [KLASÖR URL] slug; [KİLİT] locked
+    var pid=(parentId==null?'':String(parentId));   // [IC-ICE] ''=ana dizin
+    return _folderUniqueSlug(_slugify(nm), null, pid).then(function(slug){
+      var rec={ id:genId(), name:nm, slug:slug, parent:pid, createdAt:_now(), updatedAt:_now(), order:_now(), locked:0 };   // [KLASÖR URL] slug; [İÇ-İÇE] parent; [KİLİT] locked
       return new Promise(function(res){ try{ var tx=_tx(FOLDERS,'readwrite'); tx.objectStore(FOLDERS).put(rec); tx.oncomplete=function(){ res(rec); }; tx.onerror=function(){ res(null); }; }catch(e){ res(null); } });
     });
   }
@@ -13234,8 +13345,38 @@ X_SAVED_REPORTS_JS = r'''
       if(!rec) return null;
       if(rec.locked) return rec;   // [KİLİT] kilitli klasörün adı DEĞİŞMEZ (UI önce engeller)
       rec.name=(name==null?'':name).toString().trim()||rec.name; rec.updatedAt=_now();
-      return _folderUniqueSlug(_slugify(rec.name), id).then(function(slug){
+      return _folderUniqueSlug(_slugify(rec.name), id, rec.parent||'').then(function(slug){
         rec.slug=slug;   // [KLASÖR URL] ad değişince slug (ve URL) de güncellenir
+        return new Promise(function(res){ try{ var tx=_tx(FOLDERS,'readwrite'); tx.objectStore(FOLDERS).put(rec); tx.oncomplete=function(){ res(rec); }; tx.onerror=function(){ res(rec); }; }catch(e){ res(rec); } });
+      });
+    }).catch(function(){ return null; });
+  }
+  // [İÇ-İÇE] id'nin TÜM alt klasör id'leri (döngü-güvenli BFS). Taşıma döngü-reddi + özyineli silme için.
+  function _folderDescendants(id, folders){
+    var out=[], stack=[id], seen={};
+    while(stack.length){
+      var cur=stack.pop();
+      folders.forEach(function(f){ if((f.parent||'')===cur && !seen[f.id]){ seen[f.id]=1; out.push(f.id); stack.push(f.id); } });
+    }
+    return out;
+  }
+  // [İÇ-İÇE] Klasörü başka klasöre/ana dizine taşı. Döngü + kilit korumalı; yeni parent altında slug yeniden benzersiz.
+  function folderSetParent(id, parentId){
+    if(!_db||!id) return Promise.resolve(null);
+    var pid=(parentId==null?'':String(parentId));
+    if(pid===id) return Promise.resolve({ blocked:true });   // kendine taşıma
+    return Promise.all([
+      _reqP(_tx(FOLDERS,'readonly').objectStore(FOLDERS).get(id)),
+      foldersList()
+    ]).then(function(r){
+      var rec=r[0], folders=r[1]||[];
+      if(!rec) return null;
+      function _lk(fid){ if(!fid) return false; for(var i=0;i<folders.length;i++){ if(folders[i].id===fid) return !!folders[i].locked; } return false; }
+      if(_lk(id) || _lk(pid)) return { blocked:true };   // [KİLİT] kaynak ya da hedef kilitli
+      if(pid){ var desc=_folderDescendants(id, folders); if(desc.indexOf(pid)>=0) return { blocked:true }; }   // [DÖNGÜ] hedef, kendi alt-ağacı olamaz
+      if((rec.parent||'')===pid) return rec;   // değişiklik yok
+      return _folderUniqueSlug(_slugify(rec.name), id, pid).then(function(slug){
+        rec.parent=pid; rec.slug=slug; rec.updatedAt=_now();
         return new Promise(function(res){ try{ var tx=_tx(FOLDERS,'readwrite'); tx.objectStore(FOLDERS).put(rec); tx.oncomplete=function(){ res(rec); }; tx.onerror=function(){ res(rec); }; }catch(e){ res(rec); } });
       });
     }).catch(function(){ return null; });
@@ -13251,21 +13392,29 @@ X_SAVED_REPORTS_JS = r'''
   function folderRemove(id){
     if(!_db||!id) return Promise.resolve(false);
     // [KİLİT] kilitli klasör SİLİNMEZ (UI önce engeller; bu son güvenlik ağı).
-    return _reqP(_tx(FOLDERS,'readonly').objectStore(FOLDERS).get(id)).then(function(rec){
+    // [İÇ-İÇE] klasör silinince id + TÜM alt klasörleri silinir; alt-ağaçtaki raporlar silinen kökün
+    // PARENT'ına taşınır (meta.folder=parent), rapor SİLİNMEZ. Tek tx (META+FOLDERS).
+    return Promise.all([
+      _reqP(_tx(FOLDERS,'readonly').objectStore(FOLDERS).get(id)),
+      foldersList(),
+      list()
+    ]).then(function(r){
+      var rec=r[0], folders=r[1]||[], metas=r[2]||[];
       if(rec && rec.locked) return { blocked:true };
-    // [KLASÖR] klasör silinince İÇİNDEKİ raporlar KÖKE döner (meta.folder=''), rapor SİLİNMEZ.
-    return list().then(function(metas){
-      var inside=metas.filter(function(m){ return (m.folder||'')===id; });
+      if(!rec) return false;
+      var parent=rec.parent||'';
+      var kaldir=[id].concat(_folderDescendants(id, folders));
+      var kaldirSet={}; kaldir.forEach(function(x){ kaldirSet[x]=1; });
+      var inside=metas.filter(function(m){ return kaldirSet[(m.folder||'')]; });
       return new Promise(function(resolve){
         try{
           var tx=_tx([META,FOLDERS],'readwrite');
-          var ms=tx.objectStore(META);
-          inside.forEach(function(m){ m.folder=''; m.updatedAt=_now(); ms.put(m); });
-          tx.objectStore(FOLDERS).delete(id);
+          var ms=tx.objectStore(META), fo=tx.objectStore(FOLDERS);
+          inside.forEach(function(m){ m.folder=parent; m.updatedAt=_now(); ms.put(m); });
+          kaldir.forEach(function(fid){ fo.delete(fid); });
           tx.oncomplete=function(){ resolve(true); }; tx.onerror=function(){ resolve(false); };
         }catch(e){ resolve(false); }
       });
-    });
     }).catch(function(){ return false; });
   }
   window.XSavedReports={
@@ -13275,6 +13424,7 @@ X_SAVED_REPORTS_JS = r'''
     getBySlug:getBySlug, slugify:_slugify, buildPreview:_buildPreview, refreshPreview:refreshPreview,
     setFolder:setFolder, foldersList:foldersList, folderCreate:folderCreate, folderRename:folderRename, folderRemove:folderRemove,   // [KLASÖR]
     folderSetLock:folderSetLock,   // [KİLİT] klasör kilidi
+    folderSetParent:folderSetParent,   // [İÇ-İÇE] klasör taşıma (ağaç)
     folderGetBySlug:folderGetBySlug   // [KLASÖR URL]
   };
   _readyPromise = openDb().then(function(db){ _db=db; try{ window.dispatchEvent(new CustomEvent('x-saved-reports-ready')); }catch(e){} });
@@ -21248,6 +21398,15 @@ def spa_rapor(slug):
 @app.route('/<seg1>/<seg2>', methods=['GET'])
 def spa_klasor_rapor(seg1, seg2):
     if '.' in seg1 or '.' in seg2:
+        return ('', 404)
+    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
+
+# [IC-ICE] 3+ segmentlik klasor zinciri /<a>/<b>/<c>[/<rapor>] -> SPA (istemci xUrlCoz cozumler).
+# Daha ozel route'lar (/api, /pdfjs, /vendor, /r/<slug>, /<slug>, /<seg1>/<seg2>) GOLGELENMEZ.
+# Herhangi bir segmentte nokta varsa (asset istekleri) -> 404.
+@app.route('/<path:subpath>', methods=['GET'])
+def spa_zincir(subpath):
+    if '.' in subpath:
         return ('', 404)
     return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
 
