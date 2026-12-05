@@ -6713,16 +6713,16 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             }
 
             html += '<div class="x-gal-grid">';
-            // İlk kart: "Rapor Oluştur" (menü: Yeni Rapor / Cihazdan Yükle).
-            // [KLASÖR] HİÇ KLASÖR YOKKEN (kök + klasör modu açık): etiket "Yeni" + menüye "Yeni Klasör"
-            // eklenir (ayrı boş-durum kartı yerine). ≥1 klasör olunca eski davranış (klasör = kart "+").
-            var hicKlasorYok = (klasorAcik && !aktifKlasor && !folders.length);
-            html += '<div class="x-gal-card x-gal-olustur" title="' + (hicKlasorYok ? 'Yeni (rapor / klasör)' : 'Rapor oluştur') + '">' +
-                '<div class="x-gal-yeni" onclick="xRaporOlusturAc(event,this)"><span class="x-gal-arti">+</span><span style="font-size:13px; font-weight:600;">' + (hicKlasorYok ? 'Yeni' : 'Rapor Oluştur') + '</span></div>' +
+            // İlk kart: DAİMA "Yeni" (menü: Yeni Rapor / Cihazdan Yükle [+ Yeni Klasör]).
+            // [KLASÖR] "Yeni Klasör" seçeneği YALNIZ kök + klasör modu açıkken (klasör içinde İÇ-İÇE
+            // klasör YOK -> gizlenir). Etiket her durumda "Yeni". Klasör kartındaki "+" buton kaldırıldı.
+            var klasorMenu = (klasorAcik && !aktifKlasor);
+            html += '<div class="x-gal-card x-gal-olustur" title="' + (klasorMenu ? 'Yeni (rapor / klasör)' : 'Yeni rapor') + '">' +
+                '<div class="x-gal-yeni" onclick="xRaporOlusturAc(event,this)"><span class="x-gal-arti">+</span><span style="font-size:13px; font-weight:600;">Yeni</span></div>' +
                 '<div class="x-gal-menu">' +
                     '<button type="button" class="x-gal-menu-item" data-sec="yeni" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4.5v11M4.5 10h11"/></svg> Yeni Rapor</button>' +
                     '<button type="button" class="x-gal-menu-item" data-sec="cihaz" onclick="xRaporMenuSec(event,this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="9.5" rx="1.5"/><path d="M7 16.5h6M10 13.5v3"/></svg> Cihazdan Yükle</button>' +
-                    (hicKlasorYok ? '<button type="button" class="x-gal-menu-item" data-sec="klasor" onclick="xRaporMenuSec(event,this)">' + _SVG_KLASOR + ' Yeni Klasör</button>' : '') +
+                    (klasorMenu ? '<button type="button" class="x-gal-menu-item" data-sec="klasor" onclick="xRaporMenuSec(event,this)">' + _SVG_KLASOR + ' Yeni Klasör</button>' : '') +
                 '</div>' +
             '</div>';
             // [KLASÖR] Klasör kartları (yalnız kök görünümde; sürükle-bırak hedefi)
@@ -6739,7 +6739,6 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                             '<div class="x-gal-kl-ikon">' + _SVG_KLASOR_BUYUK + '</div>' +
                             '<button class="x-gal-ikon x-gal-kilit x-gal-kilit-ust x-gal-kl-kilit' + (kil ? ' aktif' : '') + '" data-fid="' + fidE + '" onclick="xKlasorKilit(event,this)" title="' + (kil ? 'Kilidi aç' : 'Kilitle — silme/adlandırma/rapor taşımaya karşı') + '">' + (kil ? _SVG_KILIT_KAPALI : _SVG_KILIT_ACIK) + '</button>' +
                             '<div class="x-gal-ara x-gal-kl-ara">' +
-                                '<button class="x-gal-ikon x-gal-kl-ekle" onclick="xKlasorEkleTik(event)" aria-label="Yeni klasör ekle" data-tip="Yeni klasör ekle">' + _SVG_ARTI + '</button>' +
                                 '<button class="x-gal-ikon x-gal-sil x-gal-kl-sil" data-fid="' + fidE + '" data-ad="' + adE + '" onclick="xKlasorSil(event,this)" title="Klasörü sil (raporlar köke taşınır)">' + _SVG_SIL + '</button>' +
                             '</div>' +
                         '</div>' +
