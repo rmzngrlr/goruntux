@@ -2383,6 +2383,9 @@ HTML_TEMPLATE = """
         .x-gal-card.x-gal-dragging { opacity: .4; }
         .x-gal-klasor.x-gal-drophover .x-gal-kl-page,
         .x-gal-bc-kok.x-gal-drophover { border-color: var(--accent-color) !important; box-shadow: 0 0 0 2px var(--accent-color); background: var(--accent-glow); }
+        /* [KLASÖR] iOS/Finder tarzı gruplama: rapor rapor üstüne sürüklenince hedef rapor "pop" ile vurgulanır (klasör oluşacak) */
+        .x-gal-card.x-gal-grup-hedef { transform: scale(1.04); transition: transform .1s ease; z-index: 3; }
+        .x-gal-card.x-gal-grup-hedef .x-gal-page { border-color: var(--accent-color) !important; box-shadow: 0 0 0 3px var(--accent-color), 0 8px 24px rgba(0,0,0,0.3); background: var(--accent-glow); }
         html.x-mobile.x-dik .x-gal-klasor .x-gal-kl-page { height: 108px; }
         html.x-mobile.x-dik .x-gal-kl-ikon svg { width: 52px; height: 52px; }
         html.x-mobile.x-dik.x-tablet .x-gal-klasor .x-gal-kl-page { height: 176px; }
@@ -6755,7 +6758,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 try { tarih = new Date(m.updatedAt || 0).toLocaleDateString('tr-TR'); } catch (e) { tarih = ''; }
                 var adEsc = escapeHtml(m.name || '(adsız)');
                 var aktif = (m.id === aktifId);
-                return '<div class="x-gal-card' + (aktif ? ' aktif' : '') + (m.locked ? ' kilitli' : '') + '" data-rid="' + m.id + '" data-locked="' + (m.locked ? '1' : '0') + '" draggable="' + (aktifKlasorKilitli ? 'false' : 'true') + '" ondragstart="xGalKartDragStart(event,this)" ondragend="xGalKartDragEnd(event,this)" onclick="xGalAc(event,this)" title="' + (aktifKlasorKilitli ? 'Aç (klasör kilitli — taşınamaz)' : 'Aç (klasöre sürükleyebilirsin)') + '">' +
+                return '<div class="x-gal-card' + (aktif ? ' aktif' : '') + (m.locked ? ' kilitli' : '') + '" data-rid="' + m.id + '" data-locked="' + (m.locked ? '1' : '0') + '" draggable="' + (aktifKlasorKilitli ? 'false' : 'true') + '" ondragstart="xGalKartDragStart(event,this)" ondragend="xGalKartDragEnd(event,this)" ondragover="xRaporUstuDragOver(event,this)" ondragleave="xRaporUstuDragLeave(event,this)" ondrop="xRaporUstuDrop(event,this)" onclick="xGalAc(event,this)" title="' + (aktifKlasorKilitli ? 'Aç (klasör kilitli — taşınamaz)' : 'Aç (klasöre sürükleyebilirsin)') + '">' +
                     '<div class="x-gal-page">' +
                         '<input type="checkbox" class="x-sr-check x-gal-check" data-rid="' + m.id + '" onclick="event.stopPropagation()" onchange="xSrSecimKayit(this)" title="Seç (toplu işlem)">' +
                         (aktif ? '<span class="x-gal-rozet">● Açık</span>' : '') +
@@ -6924,6 +6927,51 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             } catch (e) { showToast('Taşınamadı: ' + (e && e.message ? e.message : e), 'danger'); }
         }
         window.xKlasoreTasiIds = xKlasoreTasiIds;
+        // --- [KLASÖR] iOS/Finder tarzı: ANA DİZİNDE raporu başka rapor üstüne bırak -> ikisini içeren yeni klasör ---
+        // Yalnız kök (klasör modu açık + aktif klasör yok). Klasör içinde iç-içe klasör YOK -> devre dışı.
+        function xRaporUstuGrupOk(el) {
+            if (!window.__xGalDrag || !window.__xGalDrag.length) return false;
+            if (!xKlasorAcikMi() || xKlasorAktifOku()) return false;   // yalnız ana dizin
+            var rid = el && el.getAttribute('data-rid'); if (!rid) return false;
+            if (window.__xGalDrag.indexOf(rid) >= 0) return false;   // hedef, sürüklenenlerden biri olamaz (kendi üstüne bırakma)
+            return true;
+        }
+        function xRaporUstuDragOver(ev, el) {
+            if (!xRaporUstuGrupOk(el)) return;
+            try { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; } catch (e) {}
+            try { el.classList.add('x-gal-grup-hedef'); } catch (e) {}
+        }
+        window.xRaporUstuDragOver = xRaporUstuDragOver;
+        function xRaporUstuDragLeave(ev, el) { try { el.classList.remove('x-gal-grup-hedef'); } catch (e) {} }
+        window.xRaporUstuDragLeave = xRaporUstuDragLeave;
+        async function xRaporUstuDrop(ev, el) {
+            try { el.classList.remove('x-gal-grup-hedef'); } catch (e) {}
+            if (!xRaporUstuGrupOk(el)) return;
+            try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+            var hedefRid = el.getAttribute('data-rid');
+            var ids = (window.__xGalDrag || []).slice(); window.__xGalDrag = null;
+            if (ids.indexOf(hedefRid) < 0) ids.push(hedefRid);   // sürüklenen(ler) + hedef
+            if (ids.length < 2) return;   // en az 2 rapor
+            try {
+                await window.XSavedReports.whenReady();
+                var rec = await xSiraya(function () { return window.XSavedReports.folderCreate('Yeni Klasör'); });
+                if (!rec || !rec.id) { showToast('Klasör oluşturulamadı.', 'danger'); return; }
+                var tasindi = 0;
+                for (var i = 0; i < ids.length; i++) {
+                    var r = await xSiraya((function (rid) { return function () { return window.XSavedReports.setFolder(rid, rec.id); }; })(ids[i]));
+                    if (r && !r.blocked) tasindi++;   // yeni klasör kilitsiz -> engel beklenmez; yine de say
+                }
+                if (typeof xSecimTemizle === 'function') xSecimTemizle();
+                await renderSavedReports();
+                showToast(tasindi + ' rapor yeni klasöre taşındı.', 'success');
+                // [A] yeni klasör kartını hemen inline yeniden-adlandırma moduna al (iOS tarzı)
+                try {
+                    var adEl = document.querySelector('.x-gal-kl-ad[data-fid="' + rec.id + '"]');
+                    if (adEl && typeof xKlasorAdDuzenle === 'function') xKlasorAdDuzenle(null, adEl);
+                } catch (e) {}
+            } catch (e) { showToast('Klasör oluşturulamadı: ' + (e && e.message ? e.message : e), 'danger'); }
+        }
+        window.xRaporUstuDrop = xRaporUstuDrop;
         // --- [KLASÖR] Çoklu-seç "Klasöre Taşı" popover (seçim çubuğundan) ---
         async function xKlasoreTasiPopover(ev) {
             if (ev) ev.stopPropagation();
