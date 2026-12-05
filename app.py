@@ -6906,15 +6906,31 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var fid = el && el.getAttribute('data-fid'); if (!fid) return;
             if (xKlasorKilitliSync(fid)) { showToast('Bu klasör kilitli — silmek için önce kilidi aç.', 'warning'); return; }
             var ad = el.getAttribute('data-ad') || 'Klasör';
-            var ok = await xConfirm('"' + ad + '" klasörü silinsin mi? İçindeki raporlar (ve alt klasörlerdekiler) SİLİNMEZ, bir üst seviyeye taşınır. Alt klasörler kaldırılır.', { title: 'Klasörü sil', okText: 'Sil', danger: true });
+            try { await window.XSavedReports.whenReady(); } catch (e) {}
+            // [İÇ-İÇE SİL] alt-ağaç sayımı (onay metni için) + kilitli öğe ön-kontrolü
+            var folders = [], metas = [];
+            try { folders = await window.XSavedReports.foldersList(); } catch (e) {}
+            try { metas = await window.XSavedReports.list(); } catch (e) {}
+            var altSet = {}; altSet[fid] = 1;
+            (function () { var stack = [fid], seen = {}; while (stack.length) { var cur = stack.pop(); folders.forEach(function (f) { if ((f.parent || '') === cur && !seen[f.id]) { seen[f.id] = 1; altSet[f.id] = 1; stack.push(f.id); } }); } })();
+            var altKlasorN = Object.keys(altSet).length - 1;   // kendisi hariç alt klasör sayısı
+            var raporlar = metas.filter(function (m) { return altSet[(m.folder || '')]; });
+            var raporN = raporlar.length;
+            var kilitliVar = folders.some(function (f) { return altSet[f.id] && f.id !== fid && f.locked; }) || raporlar.some(function (m) { return m.locked; });
+            if (kilitliVar) { showToast('Bu klasörde (ya da alt klasörlerinde) kilitli öğe var — silmek için önce kilitleri aç.', 'warning'); return; }
+            var detay = [];
+            if (raporN) detay.push(raporN + ' rapor');
+            if (altKlasorN) detay.push(altKlasorN + ' alt klasör');
+            var detayStr = detay.length ? (' Birlikte ' + detay.join(' ve ') + ' KALICI olarak silinecek.') : '';
+            var ok = await xConfirm('"' + ad + '" klasörü silinsin mi?' + detayStr + ' Bu işlem GERİ ALINAMAZ.', { title: 'Klasörü sil', okText: 'Sil', danger: true });
             if (!ok) return;
             try {
-                await window.XSavedReports.whenReady();
-                var _par = (typeof xKlasorParentId === 'function') ? xKlasorParentId(fid) : '';   // [İÇ-İÇE] aktif silinen klasörse bir üste çık
-                await window.XSavedReports.folderRemove(fid);
+                var _par = (typeof xKlasorParentId === 'function') ? xKlasorParentId(fid) : '';   // aktif silinen klasörse bir üste çık
+                var r = await window.XSavedReports.folderRemove(fid);
+                if (r && r.blocked) { showToast(r.locked ? 'Kilitli öğe nedeniyle silinemedi — önce kilitleri aç.' : 'Bu klasör kilitli — önce kilidi aç.', 'warning'); return; }
                 if (xKlasorAktifOku() === fid) xKlasorAktifYaz(_par || '');
                 await renderSavedReports();
-                showToast('Klasör silindi; içindekiler bir üst seviyeye taşındı.', 'success');
+                showToast('Klasör ve içindeki her şey silindi.', 'success');
             } catch (e) { showToast('Klasör silinemedi: ' + (e && e.message ? e.message : e), 'danger'); }
         }
         window.xKlasorSil = xKlasorSil;
@@ -13392,8 +13408,9 @@ X_SAVED_REPORTS_JS = r'''
   function folderRemove(id){
     if(!_db||!id) return Promise.resolve(false);
     // [KİLİT] kilitli klasör SİLİNMEZ (UI önce engeller; bu son güvenlik ağı).
-    // [İÇ-İÇE] klasör silinince id + TÜM alt klasörleri silinir; alt-ağaçtaki raporlar silinen kökün
-    // PARENT'ına taşınır (meta.folder=parent), rapor SİLİNMEZ. Tek tx (META+FOLDERS).
+    // [İÇ-İÇE SİL] klasör silinince id + TÜM alt klasörleri VE alt-ağaçtaki TÜM raporlar KALICI silinir
+    // (meta+data). ⚠Kilit güvencesi: alt-ağaçta kilitli klasör ya da kilitli rapor varsa SİLME ({blocked,locked}).
+    // Tek tx (META+DATA+FOLDERS).
     return Promise.all([
       _reqP(_tx(FOLDERS,'readonly').objectStore(FOLDERS).get(id)),
       foldersList(),
@@ -13402,15 +13419,17 @@ X_SAVED_REPORTS_JS = r'''
       var rec=r[0], folders=r[1]||[], metas=r[2]||[];
       if(rec && rec.locked) return { blocked:true };
       if(!rec) return false;
-      var parent=rec.parent||'';
       var kaldir=[id].concat(_folderDescendants(id, folders));
       var kaldirSet={}; kaldir.forEach(function(x){ kaldirSet[x]=1; });
       var inside=metas.filter(function(m){ return kaldirSet[(m.folder||'')]; });
+      // [KİLİT] alt-ağaçta kilitli öğe varsa (klasör ya da rapor) tüm işlemi ENGELLE -> kullanıcı önce kilidi açsın
+      var kilitVar = folders.some(function(f){ return kaldirSet[f.id] && f.locked; }) || inside.some(function(m){ return m.locked; });
+      if(kilitVar) return { blocked:true, locked:true };
       return new Promise(function(resolve){
         try{
-          var tx=_tx([META,FOLDERS],'readwrite');
-          var ms=tx.objectStore(META), fo=tx.objectStore(FOLDERS);
-          inside.forEach(function(m){ m.folder=parent; m.updatedAt=_now(); ms.put(m); });
+          var tx=_tx([META,DATA,FOLDERS],'readwrite');
+          var ms=tx.objectStore(META), ds=tx.objectStore(DATA), fo=tx.objectStore(FOLDERS);
+          inside.forEach(function(m){ ms.delete(m.id); ds.delete(m.id); });   // raporu KALICI sil (meta+data) — remove() ile aynı temizlik
           kaldir.forEach(function(fid){ fo.delete(fid); });
           tx.oncomplete=function(){ resolve(true); }; tx.onerror=function(){ resolve(false); };
         }catch(e){ resolve(false); }
