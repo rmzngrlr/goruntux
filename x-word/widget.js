@@ -1751,7 +1751,18 @@
                         } catch (e) {}
                     }
                     // Tüm img'lerin yüklenmesini bekle (max 3s)
-                    const imgs = Array.from(element.querySelectorAll('img'));
+                    let imgs = Array.from(element.querySelectorAll('img'));
+                    // [PERF - X TESTID GÖÇÜ] Profilde element = TÜM sütun (binlerce px, onlarca tweet görseli).
+                    // Alt-fold'daki lazy görseller 'complete' olmadığından 3sn timeout'a takılıp profil kartı
+                    // yakalamayı GECİKTİRİYORDU. Kırpma yalnız üst (header). O yüzden profil + çok görsel varsa
+                    // yalnız GÖRÜNÜR (viewport yakını) görselleri bekle -> alt-fold lazy'leri atla.
+                    try {
+                        var _isProfEarly = !location.href.includes('/status/') && (location.hostname.includes('x.com') || location.hostname.includes('twitter.com'));
+                        if (_isProfEarly && imgs.length > 12) {
+                            var _vhp = window.innerHeight || 800;
+                            imgs = imgs.filter(function (im) { try { var rr = im.getBoundingClientRect(); return rr.bottom > -50 && rr.top < _vhp + 200; } catch (e) { return true; } });
+                        }
+                    } catch (e) {}
                     await Promise.all(imgs.map(img =>
                         img.complete ? Promise.resolve() :
                         new Promise(resolve => {
@@ -4524,7 +4535,7 @@
         var origin = ''; try { origin = await new Promise(function (r) { chrome.storage.local.get({ server_origin: 'https://goruntux.rgmedya.tr' }, function (x) { r(x.server_origin || 'https://goruntux.rgmedya.tr'); }); }); } catch (e) {}
         if (el.__tip) el.__tip.textContent = 'Yakalanıyor…'; try { xNavTipGoster(el, 4000); } catch (e) {}
         try {
-            window.scrollTo(0, 0); await sleep(600);
+            window.scrollTo(0, 0); await sleep(300);
             // [X TESTID GÖÇÜ 2026-12] primaryColumn testid'i gitti. Orta içerik sütununu testid'siz bul:
             // profil başlığındaki takip linkinden (href) yukarı yürü, SÜTUN-GENİŞLİKLİ (350–700px) EN GENİŞ
             // atayı al (geniş pencerede sidebar'ı da içeren geniş sarmalayıcıyı DIŞLAR). Yoksa <main>.
@@ -4546,7 +4557,7 @@
             if (!pc) throw new Error('profil kartı bulunamadı');
             var _t = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _m = _t.match(/^(.+?)\s*\(@[^)]+\)/); var _ad = (_m && _m[1]) ? _m[1].trim() : '';
             var pb = _ad ? (_ad + ' (@' + handle + ')') : ('@' + handle);
-            pc.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(420);
+            pc.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(250);
             var ss = await _cap(pc) || '';
             if (!ss || ss.length < 100) throw new Error('yakalanamadı');
             var panoOk = false; try { if (pano) panoOk = await pano.gorseliVer(ss); } catch (e) {}
