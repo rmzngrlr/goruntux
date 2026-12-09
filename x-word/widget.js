@@ -1549,19 +1549,27 @@
                     if (fIdx > 0) secili.add(adaylar[fIdx - 1]);   // direkt üstü de varsayılan
                     var sayiGuncelle = function () {};
                     adaylar.forEach(function (art) {
-                        var oPos = art.style.position;
-                        if (getComputedStyle(art).position === 'static') art.style.position = 'relative';
+                        // [YEŞİL SINIR] Çıktı PADDING'Lİ SARMALAYICIYLA kırpılıyor -> overlay'i de ONA çiz (WYSIWYG:
+                        // mavi çerçeve = çıktı sınırı, 12px/16px gerçek boşluk dahil). Sarmalayıcı = article'ın ilk
+                        // padding'li atası (genişlik güvenliği: article ≤ +120px). Yoksa article.
+                        var host = art;
+                        try {
+                            var _p = art.parentElement, _pe = null;
+                            while (_p && _p !== document.body) { var _cs = getComputedStyle(_p); if (parseFloat(_cs.paddingLeft) > 0 || parseFloat(_cs.paddingTop) > 0) { _pe = _p; break; } _p = _p.parentElement; }
+                            if (_pe) { var _aw = art.getBoundingClientRect().width, _pw = _pe.getBoundingClientRect().width; if (_pw >= _aw && _pw <= _aw + 120) host = _pe; }
+                        } catch (e) {}
+                        var oPos = host.style.position;
+                        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
                         var kilitli = (art === focusedArticle);
-                        // [YEŞİL SINIR] ODAK (kilitli) overlay ALT kenarı = etkileşim satırı (role="group") ÜSTÜ -> vurgu
-                        // yakalanacak gerçek sınırı gösterir (etkileşim + "Yanıtını gönder" kutusu DIŞARIDA). ATALAR etkileşimi
-                        // korur -> tam article (yakalamayla eşleşir). role="group" yoksa yine tam article.
+                        // ODAK (kilitli) overlay ALT kenarı = etkileşim satırı (role="group") ÜSTÜ (etkileşim + yanıt kutusu
+                        // DIŞARIDA). ATALAR etkileşimi korur -> tam sarmalayıcı. Ölçü HOST'a göre.
                         var _bInset = 0;
                         if (kilitli) {
                             try {
                                 var _g = art.querySelector('[role="group"]');
                                 if (_g) {
-                                    var _ar = art.getBoundingClientRect(), _gr = _g.getBoundingClientRect();
-                                    if (_gr.top - _ar.top > 40) _bInset = Math.max(0, Math.round(_ar.bottom - _gr.top));   // grup makul derinlikte
+                                    var _hr = host.getBoundingClientRect(), _gr = _g.getBoundingClientRect();
+                                    if (_gr.top - _hr.top > 40) _bInset = Math.max(0, Math.round(_hr.bottom - _gr.top));   // grup makul derinlikte
                                 }
                             } catch (e) {}
                         }
@@ -1585,8 +1593,8 @@
                             yansit(); sayiGuncelle();
                         }, true);
                         yansit();
-                        art.appendChild(ov);
-                        temizle.push(function () { try { ov.remove(); art.style.position = oPos; } catch (_) {} });
+                        host.appendChild(ov);
+                        temizle.push(function () { try { ov.remove(); host.style.position = oPos; } catch (_) {} });
                     });
                     // Alt çubuk: panelin çoklu-rapor seçim çubuğu gibi -> ORTALI yüzen pill (bg/kenar/radius/gölge),
                     // outline butonlar, aşağıdan slide-up. (Panel .x-secim-bar / .x-secim-btn ile aynı dil.)
