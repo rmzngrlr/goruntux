@@ -4525,7 +4525,24 @@
         if (el.__tip) el.__tip.textContent = 'Yakalanıyor…'; try { xNavTipGoster(el, 4000); } catch (e) {}
         try {
             window.scrollTo(0, 0); await sleep(600);
-            var pc = document.querySelector('[data-testid="primaryColumn"]');
+            // [X TESTID GÖÇÜ 2026-12] primaryColumn testid'i gitti. Orta içerik sütununu testid'siz bul:
+            // profil başlığındaki takip linkinden (href) yukarı yürü, SÜTUN-GENİŞLİKLİ (350–700px) EN GENİŞ
+            // atayı al (geniş pencerede sidebar'ı da içeren geniş sarmalayıcıyı DIŞLAR). Yoksa <main>.
+            var pc = document.querySelector('[data-testid="primaryColumn"]');   // eski (X geri alırsa)
+            if (!pc) {
+                var _main = document.querySelector('main') || document.querySelector('[role="main"]');
+                var _fol = document.querySelector('a[href$="/verified_followers"], a[href$="/followers"], a[href$="/following"]');
+                var _col = null;
+                if (_fol) {
+                    var _n = _fol;
+                    while (_n && _n !== _main && _n !== document.body) {
+                        var _w = _n.getBoundingClientRect().width;
+                        if (_w >= 350 && _w <= 700) _col = _n;   // sütun-benzeri en geniş ata (sidebar sarmalayıcısı değil)
+                        _n = _n.parentElement;
+                    }
+                }
+                pc = _col || _main;
+            }
             if (!pc) throw new Error('profil kartı bulunamadı');
             var _t = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _m = _t.match(/^(.+?)\s*\(@[^)]+\)/); var _ad = (_m && _m[1]) ? _m[1].trim() : '';
             var pb = _ad ? (_ad + ' (@' + handle + ')') : ('@' + handle);
