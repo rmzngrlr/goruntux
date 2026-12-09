@@ -1552,9 +1552,19 @@
                         var oPos = art.style.position;
                         if (getComputedStyle(art).position === 'static') art.style.position = 'relative';
                         var kilitli = (art === focusedArticle);
+                        // [YEŞİL SINIR] Overlay ALT kenarı = etkileşim satırı (role="group") ÜSTÜ -> vurgu, yakalanacak
+                        // gerçek sınırı gösterir (etkileşim + "Yanıtını gönder" kutusu DIŞARIDA). role="group" yoksa tam article.
+                        var _bInset = 0;
+                        try {
+                            var _g = art.querySelector('[role="group"]');
+                            if (_g) {
+                                var _ar = art.getBoundingClientRect(), _gr = _g.getBoundingClientRect();
+                                if (_gr.top - _ar.top > 40) _bInset = Math.max(0, Math.round(_ar.bottom - _gr.top));   // grup makul derinlikte
+                            }
+                        } catch (e) {}
                         var ov = document.createElement('div');
                         ov.className = 'w-tsec-ov';
-                        ov.style.cssText = 'position:absolute;inset:0;z-index:2147483000;cursor:pointer;box-sizing:border-box;border:3px solid transparent;border-radius:12px;transition:border-color .1s,background .1s;';
+                        ov.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:' + _bInset + 'px;z-index:2147483000;cursor:pointer;box-sizing:border-box;border:3px solid transparent;border-radius:12px;transition:border-color .1s,background .1s;';
                         // Etiket: gönderinin SAĞ-ALTINDA, OPAK zemin (seçili tweetler zaten mavi çerçeyle belli -> tik yok).
                         var etiket = document.createElement('div');
                         etiket.style.cssText = 'position:absolute;bottom:10px;right:10px;padding:5px 11px;border-radius:8px;font-size:12px;font-weight:700;color:#fff;background:' + (kilitli ? '#1d9bf0' : '#15202b') + ';border:1px solid rgba(255,255,255,.18);box-shadow:0 2px 8px rgba(0,0,0,.5);font-family:system-ui,-apple-system,sans-serif;';
@@ -1867,6 +1877,26 @@
                         }
                     }
 
+                    // [X TESTID GÖÇÜ - YEŞİL SINIR] Bir tweet'in GERÇEK alt sınırı = etkileşim satırı (role="group")
+                    // ÜSTÜ ("tarihin biraz altı"). role="group" testid göçünde SAĞ KALDI -> güvenilir evrensel çapa.
+                    // Odak'ın grubu: articleHeight bundan hesaplanır (aşağıda). THREAD: parent'ın (rangeTop) etkileşim
+                    // satırı ARADA kalır -> GİZLE (orta etkileşim çıkmasın, parent içeriği odağa bağlanır). [[x-testid-kaldirma-gocu]]
+                    var _grpOdak = null;
+                    try { _grpOdak = element.querySelector('[role="group"]'); } catch (e) {}
+                    if (opts.rangeTop) {
+                        try {
+                            var _pg = opts.rangeTop.querySelector('[role="group"]');
+                            if (_pg) {
+                                var _pcol = _pg.parentElement;
+                                while (_pcol && _pcol !== opts.rangeTop && _pcol.children.length < 2) _pcol = _pcol.parentElement;
+                                var _prow = _pg;
+                                if (_pcol && _pcol !== opts.rangeTop) { while (_prow && _prow.parentElement !== _pcol) _prow = _prow.parentElement; }
+                                var _pn = _prow;
+                                while (_pn) { hiddenFooterElements.push({ el: _pn, origDisplay: _pn.style.display }); _pn.style.display = 'none'; _pn = _pn.nextElementSibling; }
+                            }
+                        } catch (e) {}
+                    }
+
                     // [X TESTID GÖÇÜ - ÇERÇEVE BİRLEŞİK] Eski B yolu (article'a geçici padding) KALDIRILDI: thread'de
                     // scroll+stitch ile çakışıp iç gap/clamp hatası yapıyordu. Artık kırpma SIKI; kenar boşluğu
                     // FINAL görsele canvas ile eklenir (return'den hemen önce, xSSCerceveEkle). Tekil + thread AYNI.
@@ -2052,16 +2082,30 @@
                         // Faz IG-1 (sade no-zoom): tam yüksekliği ölç; X yolu kaydırıp birleştirerek tamamını alır.
                         articleHeight = r.height;
                     }
-                    // v4.5: parent (yanıt verilen) tweet -> saat BAŞLIKTA olduğundan saat-satırı kırpması
-                    // header'a keserdi; TAM article yüksekliğini kullan (footer-gizleme de yukarıda atlandı).
-                    if (opts.tamYukseklik) { articleHeight = r.height; }
+                    // [X TESTID GÖÇÜ - YEŞİL SINIR] parça-parça ata tweet'i: eskiden r.height = etkileşim satırı dahildi.
+                    // Artık ata da etkileşim satırı (role="group") ÜSTÜNDE biter (yeşil sınır). role="group" yoksa r.height.
+                    if (opts.tamYukseklik) {
+                        articleHeight = r.height;
+                        var _ga = null; try { _ga = element.querySelector('[role="group"]'); } catch (e) {}
+                        if (_ga) { try { var _gah = _ga.getBoundingClientRect().top - r.top - 2; if (_gah > 40) articleHeight = _gah; } catch (e) {} }
+                    }
                     // [X TESTID GÖÇÜ - B yolu] Alt kırpma = tarih/görüntülenme satırı + 16px (alt padding boşluğu).
                     // SAĞLAM: footer-gizleme başarısız olsa bile tarih ile etkileşim grubu arasındaki boşlukta
                     // kalır (grup'u almaz). Üst/sol/sağ 16px boşluk ise article padding'inden (crop=article kenarı).
                     if (_xTestidsizTekil || _xTestidsizThread) {
-                        // SIKI kırp: tam tarih/görüntülenme satırının altı (+2 güvenlik). Kenar boşluğunu canvas verir.
-                        var _refB = dateTimeRow || timeEl;
-                        if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 2; } catch (e) {} }
+                        // YEŞİL SINIR: odağın alt sınırı = etkileşim satırı (role="group") ÜSTÜ ("tarihin biraz altı").
+                        // Güvenlik: grup makul derinlikte (>40px) olmalı; değilse (yanlış/erken grup) tarih-linkine düş.
+                        var _grpBottomDone = false;
+                        if (_grpOdak) {
+                            try {
+                                var _gt = _grpOdak.getBoundingClientRect().top - r.top - 2;
+                                if (_gt > 40) { articleHeight = _gt; _grpBottomDone = true; }
+                            } catch (e) {}
+                        }
+                        if (!_grpBottomDone) {
+                            var _refB = dateTimeRow || timeEl;
+                            if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 2; } catch (e) {} }
+                        }
                     }
 
                     const measuredRect = {
