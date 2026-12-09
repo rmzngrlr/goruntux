@@ -5142,13 +5142,61 @@
             return true;
         } catch (e) { return false; }
     }
+    // [GÜVENLİ YERLEŞİM — yüzen overlay] X yeni DOM'da nav-DIŞINDAKİ logo linkini KALDIRDI; eski
+    // "logo-yani" hedefi (nav-dışı logo) bulunamayınca navRoot.insertBefore(<nav>) fallback'i devreye
+    // giriyor ve butonu X'in React-yönetimli <nav>'ının İLK çocuğu yapıyordu. X nav'ı yeniden render
+    // edince React bu yabancı düğüme çarpıp removeChild fırlatıyor -> TÜM ağaç sökülüyor -> BEYAZ SAYFA.
+    // Çözüm: butonu X'in React DOM'una ASLA sokma; document.body'de fixed bir host'ta tutup nav'a yasla.
+    // React bizim düğümümüze hiç değmez -> çökme imkansız. Native görünüm (.logo-yani kompakt satır) korunur.
+    // Konum 700ms poller + resize ile tazelenir (SPA/layout değişince yeniden yaslanır).
+    function xNavOverlayYerlestir(btn) {
+        try {
+            var home = document.querySelector('nav a[href="/home"]');
+            var navRoot = home ? home.closest('nav') : document.querySelector('nav[aria-label]');
+            if (!navRoot) return false;
+            var host = document.getElementById('x-gx-nav-host');
+            if (!host) {
+                host = document.createElement('div');
+                host.id = 'x-gx-nav-host';
+                host.style.cssText = 'position:fixed;top:0;left:0;z-index:2147482000;pointer-events:none;';
+                document.body.appendChild(host);
+            }
+            if (btn.parentElement !== host) { btn.style.pointerEvents = 'auto'; host.appendChild(btn); }
+            btn.classList.add('logo-yani'); btn.classList.remove('collapsed');
+            var nr = navRoot.getBoundingClientRect();
+            var bh = btn.offsetHeight || 40, bw = btn.offsetWidth || 72;
+            // Geniş nav: GX logonun SAĞINDAKİ boşluğa (eski logo-yanı; çakışma yok). Dar/ikon nav: logonun ÜSTÜNE.
+            var dar = nr.width < 110;
+            var left, top;
+            if (dar) {
+                left = Math.round(nr.left + (nr.width - bw) / 2);
+                top = Math.round(nr.top - bh - 2);
+                if (top < 4) top = Math.round(nr.top + 2);
+            } else {
+                left = Math.round(nr.left + 58);   // logo ~50px -> hemen sağındaki boşluk
+                top = Math.round(nr.top + 4);
+            }
+            if (left < 2) left = 2;
+            host.style.left = left + 'px';
+            host.style.top = top + 'px';
+            if (!host.__logged) { host.__logged = true; try { printLog('[GX Nav] guvenli overlay yerlesti (nav.left=' + Math.round(nr.left) + ', nav.top=' + Math.round(nr.top) + ', dar=' + dar + ')'); } catch (e) {} }
+            return true;
+        } catch (e) { return false; }
+    }
     function xNavButonYerlestir() {
         try {
             if (X_GX_DOCK_ESKI) return;
             xNavStilEkle();
             var btn = document.getElementById('x-gx-nav-btn');
             if (!btn) btn = xNavButonOlustur();
-            // [LOGO YANI] Varsayılan: X logosunun yanına, küçültülmüş. Logo bulunamazsa ESKİ yere (logo altı) düş.
+            // [GÜVENLİ — VARSAYILAN] Yüzen overlay: X'in React <nav>'ına düğüm SOKMADAN nav'a yasla (beyaz-sayfa fix).
+            var guvenli = true; try { guvenli = localStorage.getItem('x_gx_nav_overlay') !== '0'; } catch (e) {}
+            if (guvenli) {
+                if (xNavOverlayYerlestir(btn)) { xNavObserverKur(); xNavYansit(); }
+                return;   // nav henüz yoksa 700ms poller tekrar dener
+            }
+            // ===== ESKİ YOL (yalnız x_gx_nav_overlay='0' ile): X'in yeni DOM'unda ÇÖKER; teşhis/karşılaştırma için bırakıldı. =====
+            // [LOGO YANI] X logosunun yanına, küçültülmüş. Logo bulunamazsa ESKİ yere (logo altı) düş.
             if (xNavLogoYani() && xNavLogoYaniYerlestir(btn)) {
                 xNavObserverKur(); xNavYansit(); return;
             }
