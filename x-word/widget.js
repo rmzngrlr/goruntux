@@ -1773,8 +1773,16 @@
                     // SON <time> her zaman odur (alinti tek seviye gomulur -> en fazla 2 <time>).
                     // Normal (alintisiz) tweette tek <time> vardir -> son == ilk, davranis AYNI.
                     const _tumTimes = element.querySelectorAll('time');
-                    const timeEl = _tumTimes.length ? _tumTimes[_tumTimes.length - 1] : null;
-                    if (timeEl) {
+                    let timeEl = _tumTimes.length ? _tumTimes[_tumTimes.length - 1] : null;
+                    const _timeGercek = !!timeEl;
+                    // [X TESTID GÖÇÜ 2026-12] <time> yok -> tarih/görüntülenme satırını permalink/analytics
+                    // linkinden referans al. dateTimeRow/footer yürüyüşü role'e dayandığından YALNIZ gerçek
+                    // <time>'da çalışır; fallback'te kırpma doğrudan bu linkin altından yapılır (aşağıda).
+                    if (!timeEl) {
+                        var _fidT = (location.href.match(/\/status\/(\d+)/) || [])[1];
+                        if (_fidT) timeEl = element.querySelector('a[href*="/status/' + _fidT + '/analytics"]') || element.querySelector('a[href$="/status/' + _fidT + '"]');
+                    }
+                    if (timeEl && _timeGercek) {
                         let contentColumn = timeEl.parentElement;
                         while (contentColumn && contentColumn !== element) {
                             if (contentColumn.querySelector('[role="group"]')) {
@@ -1972,6 +1980,11 @@
                     } else if (dateTimeRow && !window.location.hostname.includes('instagram.com')) {
                         const timeRect = dateTimeRow.getBoundingClientRect();
                         articleHeight = timeRect.bottom - r.top;
+                    } else if (timeEl && !window.location.hostname.includes('instagram.com')) {
+                        // [X TESTID GÖÇÜ] <time> yok -> tarih/görüntülenme linkinin (referans) altından kırp;
+                        // etkileşim ikonları (role="group") + yanıt kutusu dışarıda kalır (eski kırpma gibi).
+                        // Canlı: viewsBottom 277 < groupTop 299 -> +4 pay güvenli.
+                        articleHeight = timeEl.getBoundingClientRect().bottom - r.top + 4;
                     }
                     
                     if (window.location.hostname.includes('instagram.com')) {
