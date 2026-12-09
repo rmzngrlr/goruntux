@@ -5463,6 +5463,26 @@
         ].join('');
         (document.head || document.documentElement).appendChild(st);
     }
+    // [X TESTID GÖÇÜ 2026-12] Tweet'in KENDİ etkileşim çubuğu (role="group" HÂLÂ var; Grok butonu KALKTI).
+    // Nested (alıntı) article'ın grubunu alma -> closest('article')===a.
+    function xTikGrup(a) {
+        try { var g = a.querySelector('[role="group"]'); if (g && g.closest('article') === a) return g; } catch (e) {}
+        return null;
+    }
+    // [X TESTID GÖÇÜ 2026-12] Tweet id + permalink: <time> KALKTI -> article'ın KENDİ (nested-olmayan) ilk
+    // /status/<id> linki (analytics/photo/video sonekleri HARİÇ).
+    function xTikTweetBilgi(a) {
+        try {
+            var sa = Array.prototype.slice.call(a.querySelectorAll('a[href*="/status/"]')).filter(function (x) {
+                if (x.closest('article') !== a) return false;
+                return /\/status\/\d+($|\?|\/(?!photo|video|analytics))/.test(x.getAttribute('href') || '');
+            })[0];
+            if (!sa) return null;
+            var h = sa.getAttribute('href'); var m = h.match(/\/status\/(\d+)/);
+            if (!m) return null;
+            return { id: m[1], link: 'https://x.com' + h.split('?')[0].split('#')[0] };
+        } catch (e) { return null; }
+    }
     function xTikBoya() {
         try {
             if (window.__xGxCaptureAktif) return;   // [SS KADRAJ] yakalama sirasinda DOM'a dokunma
@@ -5471,28 +5491,24 @@
             if (/\/status\/\d+/.test(location.pathname)) return;   // tweet DETAY -> tik YOK
             var sec = window.__xTikSecili || {};
             var cerceve = true; try { cerceve = localStorage.getItem('x_tik_cerceve') !== '0'; } catch (e) {}   // [TIK ÇERÇEVE] bayrak (x_tik_cerceve='0' kapatır)
-            var arts = document.querySelectorAll('article[data-testid="tweet"]');
+            // [X TESTID GÖÇÜ] article[data-testid="tweet"] -> 0. Çıplak <article> (status-linkli, nested-olmayan).
+            var arts = Array.prototype.slice.call(document.querySelectorAll('article')).filter(function (a) {
+                return a.querySelector('a[href*="/status/"]') && !(a.parentElement && a.parentElement.closest('article'));
+            });
             for (var i = 0; i < arts.length; i++) {
                 var a = arts[i];
-                var grok = a.querySelector('button[aria-label^="Grok"]');
-                if (!grok) continue;
-                var grokWrap = grok.parentElement;
-                var row = grokWrap && grokWrap.parentElement;
-                if (!row) continue;
-                var tEl = a.querySelector('a[href*="/status/"] time');
-                var aEl = tEl && tEl.closest('a[href*="/status/"]');
-                var href = aEl && aEl.getAttribute('href');
-                if (!href) continue;
-                var m = href.match(/\/status\/(\d+)/);
-                if (!m) continue;
-                var id = m[1];
-                var link = 'https://x.com' + href.split('?')[0].split('#')[0];
-                var gc = 'rgb(83,100,113)';   // Grok ikonunun GUNCEL rengi (tema uyumu)
-                try { var gsvg = grok.querySelector('svg'); if (gsvg) { var cc = getComputedStyle(gsvg).color; if (cc) gc = cc; } } catch (e) {}
-                var btn = row.querySelector('.x-gx-tik');
+                // [X TESTID GÖÇÜ] Tutamak = Grok (KALKTI) yerine role="group" etkileşim çubuğu.
+                var grp = xTikGrup(a);
+                if (!grp) continue;
+                var bil = xTikTweetBilgi(a);
+                if (!bil) continue;   // id yok (reklam/video-permalink'siz) -> atla
+                var id = bil.id;
+                var link = bil.link;
+                var btn = grp.querySelector('.x-gx-tik');
                 if (!btn) {
                     var wrap = document.createElement('div');
-                    wrap.className = (grokWrap.className || '') + ' x-gx-tik-wrap';
+                    wrap.className = 'x-gx-tik-wrap';
+                    wrap.style.cssText = 'display:flex;align-items:center;flex:0 0 auto;';
                     btn = document.createElement('button');
                     btn.className = 'x-gx-tik';
                     btn.type = 'button';
@@ -5504,16 +5520,17 @@
                         try { if (window.__xTikToggle) window.__xTikToggle(this.getAttribute('data-id'), this.getAttribute('data-link')); } catch (e) {}
                     }, true);
                     wrap.appendChild(btn);
-                    // [SCROLL KAYMA FIX — kök-neden] Tik 34px eylem-cubugu satirini ~2px itiyor; sanallastirilmis
-                    // ~70 tweet'te birikip (docH +150) X profil geri-donusunde OTOMATIK asagi-kaymaya yol aciyordu
-                    // (teshis: tikN 0->10 TAM kaymayla eslesti). Cozum: tik'i Grok butonuyla AYNI yukseklige sabitle
-                    // -> satir YUKSELMEZ -> tweet yuksekligi degismez -> kayma kokten gider.
-                    try { var _gh = grok.getBoundingClientRect().height; if (_gh > 12 && _gh < 60) { var _gp = Math.round(_gh) + 'px'; btn.style.height = _gp; btn.style.width = _gp; btn.style.minWidth = _gp; } } catch (e) {}
-                    row.insertBefore(wrap, row.firstChild);   // Grok'un SOLUNA
+                    // [SCROLL KAYMA FIX — kök-neden] Çubuk h-5 (20px, SABİT yükseklik). Tik'i çubuk yüksekliğine sabitle
+                    // -> satır YÜKSELMEZ -> tweet yüksekliği değişmez -> profil geri-dönüş oto-kayması YOK ([[x-profil-scroll-kaymasi]]).
+                    try { var _gh = grp.getBoundingClientRect().height; if (_gh > 10 && _gh < 60) { var _gp = Math.round(_gh) + 'px'; btn.style.height = _gp; btn.style.width = _gp; btn.style.minWidth = _gp; } } catch (e) {}
+                    grp.insertBefore(wrap, grp.firstChild);   // etkileşim çubuğunun BAŞINA (sol)
                 }
                 btn.setAttribute('data-id', id);
                 btn.setAttribute('data-link', link);
                 var on = !!sec[id];
+                // Renk: tema uyumu için ÇUBUKTAKİ bir etkileşim ikonundan örnekle (kendi tik'imizi HARİÇ tut -> geri-besleme yok).
+                var gc = 'rgb(113,118,123)';
+                try { var refIcon = grp.querySelector('button:not(.x-gx-tik) svg'); if (refIcon) { var cc = getComputedStyle(refIcon).color; if (cc) gc = cc; } } catch (e) {}
                 btn.style.color = on ? '#1d9bf0' : gc;
                 if (on) btn.classList.add('x-gx-tik-on'); else btn.classList.remove('x-gx-tik-on');
                 if (on && cerceve) a.classList.add('x-gx-tik-sec'); else a.classList.remove('x-gx-tik-sec');   // [TIK ÇERÇEVE] seçili tweet kartına mavi kenarlık
@@ -5616,13 +5633,11 @@
                             for (var i = 0; i < muts.length; i++) {
                                 var t = muts[i].target;
                                 if (!t || t.nodeType !== 1 || !t.classList || !t.matches) continue;
-                                if (!t.matches('article[data-testid="tweet"]')) continue;
+                                if (t.tagName !== 'ARTICLE') continue;   // [X TESTID GÖÇÜ] çıplak <article>
                                 if (t.classList.contains('x-gx-tik-sec')) continue;   // zaten var -> dokunma (sonsuz döngü yok)
-                                var tEl = t.querySelector('a[href*="/status/"] time');
-                                var aEl = tEl && tEl.closest('a[href*="/status/"]');
-                                var href = aEl && aEl.getAttribute('href');
-                                var mm = href && href.match(/\/status\/(\d+)/);
-                                if (mm && sec[mm[1]]) t.classList.add('x-gx-tik-sec');   // React sildi -> ANINDA geri koy
+                                if (t.parentElement && t.parentElement.closest('article')) continue;   // nested alıntı DEĞİL
+                                var bil = xTikTweetBilgi(t);
+                                if (bil && sec[bil.id]) t.classList.add('x-gx-tik-sec');   // React sildi -> ANINDA geri koy
                             }
                         } catch (e) {}
                     });
