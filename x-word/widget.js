@@ -1869,7 +1869,9 @@
                             
                             // v4.5: tamYukseklik (parent tweet) -> footer-gizlemeyi ATLA. Parent'ta saat
                             // BAŞLIKTA; "saatten sonrasını gizle" TÜM içeriği silerdi (v4.3 absürt çıktı).
-                            if (dateTimeRow && !opts.tamYukseklik) {
+                            // [YEŞİL SINIR] Testid'siz X'te de ATLA: kırpma etkileşim grubu (role="group") ÜSTÜNDEN
+                            // yapılır (aşağıda); gizlemeye gerek yok + grup görünür kalır (group.top ölçülebilsin).
+                            if (dateTimeRow && !opts.tamYukseklik && !_xTestidsizTekil && !_xTestidsizThread) {
                                 let next = dateTimeRow.nextElementSibling;
                                 while (next) {
                                     hiddenFooterElements.push({ el: next, origDisplay: next.style.display });
@@ -1880,16 +1882,32 @@
                         }
                     }
 
-                    // [X TESTID GÖÇÜ - YEŞİL SINIR] Odak tweet'in GERÇEK alt sınırı = etkileşim satırı (role="group")
-                    // ÜSTÜ ("tarihin biraz altı"). role="group" testid göçünde SAĞ KALDI -> güvenilir çapa. articleHeight
-                    // bundan hesaplanır (aşağıda). ⚠ATALAR (üst gönderiler) etkileşimini KORUR (bağlam) -> parent'ta
-                    // gizleme YOK; yalnız ODAK (element) footer'ı (etkileşim + yanıt kutusu) gizlenir. [[x-testid-kaldirma-gocu]]
+                    // [X TESTID GÖÇÜ - YEŞİL SINIR] Odak'ın etkileşim satırı (role="group") = alt içerik sınırı çapası.
+                    // role="group" testid göçünde SAĞ KALDI. Odak kırpması grup ÜSTÜNDE biter (etkileşim+yanıt kutusu
+                    // dışarıda). ⚠ATALAR etkileşimini KORUR (yukarıda footer-gizleme atlandı -> doğal haliyle girer).
                     var _grpOdak = null;
                     try { _grpOdak = element.querySelector('[role="group"]'); } catch (e) {}
 
-                    // [X TESTID GÖÇÜ - ÇERÇEVE BİRLEŞİK] Eski B yolu (article'a geçici padding) KALDIRILDI: thread'de
-                    // scroll+stitch ile çakışıp iç gap/clamp hatası yapıyordu. Artık kırpma SIKI; kenar boşluğu
-                    // FINAL görsele canvas ile eklenir (return'den hemen önce, xSSCerceveEkle). Tekil + thread AYNI.
+                    // [X TESTID GÖÇÜ - GERÇEK BOŞLUK] Kullanıcı tespiti: X her tweet'i 12px/16px PADDING'Lİ sarmalayıcıya
+                    // (çoğu role="link", 598px = article+32) sarıyor. article'ın kendisi pad:0. O yüzden kırpmayı ARTICLE
+                    // yerine bu SARMALAYICIYA genişlet -> boşluk X'in GERÇEK padding'i (canvas YOK). _paddedWrap: article'ın
+                    // ilk padding'li atası. [[x-testid-kaldirma-gocu]]
+                    function _paddedWrap(art) {
+                        try {
+                            var p = art && art.parentElement;
+                            while (p && p !== document.body) {
+                                var cs = getComputedStyle(p);
+                                if (parseFloat(cs.paddingLeft) > 0 || parseFloat(cs.paddingTop) > 0) return p;
+                                p = p.parentElement;
+                            }
+                        } catch (e) {}
+                        return null;
+                    }
+                    // _xCerceve: testid'siz X (tekil + thread + parça-parça ata dahil) -> sarmalayıcı genişletmesi
+                    // HEPSİNDE uygulanır ki parçalar aynı genişlikte (598) olsun (stitch bozulmasın).
+                    var _xCerceve = !_timeGercek && !isInstagram && /\/status\/\d+/.test(location.href) && !!timeEl;
+                    var _sarmalOdak = _xCerceve ? _paddedWrap(element) : null;
+                    var _sarmalUst = (_xCerceve && opts.rangeTop) ? _paddedWrap(opts.rangeTop) : null;
 
                     // C. Viewport tepesindeki tüm sticky/fixed elemanları bul ve gizle
                     if (isInstagram) {
@@ -1994,7 +2012,11 @@
                     // E. Tweeti viewport tepesine hizala (spacer sayesinde bu işlem her zaman başarılı olur)
                     // v4.39 TEK-GEÇİŞ: opts.rangeTop varsa en ÜSTTEKİ seçili atayı tepeye al (bölge ondan başlar);
                     // footer-crop yine element=ODAK üzerinden hesaplanır.
-                    (opts.rangeTop || element).scrollIntoView({ block: 'start', behavior: 'instant' });
+                    // [YEŞİL SINIR] Testid'siz X'te SARMALAYICIYI tepeye al (article'ı değil) -> sarmalayıcının 12px ÜST
+                    // padding'i viewport İÇİNDE kalır (yoksa -12 clamp olup üst boşluk kaybolurdu).
+                    var _scrollEl = (opts.rangeTop || element);
+                    if (_xCerceve) { var _sw = opts.rangeTop ? (_sarmalUst || opts.rangeTop) : (_sarmalOdak || element); if (_sw) _scrollEl = _sw; }
+                    _scrollEl.scrollIntoView({ block: 'start', behavior: 'instant' });
                     
                     if (isInstagram) {
                         // Instagram KÜÇÜLTME (zoom-out) YAPMAZ: X gibi kaydır+birleştir yapılır.
@@ -2118,6 +2140,26 @@
                         } catch (e) {}
                     }
 
+                    // [YEŞİL SINIR - GERÇEK BOŞLUK] Testid'siz X: sol/en/üst'ü article yerine PADDING'Lİ SARMALAYICIYA
+                    // genişlet -> kenar boşluğu X'in GERÇEK 12px/16px padding'i (canvas YOK). Alt (bottom) zaten odağın
+                    // etkileşim-üstü sınırı. Üst = (thread) en üst atanın sarmalayıcısı, değilse odağın. left/width tüm
+                    // sütun için aynı (sarmalayıcı 598, article 566). [[x-testid-kaldirma-gocu]]
+                    if (_xCerceve && _sarmalOdak) {
+                        try {
+                            var _so = _sarmalOdak.getBoundingClientRect();
+                            // GÜVENLİK: sarmalayıcı = article genişliği + makul padding (≤ +120). Çok genişse (yanlış
+                            // kapsayıcı) kullanma -> article sınırı (boşluksuz) güvenli fallback.
+                            if (_so.width >= r.width && _so.width <= r.width + 120) {
+                                measuredRect.left = _so.left; measuredRect.width = _so.width; measuredRect.right = _so.left + _so.width;
+                                var _ustEl = (opts.rangeTop && _sarmalUst) ? _sarmalUst : _sarmalOdak;
+                                var _ut = _ustEl.getBoundingClientRect().top;
+                                // Parça-parça ATA (tamYukseklik): alt = sarmalayıcı altı (tam tweet + etkileşim + 12px alt padding).
+                                if (opts.tamYukseklik) measuredRect.bottom = _so.bottom;
+                                if (_ut < measuredRect.bottom - 10) { measuredRect.top = _ut; measuredRect.height = measuredRect.bottom - _ut; }
+                            }
+                        } catch (e) {}
+                    }
+
                     // Spacer'ı (bölge) yüksekliğine göre dinamik olarak büyüt — çok uzun aralıkta bile kaydırma durmaz.
                     const requiredSpacer = Math.max(1800, Math.ceil(measuredRect.height) + 500);
                     spacer.style.height = requiredSpacer + 'px';
@@ -2187,13 +2229,8 @@
                         rawResult = await stitchMultipleScreenshots(snapshots, measuredRect, vH, dpr);
                     }
 
-                    // [X TESTID GÖÇÜ - ÇERÇEVE BİRLEŞİK] Testid'siz X (tekil + thread): kırpma SIKI yapıldı;
-                    // kenar boşluğunu FINAL görsele canvas ile tek-tip ekle. Renk = sayfanın GERÇEK zemininden
-                    // örneklenir (article şeffaf -> padding'in göstereceği rengin AYNISI; "yapay" değil). Scroll/
-                    // stitch/clamp etkileşimi YOK -> tekil ve thread'de aynı sağlam sonuç. [[x-testid-kaldirma-gocu]]
-                    if ((_xTestidsizTekil || _xTestidsizThread) && rawResult && !opts.ssCerceveYok) {
-                        try { rawResult = await xSSCerceveEkle(rawResult, 16, dpr, xSayfaZeminRengi(element)); } catch (e) {}
-                    }
+                    // [YEŞİL SINIR] Canvas çerçeve KALDIRILDI: kenar boşluğu artık kırpmanın PADDING'Lİ SARMALAYICIYA
+                    // genişletilmesinden geliyor (X'in GERÇEK 12px/16px padding'i) -> sentetik boşluğa gerek yok.
                     // Compress the final image on the client side
                     return await compressScreenshot(rawResult);
 
