@@ -1617,6 +1617,46 @@
                 });
             }
 
+            // [X TESTID GÖÇÜ - ÇERÇEVE] Sayfa GERÇEK zemin rengini bul: element'ten yukarı yürü, ilk SAYDAM-OLMAYAN
+            // background-color = article'ın üstünde durduğu zemin (şeffaf article -> gerçek padding'in göstereceği renk).
+            function xSayfaZeminRengi(el) {
+                try {
+                    var n = el;
+                    while (n && n !== document.documentElement) {
+                        var bg = (getComputedStyle(n).backgroundColor || '').trim();
+                        if (bg && bg !== 'transparent' && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(bg)) return bg;
+                        n = n.parentElement;
+                    }
+                    var hb = (getComputedStyle(document.body).backgroundColor || '').trim();
+                    if (hb && hb !== 'transparent' && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(hb)) return hb;
+                } catch (e) {}
+                return '#000';
+            }
+            // [X TESTID GÖÇÜ - ÇERÇEVE] Final görsele tek-tip kenar boşluğu (canvas): cssMargin*dpr px, bgColor dolgu.
+            // Scroll/stitch/clamp etkileşimi YOK; tekil + thread aynı sonuç. Hata olursa orijinali döndür.
+            function xSSCerceveEkle(dataUrl, cssMargin, dpr, bgColor) {
+                return new Promise(function (resolve) {
+                    try {
+                        var img = new Image();
+                        img.onload = function () {
+                            try {
+                                var m = Math.max(0, Math.round((cssMargin || 0) * (dpr || 1)));
+                                var c = document.createElement('canvas');
+                                c.width = img.naturalWidth + m * 2;
+                                c.height = img.naturalHeight + m * 2;
+                                var ctx = c.getContext('2d');
+                                ctx.fillStyle = bgColor || '#000';
+                                ctx.fillRect(0, 0, c.width, c.height);
+                                ctx.drawImage(img, m, m);
+                                resolve(c.toDataURL('image/png'));
+                            } catch (e) { resolve(dataUrl); }
+                        };
+                        img.onerror = function () { resolve(dataUrl); };
+                        img.src = dataUrl;
+                    } catch (e) { resolve(dataUrl); }
+                });
+            }
+
             // Tweet elementini yakala (Yerel captureVisibleTab, Scroll Spacer ve Scroll-and-Stitch entegrasyonuyla)
             // 1) Sayfadaki tüm resimlerin yüklenmesini bekle
             // 2) Tweetin tarih/saat satırından sonrasını (beğeni/rt sayıları, butonlar) gizle
@@ -1827,33 +1867,9 @@
                         }
                     }
 
-                    // [X TESTID GÖÇÜ - B yolu] Testid'siz tekil tweet: footer (etkileşim+yanıt kutusu) yukarıda
-                    // GİZLENDİ. Şimdi article'a GERÇEK kenar boşluğu ver: content-box + 16px padding. Canlı ölçüldü:
-                    // genişlik SABİT (566->566, overflow yok), yükseklik tam +32 (rewrap yok). Padding bölgesi
-                    // şeffaf article zemininden sayfa boşluğunu gösterir -> 4 kenarda DOĞAL boşluk. finally'de geri alınır.
-                    var _xPadKaydet = null, _xPadKaydet2 = null;
-                    if (_xTestidsizTekil) {
-                        try {
-                            _xPadKaydet = { el: element, box: element.style.boxSizing, pad: element.style.padding };
-                            element.style.boxSizing = 'content-box';
-                            element.style.padding = '16px';
-                            void element.offsetHeight;   // reflow uygula (ölçümden önce)
-                        } catch (e) { _xPadKaydet = null; }
-                    } else if (_xTestidsizThread) {
-                        // THREAD: dış çerçeve VAR, iç boşluk YOK. Odak(element,alt): üst/alt 0 (alt crop'tan), L/R 16.
-                        // Parent(rangeTop,üst): üst 16 + L/R 16, alt 0. -> parent↔odak arası gap OLUŞMAZ.
-                        try {
-                            _xPadKaydet = { el: element, box: element.style.boxSizing, pad: element.style.padding };
-                            element.style.boxSizing = 'content-box';
-                            element.style.padding = '0 16px 0 16px';
-                            if (opts.rangeTop) {
-                                _xPadKaydet2 = { el: opts.rangeTop, box: opts.rangeTop.style.boxSizing, pad: opts.rangeTop.style.padding };
-                                opts.rangeTop.style.boxSizing = 'content-box';
-                                opts.rangeTop.style.padding = '16px 16px 0 16px';
-                            }
-                            void element.offsetHeight;   // reflow uygula (ölçümden önce)
-                        } catch (e) { _xPadKaydet = null; _xPadKaydet2 = null; }
-                    }
+                    // [X TESTID GÖÇÜ - ÇERÇEVE BİRLEŞİK] Eski B yolu (article'a geçici padding) KALDIRILDI: thread'de
+                    // scroll+stitch ile çakışıp iç gap/clamp hatası yapıyordu. Artık kırpma SIKI; kenar boşluğu
+                    // FINAL görsele canvas ile eklenir (return'den hemen önce, xSSCerceveEkle). Tekil + thread AYNI.
 
                     // C. Viewport tepesindeki tüm sticky/fixed elemanları bul ve gizle
                     if (isInstagram) {
@@ -2043,8 +2059,9 @@
                     // SAĞLAM: footer-gizleme başarısız olsa bile tarih ile etkileşim grubu arasındaki boşlukta
                     // kalır (grup'u almaz). Üst/sol/sağ 16px boşluk ise article padding'inden (crop=article kenarı).
                     if (_xTestidsizTekil || _xTestidsizThread) {
+                        // SIKI kırp: tam tarih/görüntülenme satırının altı (+2 güvenlik). Kenar boşluğunu canvas verir.
                         var _refB = dateTimeRow || timeEl;
-                        if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 16; } catch (e) {} }
+                        if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 2; } catch (e) {} }
                     }
 
                     const measuredRect = {
@@ -2140,7 +2157,13 @@
                         rawResult = await stitchMultipleScreenshots(snapshots, measuredRect, vH, dpr);
                     }
 
-                    // (B yolu: kenar boşluğu article'a geçici padding ile GERÇEK ekleniyor -> sentetik A kaldırıldı.)
+                    // [X TESTID GÖÇÜ - ÇERÇEVE BİRLEŞİK] Testid'siz X (tekil + thread): kırpma SIKI yapıldı;
+                    // kenar boşluğunu FINAL görsele canvas ile tek-tip ekle. Renk = sayfanın GERÇEK zemininden
+                    // örneklenir (article şeffaf -> padding'in göstereceği rengin AYNISI; "yapay" değil). Scroll/
+                    // stitch/clamp etkileşimi YOK -> tekil ve thread'de aynı sağlam sonuç. [[x-testid-kaldirma-gocu]]
+                    if ((_xTestidsizTekil || _xTestidsizThread) && rawResult && !opts.ssCerceveYok) {
+                        try { rawResult = await xSSCerceveEkle(rawResult, 16, dpr, xSayfaZeminRengi(element)); } catch (e) {}
+                    }
                     // Compress the final image on the client side
                     return await compressScreenshot(rawResult);
 
@@ -2149,9 +2172,7 @@
                     spacer.remove();
                     disableSmoothScrollStyles.remove();
                     xGxButonlariGoster();   // [GÖRÜNTÜX İLE RAPORLA] SS bitti -> butonu geri aç
-                    // [X TESTID GÖÇÜ - B yolu] article(lar)a verilen geçici padding/box-sizing'i geri al (tekil + thread).
-                    try { if (typeof _xPadKaydet !== 'undefined' && _xPadKaydet && _xPadKaydet.el) { _xPadKaydet.el.style.boxSizing = _xPadKaydet.box; _xPadKaydet.el.style.padding = _xPadKaydet.pad; } } catch (e) {}
-                    try { if (typeof _xPadKaydet2 !== 'undefined' && _xPadKaydet2 && _xPadKaydet2.el) { _xPadKaydet2.el.style.boxSizing = _xPadKaydet2.box; _xPadKaydet2.el.style.padding = _xPadKaydet2.pad; } } catch (e) {}
+                    // (Eski B yolu padding-restore'u KALDIRILDI: artık article'a padding verilmiyor; çerçeve canvas'ta.)
 
                     // Faz IG-1: gizlenen Instagram "Mesajlar" balonu / beğenenler satırı geri aç.
                     for (const h of igMsgHidden) {
