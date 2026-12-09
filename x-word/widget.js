@@ -1624,6 +1624,32 @@
             // 4) Yapışkan (sticky/fixed) barları ve eklenti widget'ını gizle
             // 5) Tweeti en üste kaydır, Screenshot 1'i al
             // 6) Eğer tweet viewport'a sığıyorsa tek ekran görüntüsü kırp, sığmıyorsa aşağı kaydırıp Screenshot 2'yi al ve birleştir (Stitch)
+            function _xCerceveEkle(dataUrl, pad, bg, dpr) {
+                // [X TESTID GÖÇÜ 2026-12] Kırpılmış tweet görseline uniform kenar boşluğu (çerçeve) ekler.
+                // Yeni X <article> pad:0 -> SS dört kenardan sıkışık; eski çerçeveli görünüm bununla geri gelir.
+                // Viewport clamp'inden bağımsız (üst kenar bile), 4 kenar eşit. Canvas; harici lib yok.
+                return new Promise(function (resolve) {
+                    try {
+                        var p = Math.max(0, Math.round((pad || 0) * (dpr || 1)));
+                        if (!p) { resolve(dataUrl); return; }
+                        var img = new Image();
+                        img.onload = function () {
+                            try {
+                                var c = document.createElement('canvas');
+                                c.width = img.width + p * 2; c.height = img.height + p * 2;
+                                var ctx = c.getContext('2d');
+                                ctx.fillStyle = bg || '#ffffff';
+                                ctx.fillRect(0, 0, c.width, c.height);
+                                ctx.drawImage(img, p, p);
+                                resolve(c.toDataURL('image/png'));
+                            } catch (e) { resolve(dataUrl); }
+                        };
+                        img.onerror = function () { resolve(dataUrl); };
+                        img.src = dataUrl;
+                    } catch (e) { resolve(dataUrl); }
+                });
+            }
+
             async function captureArticle(element, opts) {
                 opts = opts || {};   // v4.5: opts.tamYukseklik -> parent (saat başlıkta) için footer-gizleme + saat-kırpması ATLA
                 // [SCROLL GERİ-YÜKLE] Yakalama BAŞLAMADAN önceki scroll'u sakla; finally'de BURAYA dön (eski
@@ -2088,6 +2114,16 @@
                         rawResult = await stitchMultipleScreenshots(snapshots, measuredRect, vH, dpr);
                     }
 
+                    // [X TESTID GÖÇÜ] Yeni X <article> pad:0 -> SS dört kenardan sıkışık. YALNIZ testid'siz
+                    // (_timeGercek=false) X tekil tweet SS'ine, sayfa arka plan rengiyle uniform kenar boşluğu
+                    // ekle (eski çerçeveli görünüm). Profil/IG/ata-tweet/thread (rangeTop/tamYukseklik) HARİÇ.
+                    if (rawResult && !_timeGercek && !isInstagram && !isProfile && !opts.rangeTop && !opts.tamYukseklik && /\/status\/\d+/.test(location.href)) {
+                        try {
+                            var _cbg = 'rgb(255,255,255)';
+                            try { var _bb = getComputedStyle(document.body).backgroundColor; if (_bb && !/rgba?\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)|transparent/i.test(_bb)) _cbg = _bb; } catch (e) {}
+                            rawResult = await _xCerceveEkle(rawResult, 16, _cbg, dpr);
+                        } catch (e) {}
+                    }
                     // Compress the final image on the client side
                     return await compressScreenshot(rawResult);
 
