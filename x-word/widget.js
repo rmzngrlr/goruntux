@@ -1796,6 +1796,9 @@
                     }
                     // Testid'siz X tekil tweet (B yolu: GERÇEK kenar boşluğu = article'a geçici content-box padding).
                     var _xTestidsizTekil = !_timeGercek && !isInstagram && !opts.rangeTop && !opts.tamYukseklik && /\/status\/\d+/.test(location.href) && !!timeEl;
+                    // Testid'siz X THREAD (tek-geçiş: parent=rangeTop + odak=element). Çerçeve DIŞ kenarlarda;
+                    // iç boşluk (parent↔odak arası) OLMASIN -> ASİMETRİK padding (altta).
+                    var _xTestidsizThread = !_timeGercek && !isInstagram && !opts.tamYukseklik && !!opts.rangeTop && /\/status\/\d+/.test(location.href) && !!timeEl;
                     if (timeEl) {
                         let contentColumn = timeEl.parentElement;
                         while (contentColumn && contentColumn !== element) {
@@ -1828,14 +1831,28 @@
                     // GİZLENDİ. Şimdi article'a GERÇEK kenar boşluğu ver: content-box + 16px padding. Canlı ölçüldü:
                     // genişlik SABİT (566->566, overflow yok), yükseklik tam +32 (rewrap yok). Padding bölgesi
                     // şeffaf article zemininden sayfa boşluğunu gösterir -> 4 kenarda DOĞAL boşluk. finally'de geri alınır.
-                    var _xPadKaydet = null;
+                    var _xPadKaydet = null, _xPadKaydet2 = null;
                     if (_xTestidsizTekil) {
                         try {
-                            _xPadKaydet = { box: element.style.boxSizing, pad: element.style.padding };
+                            _xPadKaydet = { el: element, box: element.style.boxSizing, pad: element.style.padding };
                             element.style.boxSizing = 'content-box';
                             element.style.padding = '16px';
                             void element.offsetHeight;   // reflow uygula (ölçümden önce)
                         } catch (e) { _xPadKaydet = null; }
+                    } else if (_xTestidsizThread) {
+                        // THREAD: dış çerçeve VAR, iç boşluk YOK. Odak(element,alt): üst/alt 0 (alt crop'tan), L/R 16.
+                        // Parent(rangeTop,üst): üst 16 + L/R 16, alt 0. -> parent↔odak arası gap OLUŞMAZ.
+                        try {
+                            _xPadKaydet = { el: element, box: element.style.boxSizing, pad: element.style.padding };
+                            element.style.boxSizing = 'content-box';
+                            element.style.padding = '0 16px 0 16px';
+                            if (opts.rangeTop) {
+                                _xPadKaydet2 = { el: opts.rangeTop, box: opts.rangeTop.style.boxSizing, pad: opts.rangeTop.style.padding };
+                                opts.rangeTop.style.boxSizing = 'content-box';
+                                opts.rangeTop.style.padding = '16px 16px 0 16px';
+                            }
+                            void element.offsetHeight;   // reflow uygula (ölçümden önce)
+                        } catch (e) { _xPadKaydet = null; _xPadKaydet2 = null; }
                     }
 
                     // C. Viewport tepesindeki tüm sticky/fixed elemanları bul ve gizle
@@ -2025,7 +2042,7 @@
                     // [X TESTID GÖÇÜ - B yolu] Alt kırpma = tarih/görüntülenme satırı + 16px (alt padding boşluğu).
                     // SAĞLAM: footer-gizleme başarısız olsa bile tarih ile etkileşim grubu arasındaki boşlukta
                     // kalır (grup'u almaz). Üst/sol/sağ 16px boşluk ise article padding'inden (crop=article kenarı).
-                    if (_xTestidsizTekil) {
+                    if (_xTestidsizTekil || _xTestidsizThread) {
                         var _refB = dateTimeRow || timeEl;
                         if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 16; } catch (e) {} }
                     }
@@ -2132,8 +2149,9 @@
                     spacer.remove();
                     disableSmoothScrollStyles.remove();
                     xGxButonlariGoster();   // [GÖRÜNTÜX İLE RAPORLA] SS bitti -> butonu geri aç
-                    // [X TESTID GÖÇÜ - B yolu] article'a verilen geçici padding/box-sizing'i geri al.
-                    try { if (typeof _xPadKaydet !== 'undefined' && _xPadKaydet) { element.style.boxSizing = _xPadKaydet.box; element.style.padding = _xPadKaydet.pad; } } catch (e) {}
+                    // [X TESTID GÖÇÜ - B yolu] article(lar)a verilen geçici padding/box-sizing'i geri al (tekil + thread).
+                    try { if (typeof _xPadKaydet !== 'undefined' && _xPadKaydet && _xPadKaydet.el) { _xPadKaydet.el.style.boxSizing = _xPadKaydet.box; _xPadKaydet.el.style.padding = _xPadKaydet.pad; } } catch (e) {}
+                    try { if (typeof _xPadKaydet2 !== 'undefined' && _xPadKaydet2 && _xPadKaydet2.el) { _xPadKaydet2.el.style.boxSizing = _xPadKaydet2.box; _xPadKaydet2.el.style.padding = _xPadKaydet2.pad; } } catch (e) {}
 
                     // Faz IG-1: gizlenen Instagram "Mesajlar" balonu / beğenenler satırı geri aç.
                     for (const h of igMsgHidden) {
@@ -4836,9 +4854,12 @@
         try {
             try { if (typeof window.xTweetMetniAc === 'function') { window.xTweetMetniAc(); await sleep(250); } } catch (e) {}
             // [X TESTID GÖÇÜ 2026-12] article[data-testid="tweet"] -> 0. Çıplak <article>'lar; yalnız status-linkli
-            // olanlar (reklam/öneri non-tweet article'ları dışla). Bu olmadan _fi=-1 -> parent bulunamıyor ->
-            // yanıt yakalarken yanıtladığı ANA tweet gelmiyordu. [[x-testid-kaldirma-gocu]]
-            var allArts = Array.prototype.slice.call(document.querySelectorAll('article')).filter(function (a) { return a.querySelector('a[href*="/status/"]'); });
+            // olanlar (reklam/öneri non-tweet article'ları dışla). ⚠X'in yeni DOM'unda ALINTI tweet de ana tweet'in
+            // article'ı İÇİNDE nested <article> -> onu da sayınca çoklu-seçim YANLIŞ "üst gönderi" çıkarıyordu
+            // (Hata!). Bu yüzden NESTED article'ları dışla (başka article içinde olanlar = alıntı). [[x-testid-kaldirma-gocu]]
+            var allArts = Array.prototype.slice.call(document.querySelectorAll('article')).filter(function (a) {
+                return a.querySelector('a[href*="/status/"]') && !(a.parentElement && a.parentElement.closest('article'));
+            });
             // ÇOKLU-SEÇİM (dock'tan taşınan özellik): açık tweet'in ≥2 ATASI varsa (zincir A←B←C),
             // kullanıcı atalar+eklenen tweet'ten onay kutularıyla seçer; 1 ata (ana+yorum)/tekil ->
             // otomatik (eski xYakalaTweetVeYanit). Bayrak x_coklu_sec='0' -> kapalı.
