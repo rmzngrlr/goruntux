@@ -4835,7 +4835,10 @@
         var tipEl = btn.__tip; if (tipEl) tipEl.textContent = 'Ekleniyor…';
         try {
             try { if (typeof window.xTweetMetniAc === 'function') { window.xTweetMetniAc(); await sleep(250); } } catch (e) {}
-            var allArts = document.querySelectorAll('article[data-testid="tweet"]');
+            // [X TESTID GÖÇÜ 2026-12] article[data-testid="tweet"] -> 0. Çıplak <article>'lar; yalnız status-linkli
+            // olanlar (reklam/öneri non-tweet article'ları dışla). Bu olmadan _fi=-1 -> parent bulunamıyor ->
+            // yanıt yakalarken yanıtladığı ANA tweet gelmiyordu. [[x-testid-kaldirma-gocu]]
+            var allArts = Array.prototype.slice.call(document.querySelectorAll('article')).filter(function (a) { return a.querySelector('a[href*="/status/"]'); });
             // ÇOKLU-SEÇİM (dock'tan taşınan özellik): açık tweet'in ≥2 ATASI varsa (zincir A←B←C),
             // kullanıcı atalar+eklenen tweet'ten onay kutularıyla seçer; 1 ata (ana+yorum)/tekil ->
             // otomatik (eski xYakalaTweetVeYanit). Bayrak x_coklu_sec='0' -> kapalı.
