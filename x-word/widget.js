@@ -6465,9 +6465,27 @@
             var un = card.querySelector('[data-testid="User-Name"]');
             if (un) { var sp = un.querySelectorAll('span'); if (sp.length) accountName = accountName || sp[0].innerText; for (var i = 0; i < sp.length; i++) { if (sp[i].innerText.indexOf('@') === 0) { username = username || sp[i].innerText; break; } } }
         }
+        // [X TESTID GÖÇÜ 2026-12] testid'siz DOM: data-* + User-Name yok. Handle'ı PERMALINK'ten al —
+        // ⚠ALINTILI tweet'te ilk status linki ALINTININ yazarıdır; bu yüzden ÖNCE URL id'li (odaklı)
+        // permalink'in yazarını kullan, yoksa ilk status linki. Görünen adı a[href="/<handle>"] (ad metni,
+        // @ ile başlamayan) linkinden al. [[x-testid-kaldirma-gocu]]
+        var _fid = (location.href.match(/\/status\/(\d+)/) || [])[1] || '';
+        if (!username) {
+            var _h = '', _sls = card.querySelectorAll('a[href*="/status/"]');
+            if (_fid) { for (var _i = 0; _i < _sls.length; _i++) { var _hh = (_sls[_i].getAttribute('href') || '').match(/^\/([^/]+)\/status\/(\d+)/); if (_hh && _hh[2] === _fid) { _h = _hh[1]; break; } } }
+            if (!_h) { for (var _j = 0; _j < _sls.length; _j++) { var _h0 = (_sls[_j].getAttribute('href') || '').match(/^\/([^/]+)\/status\//); if (_h0) { _h = _h0[1]; break; } } }
+            if (_h) username = '@' + _h;
+        }
+        if (!accountName && username) {
+            var _uh = username.replace(/^@/, ''), _pls = card.querySelectorAll('a[href="/' + _uh + '"]');
+            for (var _p = 0; _p < _pls.length; _p++) { var _t = (_pls[_p].textContent || '').trim(); if (_t && _t.charAt(0) !== '@') { accountName = _t; break; } }
+        }
         if (username && username.charAt(0) !== '@') username = '@' + username;
         var baslik = (username && accountName && username.replace(/^@+/, '').toLowerCase() !== accountName.toLowerCase()) ? (accountName + ' (' + username + ')') : (accountName || username || ('@' + handle));
-        var tid = ''; var sa = card.querySelector('a[href*="/status/"]'); if (sa) { var sm = (sa.getAttribute('href') || '').match(/\/status\/(\d+)/); if (sm) tid = sm[1]; }
+        // tid: /status/ sayfasında ODAKLI id (alıntı linkini DEĞİL); aksi halde ilk status linki.
+        var tid = '';
+        if (_fid) tid = _fid;
+        else { var sa = card.querySelector('a[href*="/status/"]'); if (sa) { var sm = (sa.getAttribute('href') || '').match(/\/status\/(\d+)/); if (sm) tid = sm[1]; } }
         var sahip = username ? username.replace(/^@/, '') : handle;
         var link = tid ? ('https://x.com/' + sahip + '/status/' + tid) : location.href.split('?')[0];
         var groupOverride = '';
