@@ -5163,23 +5163,30 @@
             }
             if (btn.parentElement !== host) { btn.style.pointerEvents = 'auto'; host.appendChild(btn); }
             btn.classList.add('logo-yani'); btn.classList.remove('collapsed');
-            var nr = navRoot.getBoundingClientRect();
-            var bh = btn.offsetHeight || 40, bw = btn.offsetWidth || 72;
-            // Geniş nav: GX logonun SAĞINDAKİ boşluğa (eski logo-yanı; çakışma yok). Dar/ikon nav: logonun ÜSTÜNE.
-            var dar = nr.width < 110;
-            var left, top;
-            if (dar) {
-                left = Math.round(nr.left + (nr.width - bw) / 2);
-                top = Math.round(nr.top - bh - 2);
-                if (top < 4) top = Math.round(nr.top + 2);
+            var bh = btn.offsetHeight || 40;
+            // LOGOYU BUL: X logosu = aria-label "X"/"Twitter" olan /home linki (nav'ın ÜSTÜNDEKİ büyük logo).
+            // Yoksa nav DIŞINDAKİ ilk /home linki. Butonu logonun SAĞINA + dikeyde onunla ORTALI yasla
+            // (eski logo-yanı hizası). Logo yoksa nav'ın üstüne düş (Anasayfa'yı ezmeden).
+            var logo = null, hs = document.querySelectorAll('a[href="/home"]');
+            for (var i = 0; i < hs.length; i++) { if (/^(X|Twitter)$/i.test(hs[i].getAttribute('aria-label') || '')) { logo = hs[i]; break; } }
+            if (!logo) { for (var j = 0; j < hs.length; j++) { if (!hs[j].closest('nav')) { logo = hs[j]; break; } } }
+            var left, top, kaynak;
+            if (logo) {
+                var lr = logo.getBoundingClientRect();
+                left = Math.round(lr.right + 8);
+                top = Math.round(lr.top + (lr.height - bh) / 2);
+                kaynak = 'logo(' + Math.round(lr.left) + ',' + Math.round(lr.top) + ',' + Math.round(lr.width) + 'x' + Math.round(lr.height) + ')';
             } else {
-                left = Math.round(nr.left + 58);   // logo ~50px -> hemen sağındaki boşluk
-                top = Math.round(nr.top + 4);
+                var nr = navRoot.getBoundingClientRect();
+                left = Math.round(nr.left + 50);
+                top = Math.round(nr.top - bh - 6);
+                kaynak = 'nav(' + Math.round(nr.left) + ',' + Math.round(nr.top) + ')';
             }
+            if (top < 4) top = 4;
             if (left < 2) left = 2;
             host.style.left = left + 'px';
             host.style.top = top + 'px';
-            if (!host.__logged) { host.__logged = true; try { printLog('[GX Nav] guvenli overlay yerlesti (nav.left=' + Math.round(nr.left) + ', nav.top=' + Math.round(nr.top) + ', dar=' + dar + ')'); } catch (e) {} }
+            if (!host.__logged) { host.__logged = true; try { printLog('[GX Nav] guvenli overlay yerlesti -> ' + kaynak + ' @ (' + left + ',' + top + ')'); } catch (e) {} }
             return true;
         } catch (e) { return false; }
     }
