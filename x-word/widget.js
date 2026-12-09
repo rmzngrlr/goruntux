@@ -4368,6 +4368,7 @@
         try {
             var m = location.href.match(/\/status\/(\d+)/); if (!m) return null;
             var focusId = m[1];
+            // ESKİ YOL (testid + <time> permalink): X geri alırsa / hâlâ varsa çalışır.
             var arts = document.querySelectorAll('article[data-testid="tweet"]');
             for (var q = 0; q < arts.length; q++) {
                 var links = arts[q].querySelectorAll('a[href*="/status/"]');
@@ -4375,6 +4376,21 @@
                     if (!links[k].querySelector('time')) continue;   // yalnız zaman-damgası (permalink) linkleri
                     var hm = (links[k].getAttribute('href') || '').match(/\/status\/(\d+)/);
                     if (hm && hm[1] === focusId) return arts[q];
+                }
+            }
+            // [X TESTID GÖÇÜ 2026-12] X, article'lardan data-testid="tweet" + <time>'ı kaldırdı -> çıplak
+            // <article>. Odaklı tweet'i permalink href'inden bul: (1) analytics linki odaklıya özeldir;
+            // (2) href'in TAM /status/<id> (ya da /analytics|/photo|/video) ile bitmesi (yanıt/alıntı değil).
+            // Canlı doğrulandı: her iki ölçüt de odaklı article'ı TEK ve doğru buluyor. [[x-testid-kaldirma-gocu]]
+            var all = document.querySelectorAll('article');
+            for (var a = 0; a < all.length; a++) {
+                if (all[a].querySelector('a[href*="/status/' + focusId + '/analytics"]')) return all[a];
+            }
+            var reExact = new RegExp('/status/' + focusId + '(?:/(?:analytics|photo|video)(?:/\\d+)?)?/?$');
+            for (var b = 0; b < all.length; b++) {
+                var ls = all[b].querySelectorAll('a[href*="/status/' + focusId + '"]');
+                for (var c = 0; c < ls.length; c++) {
+                    if (reExact.test(ls[c].getAttribute('href') || '')) return all[b];
                 }
             }
         } catch (e) {}
