@@ -6752,7 +6752,6 @@
                     var gitti = await bekle(function () { return location.href !== oncekiURL && /\/status\/\d+/.test(location.href); }, 5000);
                     if (gitti) {
                         await sleep(950);
-                        try { if (typeof window.xTweetMetniAc === 'function') { window.xTweetMetniAc(); await sleep(300); } } catch (e) {}   // "Daha fazla göster" aç
                         var detArt = odakArticle(secId);
                         if (detArt) {
                             var meta = xProfilKartMeta(detArt, handle);
@@ -6760,6 +6759,11 @@
                             // secInfo'dan kur: profil taramasında RT-eden = profil sahibi (handle). Benzersiz rt: anahtarı.
                             if (secInfo && secInfo.tip === 'rt' && !meta.groupOverride) { meta.groupOverride = handle.toLowerCase(); if (secId) meta.link = 'rt:' + handle.toLowerCase() + ':' + secId; }
                             detArt.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(260);
+                            // [ALINTI/UZUN METİN FIX] "Daha fazla göster"i detArt İLE aç. ⚠ Eskiden window.xTweetMetniAc()
+                            // ARGÜMANSIZ çağrılıyordu (satır 369 !article -> no-op) -> tarama alıntı(quote)/uzun metni KESİK
+                            // yakalıyordu ("…"); tekli yol xTweetMetniAc(article) ile açtığı için tam çıkıyordu. detArt
+                            // içindeki tüm "Daha fazla göster" (ana + alıntı) açılır. (yorum yolu _capYanit'te ayrıca açar.)
+                            try { if (typeof window.xTweetMetniAc === 'function') { await window.xTweetMetniAc(detArt); await sleep(250); } } catch (e) {}
                             // [X TESTID GÖÇÜ] çıplak article SAĞ KENAR ÇUBUĞU (Alakalı kişiler/Neler oluyor) +
                             // alıntı-iç article'ları da kapsar -> _capYanit bölgesi TÜM SAYFAYA taşıyordu (hatalı
                             // tam-viewport çıktı). İdle yoluyla (4961) aynı filtre: status-linkli VE nested-olmayan.
