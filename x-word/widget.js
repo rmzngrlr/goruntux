@@ -6764,6 +6764,23 @@
                             // yakalıyordu ("…"); tekli yol xTweetMetniAc(article) ile açtığı için tam çıkıyordu. detArt
                             // içindeki tüm "Daha fazla göster" (ana + alıntı) açılır. (yorum yolu _capYanit'te ayrıca açar.)
                             try { if (typeof window.xTweetMetniAc === 'function') { await window.xTweetMetniAc(detArt); await sleep(250); } } catch (e) {}
+                            // [ALINTI OTURMA + TANI] Tekli yol OTURMUŞ detay sayfasında yakalar -> alıntı(quote) TAM.
+                            // Tarama SPA-nav'dan ~950ms sonra yakalar -> alıntı bazen KLAMPLI ("…") render olup oturunca
+                            // açılıyor. Yakalamadan ÖNCE alıntı (nested article) "…" ile bitmiyor olana dek bekle (max ~1.7s),
+                            // sonra son durumu logla (klampli kaldıysa showmore var mı / a[href] içinde mi).
+                            try {
+                                if (detArt.querySelector('article')) {
+                                    for (var _qw = 0; _qw < 6; _qw++) {
+                                        var _qn = detArt.querySelector('article'); if (!_qn) break;
+                                        if (!/[…]\s*$/.test((_qn.innerText || '').replace(/\s+$/, ''))) break;
+                                        await sleep(280);
+                                    }
+                                    var _qnF = detArt.querySelector('article');
+                                    var _qtF = _qnF ? (_qnF.innerText || '').replace(/\s+/g, ' ') : '';
+                                    var _smF = detArt.querySelector('[data-testid="tweet-text-show-more-link"]');
+                                    printLog('[GX Alıntı] son25="' + _qtF.slice(-25) + '" klampli=' + /[…]\s*$/.test(_qtF.replace(/\s+$/, '')) + ' showmore=' + (!!_smF) + (_smF ? (' inA=' + !!_smF.closest('a[href]')) : ''));
+                                }
+                            } catch (e) {}
                             // [X TESTID GÖÇÜ] çıplak article SAĞ KENAR ÇUBUĞU (Alakalı kişiler/Neler oluyor) +
                             // alıntı-iç article'ları da kapsar -> _capYanit bölgesi TÜM SAYFAYA taşıyordu (hatalı
                             // tam-viewport çıktı). İdle yoluyla (4961) aynı filtre: status-linkli VE nested-olmayan.
