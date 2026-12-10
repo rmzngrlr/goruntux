@@ -6688,7 +6688,10 @@
                             // secInfo'dan kur: profil taramasında RT-eden = profil sahibi (handle). Benzersiz rt: anahtarı.
                             if (secInfo && secInfo.tip === 'rt' && !meta.groupOverride) { meta.groupOverride = handle.toLowerCase(); if (secId) meta.link = 'rt:' + handle.toLowerCase() + ':' + secId; }
                             detArt.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(260);
-                            var allArts = document.querySelectorAll('article');   // [X TESTID GÖÇÜ] çıplak article (yanıt yakalama bağlamı)
+                            // [X TESTID GÖÇÜ] çıplak article SAĞ KENAR ÇUBUĞU (Alakalı kişiler/Neler oluyor) +
+                            // alıntı-iç article'ları da kapsar -> _capYanit bölgesi TÜM SAYFAYA taşıyordu (hatalı
+                            // tam-viewport çıktı). İdle yoluyla (4961) aynı filtre: status-linkli VE nested-olmayan.
+                            var allArts = Array.prototype.slice.call(document.querySelectorAll('article')).filter(function (x) { return x.querySelector('a[href*="/status/"]') && !(x.parentElement && x.parentElement.closest('article')); });
                             var ss = (secInfo.tip === 'yorum' && typeof _capYanit === 'function') ? (await zamanAsimi(_capYanit(detArt, allArts), YAKALA_TO)) : (await zamanAsimi(_cap(detArt), YAKALA_TO));
                             if (ss === '__TO__') { ss = ''; yakalaToKurtar(); printLog('[GX Tıkla] kart ' + secId + ' YAKALAMA ZAMAN AŞIMI'); }
                             if (ss && ss.length > 100) tampon[secId] = { image: ss, baslik: meta.baslik, link: meta.link, groupOverride: meta.groupOverride, dateMs: secInfo.dateMs };
