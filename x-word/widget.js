@@ -1432,7 +1432,9 @@
             // Odak (yanıt) tweeti + varsa DOĞRUDAN parent'ı yakala. Parent = odak article'ın DOM'da
             // HEMEN ÖNCESİndeki article (X detay sayfasında atalar üstte, yanıtlar altta). Odak ilk
             // article ise -> yanıt değil (standalone) -> tek yakala (ESKİ davranış, sıfır regresyon).
-            async function xYakalaTweetVeYanit(focusedArticle, articles) {
+            async function xYakalaTweetVeYanit(focusedArticle, articles, refindFocus) {
+                // refindFocus (ops.): ODAK düğümü koparsa taze düğüm bulucu (tarama: odakArticle(secId)) -> tam-ekran cöp önler.
+                var _rfOpt = (typeof refindFocus === 'function') ? { refind: refindFocus } : undefined;
                 async function _yakala(el, opts) {
                     el.scrollIntoView({ block: 'start', behavior: 'instant' });
                     await new Promise(r => setTimeout(r, 600));
@@ -1448,7 +1450,7 @@
                 // Scroll/ölçümden ÖNCE: açılan metin yüksekliği doğru ölçülür (hem tek-geçiş hem parça-parça yolu).
                 try { if (parentArticle) await xTweetMetniAc(parentArticle); } catch (e) {}
                 try { await xTweetMetniAc(focusedArticle); } catch (e) {}
-                if (!parentArticle) { return await _yakala(focusedArticle); }
+                if (!parentArticle) { return await _yakala(focusedArticle, _rfOpt); }
                 // v4.39 TEK-GEÇİŞ: parent + odak BİTİŞİK -> bir kerede yakala (ayrı SS + birleştirme yerine). Çıktı
                 // aynı: atalar tam, odak footer'sız; ama atalar arası X thread DOĞAL görünür (parça-birleştirme yok).
                 // Bayrak x_coklu_tekgecis='0' -> eski parça-parça. Başarısız/kısa dönerse de parça-parça'ya düşer.
@@ -1456,13 +1458,13 @@
                     try {
                         parentArticle.scrollIntoView({ block: 'start', behavior: 'instant' });
                         await new Promise(r => setTimeout(r, 600));
-                        var _tek = await captureArticle(focusedArticle, { rangeTop: parentArticle }) || "";
+                        var _tek = await captureArticle(focusedArticle, { rangeTop: parentArticle, refind: refindFocus }) || "";
                         if (_tek && _tek.length > 100) return _tek;
                     } catch (e) { printLog("Tek-geçiş (2'li) hata, parça-parça: " + ((e && e.message) || e)); }
                 }
                 // Parça-parça (eski): parent TAM yükseklikte + footer-gizlemesiz (saat başlıkta), odak normal.
                 var parentImg = await _yakala(parentArticle, { tamYukseklik: true });
-                var focusedImg = await _yakala(focusedArticle);
+                var focusedImg = await _yakala(focusedArticle, _rfOpt);
                 if (parentImg && parentImg.length > 100 && focusedImg && focusedImg.length > 100) {
                     try { return await xDikeyBirlestir(parentImg, focusedImg); }
                     catch (e) { printLog("Dikey birleştirme hatası: " + ((e && e.message) || e)); return focusedImg; }
@@ -2066,7 +2068,28 @@
                         }
                     }
                     await new Promise(r => setTimeout(r, 300)); // Kaydırma sonlanma payı
-                    
+
+                    // [KOPUK/DEJENERE DÜĞÜM - A1] X sanal-liste thread'de scrollIntoView sonrasi article DÜĞÜMÜ
+                    // KOPABİLİR (DOM'dan cikar) -> getBoundingClientRect ~0x2 -> cropScreenshot orijinali (TÜM SEKME:
+                    // nav+kenar cubuklari) döndürür = tam-ekran cöp (özellikle RT/yanit detay sayfalarinda). Çözüm:
+                    // kopuk/dejenere ise TAZE düğümü yeniden bul (opts.refind = ör. odakArticle(secId)) + yeniden scroll.
+                    try {
+                        var _degen = function (el) { try { if (!el || !document.contains(el)) return true; var _rr = el.getBoundingClientRect(); return (_rr.width < 50 || _rr.height < 20); } catch (e) { return true; } };
+                        if (typeof opts.refind === 'function') {
+                            for (var _reT = 0; _reT < 3 && _degen(element); _reT++) {
+                                await new Promise(r => setTimeout(r, 350));
+                                var _fresh = null; try { _fresh = opts.refind(); } catch (e) {}
+                                if (_fresh && document.contains(_fresh)) {
+                                    element = _fresh;
+                                    _scrollEl = (opts.rangeTop || element);
+                                    if (_xCerceve) { var _sw2 = opts.rangeTop ? (_sarmalUst || opts.rangeTop) : (_paddedWrap(element) || element); if (_sw2) _scrollEl = _sw2; }
+                                    try { _scrollEl.scrollIntoView({ block: 'start', behavior: 'instant' }); } catch (e) {}
+                                    await new Promise(r => setTimeout(r, 260));
+                                }
+                            }
+                        }
+                    } catch (e) {}
+
                     // Tweet koordinatlarını ölç (Spacer sayesinde r.top garantili olarak 0 olacaktır)
                     const r = element.getBoundingClientRect();
 
@@ -2123,6 +2146,16 @@
                             if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 2; } catch (e) {} }
                         }
                     }
+
+                    // [KOPUK/DEJENERE DÜĞÜM - A2] refind sonrasi HÂLÂ dejenere/kopuk ise (ör. yanit yolunda refind yok)
+                    // cropScreenshot'in orijinal-sekme fallback'ine (tam-ekran cöp) DÜŞME -> null döndür (caller atlar).
+                    // Bayrak x_cap_dejenere_guard='0' -> eski davranis (çöp riski geri).
+                    try {
+                        if (localStorage.getItem('x_cap_dejenere_guard') !== '0' && (!document.contains(element) || r.width < 50 || articleHeight < 20)) {
+                            printLog('captureArticle: dejenere/kopuk düğüm (' + Math.round(r.width) + 'x' + Math.round(articleHeight) + ') -> iptal (tam-ekran cöp önlendi)');
+                            return null;
+                        }
+                    } catch (e) {}
 
                     const measuredRect = {
                         top: r.top,
@@ -6692,7 +6725,10 @@
                             // alıntı-iç article'ları da kapsar -> _capYanit bölgesi TÜM SAYFAYA taşıyordu (hatalı
                             // tam-viewport çıktı). İdle yoluyla (4961) aynı filtre: status-linkli VE nested-olmayan.
                             var allArts = Array.prototype.slice.call(document.querySelectorAll('article')).filter(function (x) { return x.querySelector('a[href*="/status/"]') && !(x.parentElement && x.parentElement.closest('article')); });
-                            var ss = (secInfo.tip === 'yorum' && typeof _capYanit === 'function') ? (await zamanAsimi(_capYanit(detArt, allArts), YAKALA_TO)) : (await zamanAsimi(_cap(detArt), YAKALA_TO));
+                            // [KOPUK DÜĞÜM refind] RT/tekil (_cap): yakalama aninda detArt koparsa captureArticle taze
+                            // düğümü odakArticle(secId) ile yeniden bulur -> tam-ekran cöp yerine dogru kirpma.
+                            var _rebul = function () { return odakArticle(secId); };
+                            var ss = (secInfo.tip === 'yorum' && typeof _capYanit === 'function') ? (await zamanAsimi(_capYanit(detArt, allArts, _rebul), YAKALA_TO)) : (await zamanAsimi(_cap(detArt, { refind: _rebul }), YAKALA_TO));
                             if (ss === '__TO__') { ss = ''; yakalaToKurtar(); printLog('[GX Tıkla] kart ' + secId + ' YAKALAMA ZAMAN AŞIMI'); }
                             if (ss && ss.length > 100) tampon[secId] = { image: ss, baslik: meta.baslik, link: meta.link, groupOverride: meta.groupOverride, dateMs: secInfo.dateMs };
                         }
