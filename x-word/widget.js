@@ -5469,6 +5469,22 @@
         try { var g = a.querySelector('[role="group"]'); if (g && g.closest('article') === a) return g; } catch (e) {}
         return null;
     }
+    // [X TESTID GÖÇÜ 2026-12] Tweet'in SAĞ-ÜST caret kümesi = Grok ("Bu gönderiyi açıkla") + ⋯ ("Daha fazla")
+    // kabı (DIV.flex.gap-1). Dil-bağımsız tutamak: ÜST bölgedeki (top<80) `button[aria-haspopup="menu"]` (⋯)
+    // -> ebeveyni = küme kabı. Tik bunun BAŞINA girer (Grok'un soluna, gap:4px aynı mesafe).
+    function xTikUstKume(a) {
+        try {
+            var ar = a.getBoundingClientRect();
+            var mores = a.querySelectorAll('button[aria-haspopup="menu"]');
+            for (var i = 0; i < mores.length; i++) {
+                var m = mores[i];
+                if (m.closest('article') !== a) continue;   // kendi article'ı (nested alıntı değil)
+                var r = m.getBoundingClientRect();
+                if ((r.top - ar.top) < 80 && m.parentElement) return m.parentElement;   // sağ-üst küme
+            }
+        } catch (e) {}
+        return null;
+    }
     // [X TESTID GÖÇÜ 2026-12] Tweet id + permalink: <time> KALKTI -> article'ın KENDİ (nested-olmayan) ilk
     // /status/<id> linki (analytics/photo/video sonekleri HARİÇ).
     function xTikTweetBilgi(a) {
@@ -5514,14 +5530,14 @@
             });
             for (var i = 0; i < arts.length; i++) {
                 var a = arts[i];
-                // [X TESTID GÖÇÜ] Tutamak = Grok (KALKTI) yerine role="group" etkileşim çubuğu.
-                var grp = xTikGrup(a);
-                if (!grp) continue;
+                // [X TESTID GÖÇÜ] Tutamak = SAĞ-ÜST küme (Grok "Bu gönderiyi açıkla" + ⋯ "Daha fazla"); tik onun BAŞINA.
+                var kume = xTikUstKume(a);
+                if (!kume) continue;
                 var bil = xTikTweetBilgi(a);
                 if (!bil) continue;   // id yok (reklam/video-permalink'siz) -> atla
                 var id = bil.id;
                 var link = bil.link;
-                var btn = grp.querySelector('.x-gx-tik');
+                var btn = kume.querySelector('.x-gx-tik');
                 if (!btn) {
                     var wrap = document.createElement('div');
                     wrap.className = 'x-gx-tik-wrap';
@@ -5537,17 +5553,20 @@
                         try { if (window.__xTikToggle) window.__xTikToggle(this.getAttribute('data-id'), this.getAttribute('data-link')); } catch (e) {}
                     }, true);
                     wrap.appendChild(btn);
-                    // [SCROLL KAYMA FIX — kök-neden] Çubuk h-5 (20px, SABİT yükseklik). Tik'i çubuk yüksekliğine sabitle
-                    // -> satır YÜKSELMEZ -> tweet yüksekliği değişmez -> profil geri-dönüş oto-kayması YOK ([[x-profil-scroll-kaymasi]]).
-                    try { var _gh = grp.getBoundingClientRect().height; if (_gh > 10 && _gh < 60) { var _gp = Math.round(_gh) + 'px'; btn.style.height = _gp; btn.style.width = _gp; btn.style.minWidth = _gp; } } catch (e) {}
-                    grp.appendChild(wrap);   // etkileşim çubuğunun SONUNA (sağ) — eski "Grok'un solu" bölgesi
+                    // [BOYUT] Tik'i KOMŞU butonun (⋯/Grok) yüksekliğine eşitle -> küme YÜKSELMEZ (tweet yüksekliği sabit ->
+                    // [[x-profil-scroll-kaymasi]] driftı yok) + aynı ölçek. SVG ~%80.
+                    try {
+                        var _ref = kume.querySelector('button'); var _rh = _ref ? _ref.getBoundingClientRect().height : 0;
+                        if (_rh > 10 && _rh < 44) { var _gp = Math.round(_rh) + 'px'; btn.style.height = _gp; btn.style.width = _gp; btn.style.minWidth = _gp; var _sv = btn.querySelector('svg'); if (_sv) { var _s = Math.round(_rh * 0.8) + 'px'; _sv.style.width = _s; _sv.style.height = _s; } }
+                    } catch (e) {}
+                    kume.insertBefore(wrap, kume.firstChild);   // kümenin BAŞINA (Grok'un soluna) — gap:4px aynı mesafe
                 }
                 btn.setAttribute('data-id', id);
                 btn.setAttribute('data-link', link);
                 var on = !!sec[id];
-                // Renk: tema uyumu için ÇUBUKTAKİ bir etkileşim ikonundan örnekle (kendi tik'imizi HARİÇ tut -> geri-besleme yok).
+                // Renk: tema uyumu için KÜMEDEKİ bir ikondan örnekle (kendi tik'imizi HARİÇ tut -> geri-besleme yok).
                 var gc = 'rgb(113,118,123)';
-                try { var refIcon = grp.querySelector('button:not(.x-gx-tik) svg'); if (refIcon) { var cc = getComputedStyle(refIcon).color; if (cc) gc = cc; } } catch (e) {}
+                try { var refIcon = kume.querySelector('button:not(.x-gx-tik) svg'); if (refIcon) { var cc = getComputedStyle(refIcon).color; if (cc) gc = cc; } } catch (e) {}
                 btn.style.color = on ? '#1d9bf0' : gc;
                 if (on) btn.classList.add('x-gx-tik-on'); else btn.classList.remove('x-gx-tik-on');
                 // [TIK ÇERÇEVE] Mavi kenarlık PADDING'li SARMALAYICIYA -> kartı TAM sarar (article pad:0 -> dardı).
