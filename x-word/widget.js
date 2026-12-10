@@ -6714,6 +6714,7 @@
             }
             if (secCard) {
                 done[secId] = true;
+                printLog('[GX Tıkla] işle ' + secId + ' tip=' + (secInfo && secInfo.tip));   // [TANI] öğe tipi
                 try {
                     secCard.scrollIntoView({ block: 'center', behavior: 'instant' }); await sleep(400);
                     var tt = secCard.querySelector('[data-testid="tweetText"]') || secCard.querySelector('[lang]') || secCard;   // [X TESTID GÖÇÜ] tweetText yok -> [lang] (tweet metni) gövde tıklama hedefi
@@ -6742,10 +6743,10 @@
                             // [HEMEN YAZ] SS alınır alınmaz rapora (havuza) yaz — biriktirme yok.
                             if (ss && ss.length > 100) {
                                 var _rr = await addPool({ title: meta.baslik, link: meta.link, image: ss, is_profile: false, group_override: meta.groupOverride });
-                                if (_rr && _rr.status === 'success') { eklendi++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); }
-                                else if (_rr && _rr.status === 'duplicate') { duplicate++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); printLog('[GX Tıkla] ' + secId + ' zaten havuzda (duplicate)'); }
-                                else { hata++; printLog('[GX Tıkla] addPool HATA ' + secId + ' st=' + (_rr && _rr.status)); }
-                            }
+                                if (_rr && _rr.status === 'success') { eklendi++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); printLog('[GX Tıkla] OK ' + secId + ' tip=' + secInfo.tip + ' link=' + meta.link); }
+                                else if (_rr && _rr.status === 'duplicate') { duplicate++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); printLog('[GX Tıkla] ' + secId + ' zaten havuzda (duplicate) link=' + meta.link); }
+                                else { hata++; printLog('[GX Tıkla] addPool HATA ' + secId + ' st=' + (_rr && _rr.status) + ' link=' + meta.link); }
+                            } else { printLog('[GX Tıkla] BOŞ/null yakalama ' + secId + ' tip=' + secInfo.tip + ' ss=' + (ss ? ss.length : 'null')); }   // [TANI] A2-null / boş çıktı -> eklenmez
                         }
                         history.back();
                         await bekle(function () { return /\/all\b/.test(location.href); }, 5000);
