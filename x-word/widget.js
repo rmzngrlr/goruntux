@@ -1445,6 +1445,7 @@
                     var arr = Array.prototype.slice.call(articles || []);
                     var idx = arr.indexOf(focusedArticle);
                     if (idx > 0) { parentArticle = arr[idx - 1]; }
+                    printLog('[GX Yanıt] ebeveyn ' + (parentArticle ? 'BULUNDU (idx=' + idx + ')' : 'YOK (idx=' + idx + ')') + ' | allArts=' + arr.length);   // [TANI]
                 } catch (e) {}
                 // X UZUN TWEET: ana (parent) + odak tweetteki "Daha fazla göster" otomatik aç -> kesik metin yakalanmasın.
                 // Scroll/ölçümden ÖNCE: açılan metin yüksekliği doğru ölçülür (hem tek-geçiş hem parça-parça yolu).
