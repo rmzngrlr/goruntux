@@ -5439,10 +5439,8 @@
         var st = document.createElement('style');
         st.id = 'x-gx-tik-style';
         st.textContent = [
-            '.x-gx-tik{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-width:34px;border-radius:9999px;padding:0;margin:0;transition:background .12s;}',
-            '.x-gx-tik svg{width:19px;height:19px;display:block;}',
-            '.x-gx-tik:hover{background:rgba(29,155,240,0.1);}',
-            '.x-gx-tik.x-gx-tik-on:hover{background:rgba(29,155,240,0.15);}',
+            // [X TESTID GÖÇÜ] Tik butonu artık native ⋯ butonunun KLONU -> boyut/hiza/aralık/hover X'in kendi
+            // sınıflarından gelir. Kendi .x-gx-tik boyut/görünüm CSS'i YOK (klonu ezmesin). Yalnız marker.
             '#x-gx-tik-bar{position:fixed;left:50%;bottom:20px;transform:translate(-50%,160%);z-index:2147483000;display:flex;align-items:center;gap:12px;background:#15202b;border:1px solid #1d9bf0;border-radius:14px;padding:10px 14px;box-shadow:0 8px 28px rgba(0,0,0,0.38);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;max-width:94vw;transition:transform .3s cubic-bezier(.2,.8,.2,1);}',
             '#x-gx-tik-bar.x-gx-tik-bar-in{transform:translate(-50%,0);}',
             '#x-gx-tik-bar .x-gx-tik-sayac{width:34px;height:34px;min-width:34px;border-radius:50%;background:#1d9bf0;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;}',
@@ -5457,7 +5455,7 @@
             // [SS KADRAJ] Rapor'matik yakalamasi sirasinda (<html>.x-gx-capturing) tik UI gizli -> ekran goruntusune girmesin.
             // Alt menu display:none (overlay, akis yok); tweet-ici tik butonu visibility:hidden (layout kaymasin, kirpma bozulmasin).
             'html.x-gx-capturing #x-gx-tik-bar{display:none !important;}',
-            'html.x-gx-capturing .x-gx-tik-wrap{visibility:hidden !important;}',
+            'html.x-gx-capturing .x-gx-tik{visibility:hidden !important;}',
             '.x-gx-tik-sec{box-shadow:inset 0 0 0 2px #1d9bf0 !important;}',   // [TIK ÇERÇEVE] seçili tweet kartına mavi kenarlık (içi BOŞ; box-shadow inset=layout kaymaz + X outline/focus halkasıyla ÇAKIŞMAZ -> mouse gezince git-gel YOK)
             'html.x-gx-capturing .x-gx-tik-sec{box-shadow:none !important;}'   // yakalamada çerçeve SS\'e girmesin
         ].join('');
@@ -5539,35 +5537,31 @@
                 var link = bil.link;
                 var btn = kume.querySelector('.x-gx-tik');
                 if (!btn) {
-                    var wrap = document.createElement('div');
-                    wrap.className = 'x-gx-tik-wrap';
-                    wrap.style.cssText = 'display:flex;align-items:center;flex:0 0 auto;';
-                    btn = document.createElement('button');
-                    btn.className = 'x-gx-tik';
-                    btn.type = 'button';
+                    // [KLON] Native ⋯ butonunu KLONLA -> boyut(32px)/hiza(-my-2)/aralık(gap:4px)/hover X'in KENDİ
+                    // sınıflarıyla birebir; sonra içini check ikonuyla değiştir. (Guessed boyut YOK -> bozmaz.)
+                    var src = kume.querySelector('button[aria-haspopup="menu"]') || kume.querySelector('button');
+                    if (!src) continue;
+                    btn = src.cloneNode(true);
+                    ['aria-haspopup', 'aria-expanded', 'id', 'data-slot', 'tabindex', 'role', 'aria-describedby', 'aria-controls'].forEach(function (at) { try { btn.removeAttribute(at); } catch (e) {} });
+                    btn.classList.add('x-gx-tik');
                     btn.setAttribute('aria-label', 'Rapor\'matik için seç');
-                    btn.title = 'Rapor\'matik için seç';
-                    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path></svg>';   // INLINE (undefined-degisken tuzagindan kacin)
+                    btn.setAttribute('title', 'Rapor\'matik için seç');
+                    // İç ikon -> check (SVG elementini KORU; boyut [&_svg]:size-4 buton kuralından -> 16px, native ile aynı).
+                    var _sv = btn.querySelector('svg');
+                    if (_sv) { _sv.removeAttribute('class'); _sv.removeAttribute('style'); _sv.setAttribute('viewBox', '0 0 24 24'); _sv.innerHTML = '<path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path>'; }
+                    else { var _slot = btn.firstElementChild || btn; _slot.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path></svg>'; }
+                    // clone listener KOPYALAMAZ -> kendi click (capture).
                     btn.addEventListener('click', function (ev) {
                         ev.preventDefault(); ev.stopPropagation();
                         try { if (window.__xTikToggle) window.__xTikToggle(this.getAttribute('data-id'), this.getAttribute('data-link')); } catch (e) {}
                     }, true);
-                    wrap.appendChild(btn);
-                    // [BOYUT] Tik'i KOMŞU butonun (⋯/Grok) yüksekliğine eşitle -> küme YÜKSELMEZ (tweet yüksekliği sabit ->
-                    // [[x-profil-scroll-kaymasi]] driftı yok) + aynı ölçek. SVG ~%80.
-                    try {
-                        var _ref = kume.querySelector('button'); var _rh = _ref ? _ref.getBoundingClientRect().height : 0;
-                        if (_rh > 10 && _rh < 44) { var _gp = Math.round(_rh) + 'px'; btn.style.height = _gp; btn.style.width = _gp; btn.style.minWidth = _gp; var _sv = btn.querySelector('svg'); if (_sv) { var _s = Math.round(_rh * 0.8) + 'px'; _sv.style.width = _s; _sv.style.height = _s; } }
-                    } catch (e) {}
-                    kume.insertBefore(wrap, kume.firstChild);   // kümenin BAŞINA (Grok'un soluna) — gap:4px aynı mesafe
+                    kume.insertBefore(btn, kume.firstChild);   // kümenin BAŞINA (Grok'un soluna) — gap:4px aynı mesafe
                 }
                 btn.setAttribute('data-id', id);
                 btn.setAttribute('data-link', link);
                 var on = !!sec[id];
-                // Renk: tema uyumu için KÜMEDEKİ bir ikondan örnekle (kendi tik'imizi HARİÇ tut -> geri-besleme yok).
-                var gc = 'rgb(113,118,123)';
-                try { var refIcon = kume.querySelector('button:not(.x-gx-tik) svg'); if (refIcon) { var cc = getComputedStyle(refIcon).color; if (cc) gc = cc; } } catch (e) {}
-                btn.style.color = on ? '#1d9bf0' : gc;
+                // Seçili=mavi (inline color, currentColor); değilse native text-tertiary (inline temizle).
+                btn.style.color = on ? '#1d9bf0' : '';
                 if (on) btn.classList.add('x-gx-tik-on'); else btn.classList.remove('x-gx-tik-on');
                 // [TIK ÇERÇEVE] Mavi kenarlık PADDING'li SARMALAYICIYA -> kartı TAM sarar (article pad:0 -> dardı).
                 var _sar = xTikSarmal(a);
