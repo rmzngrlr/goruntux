@@ -6764,22 +6764,36 @@
                             // yakalıyordu ("…"); tekli yol xTweetMetniAc(article) ile açtığı için tam çıkıyordu. detArt
                             // içindeki tüm "Daha fazla göster" (ana + alıntı) açılır. (yorum yolu _capYanit'te ayrıca açar.)
                             try { if (typeof window.xTweetMetniAc === 'function') { await window.xTweetMetniAc(detArt); await sleep(250); } } catch (e) {}
-                            // [ALINTI OTURMA + TANI] Tekli yol OTURMUŞ detay sayfasında yakalar -> alıntı(quote) TAM.
-                            // Tarama SPA-nav'dan ~950ms sonra yakalar -> alıntı bazen KLAMPLI ("…") render olup oturunca
-                            // açılıyor. Yakalamadan ÖNCE alıntı (nested article) "…" ile bitmiyor olana dek bekle (max ~1.7s),
-                            // sonra son durumu logla (klampli kaldıysa showmore var mı / a[href] içinde mi).
+                            // [OTURMA + ALINTI KLAMP] ⚠Kullanıcı: aynı tweet TEKLİ doğru, TARAMADA hatalı ve hatalı
+                            // çıktılar DEĞİŞİYOR = TIMING/RACE (detay sayfası tam oturmadan yakalanıyor). Tekli yol
+                            // kullanıcı-hızında (oturmuş). (1) OTURMA-BEKLE: detArt yüksekliği 2 ardışık ölçümde
+                            // sabitlenene dek bekle (max ~2s). (2) ALINTI KLAMP KALDIR: X alıntıyı CSS -webkit-line-clamp
+                            // ile N satıra GÖRSEL kırpar; innerText TAM kalır (bu yüzden eski innerText "…" kontrolü
+                            // yanıltıcıydı). Yakalamadan önce clamp'i kaldır -> tam metin render. history.back() ile
+                            // çıkılacağı için geri-yükleme gerekmez.
                             try {
-                                if (detArt.querySelector('article')) {
-                                    for (var _qw = 0; _qw < 6; _qw++) {
-                                        var _qn = detArt.querySelector('article'); if (!_qn) break;
-                                        if (!/[…]\s*$/.test((_qn.innerText || '').replace(/\s+$/, ''))) break;
-                                        await sleep(280);
-                                    }
-                                    var _qnF = detArt.querySelector('article');
-                                    var _qtF = _qnF ? (_qnF.innerText || '').replace(/\s+/g, ' ') : '';
-                                    var _smF = detArt.querySelector('[data-testid="tweet-text-show-more-link"]');
-                                    printLog('[GX Alıntı] son25="' + _qtF.slice(-25) + '" klampli=' + /[…]\s*$/.test(_qtF.replace(/\s+$/, '')) + ' showmore=' + (!!_smF) + (_smF ? (' inA=' + !!_smF.closest('a[href]')) : ''));
+                                var _settleH = -1;
+                                for (var _sw = 0; _sw < 7; _sw++) {
+                                    var _da = odakArticle(secId) || detArt;
+                                    var _h = Math.round(_da.getBoundingClientRect().height);
+                                    if (_h > 0 && _h === _settleH) break;
+                                    _settleH = _h; await sleep(280);
                                 }
+                                var _fresh = odakArticle(secId); if (_fresh) detArt = _fresh;
+                                var _unc = 0, _cand = detArt.querySelectorAll('*');
+                                for (var _ci = 0; _ci < _cand.length; _ci++) {
+                                    try {
+                                        var _cs = getComputedStyle(_cand[_ci]);
+                                        if (_cs.webkitLineClamp && _cs.webkitLineClamp !== 'none') {
+                                            _cand[_ci].style.setProperty('-webkit-line-clamp', 'unset', 'important');
+                                            _cand[_ci].style.setProperty('max-height', 'none', 'important');
+                                            _cand[_ci].style.setProperty('overflow', 'visible', 'important');
+                                            _unc++;
+                                        }
+                                    } catch (e) {}
+                                }
+                                if (_unc) await sleep(140);   // reflow payı
+                                printLog('[GX Kalite] oturmaH=' + _settleH + ' clampKaldirilan=' + _unc);
                             } catch (e) {}
                             // [X TESTID GÖÇÜ] çıplak article SAĞ KENAR ÇUBUĞU (Alakalı kişiler/Neler oluyor) +
                             // alıntı-iç article'ları da kapsar -> _capYanit bölgesi TÜM SAYFAYA taşıyordu (hatalı
