@@ -6954,9 +6954,27 @@
                 var isPinned = /sabitlendi|pinned/i.test(_liLead);
                 var author = (a.getAttribute('data-author-username') || '').toLowerCase();
                 if (!author && href) { var am = href.match(/^\/([^\/]+)\/status/); if (am) author = am[1].toLowerCase(); }
-                // [PROFİL-DIŞI BAĞLAM ATLA] Yorumun cevap verdiği PARENT tweet (başkasının, akışta
-                // bağlam olarak görünen) ayrı öğe sayılmasın. Tut: profilin KENDİ içeriği (author==handle)
-                // VEYA profilin RT'si (isRT). Diğerleri (author!=handle & RT değil) = parent bağlamı -> ATLA.
+                // [THREAD YANIT FIX — Issue2] Profilde KENDİ yanıtın, cevapladığın tweet'in hemen ALTINDA thread
+                // olarak gösterilir ve article'da "Yanıt olarak" metni OLMAZ -> isReply=false kalıp tip=paylasim
+                // oluyordu (kullanıcı ekranı: Erdoğan tweeti üstte, altında MAH yanıtı etiketsiz). Kesin sinyal:
+                // bir önceki ÜST-SEVİYE article FARKLI yazarın (ebeveyn) VE RT bağlamı DEĞİL (RT'li tweet de farklı
+                // yazar ama _prevIsRT ile ayıklanır). Profil akışında RT-dışı farklı-yazar üst article = yanıt
+                // ebeveyni -> bu article bir YANIT. (Kendine-yanıt/thread prevAuth==handle -> paylaşım kalır.)
+                var _prevAuth = '', _prevSameLi = false, _prevIsRT = false;
+                if (author === handle && !isRT && !isPinned) {
+                    for (var _pi = ai - 1; _pi >= 0 && _pi >= ai - 4; _pi--) {
+                        var _pa2 = arts[_pi]; var _pp2 = _pa2.parentElement ? _pa2.parentElement.closest('article') : null; if (_pp2) continue;
+                        _prevAuth = (_pa2.getAttribute('data-author-username') || '').toLowerCase();
+                        if (!_prevAuth) { var _psl = _pa2.querySelector('a[href*="/status/"]'); if (_psl) { var _pm = (_psl.getAttribute('href') || '').match(/^\/([^\/]+)\/status/); if (_pm) _prevAuth = _pm[1].toLowerCase(); } }
+                        var _pLi = _pa2.closest('li'); _prevSameLi = !!(_pLi && _pLi === _li);
+                        _prevIsRT = /yeniden (yayınla|gönder)|reposted|retweeted/i.test(_pLi ? ((_pLi.innerText || '').replace(/\s+/g, ' ').slice(0, 60)) : '');
+                        break;
+                    }
+                    if (!isReply && _prevAuth && _prevAuth !== handle && !_prevIsRT) isReply = true;
+                    printLog('[GX Hasat tip] ' + id + ' tip=' + (isReply ? 'yorum' : 'paylasim') + ' rAttr=' + (a.getAttribute('data-is-reply') || '-') + ' rTxt=' + (/yanıt olarak|replying to/i.test(a.innerText || '')) + ' prevAuth=' + (_prevAuth || '-') + ' sameLi=' + _prevSameLi + ' prevRT=' + _prevIsRT + ' head="' + (a.innerText || '').replace(/\s+/g, ' ').slice(0, 40) + '"');
+                }
+                // [PROFİL-DIŞI BAĞLAM ATLA] Yorumun cevap verdiği PARENT tweet (başkasının, akışta bağlam olarak
+                // görünen) ayrı öğe sayılmasın. Tut: profilin KENDİ içeriği (author==handle) VEYA RT'si (isRT).
                 // (Akış tarihini bozmasın diye _akisMs güncellemesinden ÖNCE.)
                 if (author && author !== handle && !isRT) continue;
                 var _snow = SNOW(id);
