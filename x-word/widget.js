@@ -5483,6 +5483,23 @@
             return { id: m[1], link: 'https://x.com' + h.split('?')[0].split('#')[0] };
         } catch (e) { return null; }
     }
+    // [X TESTID GÖÇÜ 2026-12] Tweet'in PADDING'li sarmalayıcısı (X her tweet'i 12px/16px padding'li, article+~32px
+    // genişlikte bir kutuya sarar -> kartın GÖRSEL sınırı). Seçili çerçeve bununla çizilir ki KARTI TAM sarsın
+    // (article pad:0 -> dar kalırdı). Çok geniş kapsayıcıya düşerse article (güvenli fallback).
+    function xTikSarmal(a) {
+        try {
+            var p = a && a.parentElement;
+            while (p && p !== document.body) {
+                var cs = getComputedStyle(p);
+                if (parseFloat(cs.paddingLeft) > 0 || parseFloat(cs.paddingTop) > 0) {
+                    var aw = a.getBoundingClientRect().width, pw = p.getBoundingClientRect().width;
+                    return (pw >= aw && pw <= aw + 120) ? p : a;
+                }
+                p = p.parentElement;
+            }
+        } catch (e) {}
+        return a;
+    }
     function xTikBoya() {
         try {
             if (window.__xGxCaptureAktif) return;   // [SS KADRAJ] yakalama sirasinda DOM'a dokunma
@@ -5523,7 +5540,7 @@
                     // [SCROLL KAYMA FIX — kök-neden] Çubuk h-5 (20px, SABİT yükseklik). Tik'i çubuk yüksekliğine sabitle
                     // -> satır YÜKSELMEZ -> tweet yüksekliği değişmez -> profil geri-dönüş oto-kayması YOK ([[x-profil-scroll-kaymasi]]).
                     try { var _gh = grp.getBoundingClientRect().height; if (_gh > 10 && _gh < 60) { var _gp = Math.round(_gh) + 'px'; btn.style.height = _gp; btn.style.width = _gp; btn.style.minWidth = _gp; } } catch (e) {}
-                    grp.insertBefore(wrap, grp.firstChild);   // etkileşim çubuğunun BAŞINA (sol)
+                    grp.appendChild(wrap);   // etkileşim çubuğunun SONUNA (sağ) — eski "Grok'un solu" bölgesi
                 }
                 btn.setAttribute('data-id', id);
                 btn.setAttribute('data-link', link);
@@ -5533,7 +5550,10 @@
                 try { var refIcon = grp.querySelector('button:not(.x-gx-tik) svg'); if (refIcon) { var cc = getComputedStyle(refIcon).color; if (cc) gc = cc; } } catch (e) {}
                 btn.style.color = on ? '#1d9bf0' : gc;
                 if (on) btn.classList.add('x-gx-tik-on'); else btn.classList.remove('x-gx-tik-on');
-                if (on && cerceve) a.classList.add('x-gx-tik-sec'); else a.classList.remove('x-gx-tik-sec');   // [TIK ÇERÇEVE] seçili tweet kartına mavi kenarlık
+                // [TIK ÇERÇEVE] Mavi kenarlık PADDING'li SARMALAYICIYA -> kartı TAM sarar (article pad:0 -> dardı).
+                var _sar = xTikSarmal(a);
+                if (_sar !== a) a.classList.remove('x-gx-tik-sec');   // eski/yanlış konum (article) temizle
+                if (on && cerceve) _sar.classList.add('x-gx-tik-sec'); else _sar.classList.remove('x-gx-tik-sec');
             }
         } catch (e) {}
     }
@@ -5634,10 +5654,11 @@
                                 var t = muts[i].target;
                                 if (!t || t.nodeType !== 1 || !t.classList || !t.matches) continue;
                                 if (t.tagName !== 'ARTICLE') continue;   // [X TESTID GÖÇÜ] çıplak <article>
-                                if (t.classList.contains('x-gx-tik-sec')) continue;   // zaten var -> dokunma (sonsuz döngü yok)
                                 if (t.parentElement && t.parentElement.closest('article')) continue;   // nested alıntı DEĞİL
                                 var bil = xTikTweetBilgi(t);
-                                if (bil && sec[bil.id]) t.classList.add('x-gx-tik-sec');   // React sildi -> ANINDA geri koy
+                                if (!bil || !sec[bil.id]) continue;
+                                var _sar = xTikSarmal(t);   // çerçeve SARMALAYICIDA; React article class'ını yazınca ona dokunmaz ama garanti
+                                if (_sar && !_sar.classList.contains('x-gx-tik-sec')) _sar.classList.add('x-gx-tik-sec');   // React sildi -> ANINDA geri koy
                             }
                         } catch (e) {}
                     });
