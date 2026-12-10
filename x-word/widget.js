@@ -6656,6 +6656,11 @@
         var origin = '';
         try { origin = await new Promise(function (r) { chrome.storage.local.get({ server_origin: 'https://goruntux.rgmedya.tr' }, function (x) { r(x.server_origin || 'https://goruntux.rgmedya.tr'); }); }); } catch (e) {}
         var addPool = function (item) { return new Promise(function (resolve) { try { chrome.runtime.sendMessage(Object.assign({ action: 'addToPool', origin: origin }, item), function (res) { resolve(res || {}); }); } catch (e) { resolve({ status: 'error' }); } }); };
+        // [HEMEN YAZ reorder] Hemen-yazma capture sırası (YENİ->ESKİ) verir; sonda order_links (ESKİ->YENİ) ile havuzu kronolojik diz.
+        var reorderPool = function (links) { return new Promise(function (resolve) { try { chrome.runtime.sendMessage({ action: 'reorderPool', origin: origin, order_links: links }, function (res) { resolve(res || {}); }); } catch (e) { resolve({ status: 'error' }); } }); };
+        // Reorder GÜVENLİĞİ: tarama başındaki MEVCUT havuz linkleri -> order_links başına konur ki açık rapora
+        // tararken eski öğeler sona itilmesin (order_links'te olmayan öğeler sona gider).
+        var getPoolLinks = function () { return new Promise(function (resolve) { try { chrome.runtime.sendMessage({ action: 'getPoolLinks', origin: origin }, function (res) { resolve((res && res.links) || []); }); } catch (e) { resolve([]); } }); };
         var bekle = function (kosul, ms) { return new Promise(function (resolve) { var t0 = Date.now(); (function kon() { try { if (kosul()) { resolve(true); return; } } catch (e) {} if (Date.now() - t0 > ms) { resolve(false); return; } setTimeout(kon, 150); })(); }); };
         // YAKALAMA ZAMAN AŞIMI: captureArticle tek bir öğede (ör. yüklenmeyen görsel) ÇÖZÜLMEZSE tüm
         // tarama sonsuza askıda kalıyordu ("1/2'de takılı"). Promise.race ile sınırla; aşarsa o öğeyi atla.
@@ -6671,7 +6676,11 @@
             return arts[0] || null;
         };
         var targets = {}; sonuc.ogeler.forEach(function (o) { targets[o.id] = o; });
-        var toplam = sonuc.ogeler.length, done = {}, tampon = {};
+        var toplam = sonuc.ogeler.length, done = {};
+        // [HEMEN YAZ] yakalama -> HEMEN addPool (biriktirme/son-patlama yok -> panel oto-kayıt yarışı azalır,
+        // kayıp azalır). _sirali = eklenen {link,dateMs}; sonda TEK reorder ESKİ->YENİ. _profilKartLink = sıra başı.
+        var _sirali = [], _profilKartLink = 'https://x.com/' + handle, eklendi = 0, hata = 0, duplicate = 0;
+        var _bazLinks = []; try { _bazLinks = await getPoolLinks(); } catch (e) {}   // tarama ÖNCESİ havuz (açık rapor öğeleri korunur)
         var toplamT = toplam + 1;   // [PROFİL KARTI SAYILSIN] profil kartı da bir adım -> toplam = N öğe + 1
         // 1) PROFİL KARTI (en üst) — halkada SAYILAN ilk adım olarak görünür (0/T -> alınınca 1/T)
         xProfilDockIlerleme(0, toplamT, 'Profil kartı alınıyor…');
@@ -6730,33 +6739,38 @@
                             var _rebul = function () { return odakArticle(secId); };
                             var ss = (secInfo.tip === 'yorum' && typeof _capYanit === 'function') ? (await zamanAsimi(_capYanit(detArt, allArts, _rebul), YAKALA_TO)) : (await zamanAsimi(_cap(detArt, { refind: _rebul }), YAKALA_TO));
                             if (ss === '__TO__') { ss = ''; yakalaToKurtar(); printLog('[GX Tıkla] kart ' + secId + ' YAKALAMA ZAMAN AŞIMI'); }
-                            if (ss && ss.length > 100) tampon[secId] = { image: ss, baslik: meta.baslik, link: meta.link, groupOverride: meta.groupOverride, dateMs: secInfo.dateMs };
+                            // [HEMEN YAZ] SS alınır alınmaz rapora (havuza) yaz — biriktirme yok.
+                            if (ss && ss.length > 100) {
+                                var _rr = await addPool({ title: meta.baslik, link: meta.link, image: ss, is_profile: false, group_override: meta.groupOverride });
+                                if (_rr && _rr.status === 'success') { eklendi++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); }
+                                else if (_rr && _rr.status === 'duplicate') { duplicate++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); printLog('[GX Tıkla] ' + secId + ' zaten havuzda (duplicate)'); }
+                                else { hata++; printLog('[GX Tıkla] addPool HATA ' + secId + ' st=' + (_rr && _rr.status)); }
+                            }
                         }
                         history.back();
                         await bekle(function () { return /\/all\b/.test(location.href); }, 5000);
                         await sleep(750);
                     }
                 } catch (e) { printLog('[GX Tıkla] kart ' + secId + ' hata: ' + (e && e.message)); try { if (/\/status\//.test(location.href)) { history.back(); await sleep(1200); } } catch (_) {} }
-                xProfilDockIlerleme(1 + Object.keys(tampon).length, toplamT, 'Yakalanıyor…');   // +1 = profil kartı
+                xProfilDockIlerleme(1 + eklendi + duplicate, toplamT, 'Yakalandı + rapora yazıldı…');   // +1 = profil kartı (hemen-yaz)
             } else {
                 window.scrollBy(0, Math.round(window.innerHeight * 0.85)); await sleep(600);
                 var h = document.documentElement.scrollHeight;
                 if (h <= oncekiH) { bosTur++; if (bosTur >= 6) break; } else { bosTur = 0; oncekiH = h; }
             }
         }
-        // 3) TARİHE GÖRE TERS (ESKİ->YENİ) + addToPool
-        var liste = Object.keys(tampon).map(function (k) { return tampon[k]; }).sort(function (a, b) { return a.dateMs - b.dateMs; });
-        var eklendi = 0, hata = 0;
-        for (var L = 0; L < liste.length; L++) {
-            xProfilDockIlerleme(1 + (L + 1), liste.length + 1, 'Rapora ekleniyor…');   // +1 = profil kartı (sayımda tutarlı)
-            var it = liste[L];
-            var rr = await addPool({ title: it.baslik, link: it.link, image: it.image, is_profile: false, group_override: it.groupOverride });
-            if (rr && (rr.status === 'success' || rr.status === 'duplicate')) eklendi++; else hata++;
-            await sleep(180);
+        // 3) [HEMEN YAZ] Öğeler zaten yakalandıkça havuza yazıldı (yukarıda). SON: havuzu dateMs'e göre ESKİ->YENİ
+        //    diz (profil kartı başta). Hemen-yazma capture sırası (YENİ->ESKİ) verdiği için tek sunucu-reorder ile
+        //    kronolojik sıraya çekilir (order_links link-tabanlı -> /api/manual/reorder). _profilKartLink = sıra başı.
+        if (_sirali.length) {
+            xProfilDockIlerleme(1 + eklendi + duplicate, toplamT, 'Sıralanıyor…');
+            _sirali.sort(function (a, b) { return a.dateMs - b.dateMs; });   // ESKİ -> YENİ
+            var _orderLinks = _bazLinks.concat([_profilKartLink]).concat(_sirali.map(function (x) { return x.link; }));   // mevcut(önceki) + profil kartı + yeni (eski->yeni)
+            try { var _ro = await reorderPool(_orderLinks); printLog('[GX Tıkla] reorder ' + (_ro && _ro.status) + ' (' + _orderLinks.length + ' link)'); } catch (e) { printLog('[GX Tıkla] reorder hata: ' + (e && e.message)); }
         }
         try { xGxButonlariGoster(); } catch (e) {}   // olası askıda-yakalama kilidini kesin aç (buton/flag geri)
         xProfilDockBitir();
-        xProfilMesajGoster(handle, '<div class="x-gx-info"><b>' + eklendi + ' içerik</b> rapora eklendi' + (hata ? (' <span style="color:#536471">(' + hata + ' atlandı)</span>') : '') + (window.__xGxTaraIptal ? ' <span style="color:#536471">(durduruldu)</span>' : '') + '.<br>GörüntüX paneline yönlendiriliyorsun…</div>', true);
+        xProfilMesajGoster(handle, '<div class="x-gx-info"><b>' + eklendi + ' içerik</b> rapora yazıldı' + ((hata || duplicate) ? (' <span style="color:#536471">(' + [hata ? (hata + ' atlandı') : '', duplicate ? (duplicate + ' zaten vardı') : ''].filter(Boolean).join(', ') + ')</span>') : '') + (window.__xGxTaraIptal ? ' <span style="color:#536471">(durduruldu)</span>' : '') + '.<br>GörüntüX paneline yönlendiriliyorsun…</div>', true);
         // Tarama bitince GörüntüX paneline git — sosyal medya sekmesi (X) AÇIK kalır (goToPanel kapatmaz).
         // Kullanıcı isteği: "sadece GörüntüX paneline git". Popup kısa görünsün diye ufak gecikme.
         setTimeout(function () { try { xNavPaneleGit(); } catch (e) {} }, 1400);

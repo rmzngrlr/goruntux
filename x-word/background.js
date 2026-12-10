@@ -1383,6 +1383,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep message channel open
   }
 
+  // [HEMEN YAZ reorder] Tarama ONCESI mevcut havuz linkleri (reorder'da sira korunur -> acik rapor ogeleri sona itilmez).
+  if (message.action === "getPoolLinks") {
+    let origin = message.origin || "https://goruntux.rgmedya.tr";
+    fetch(`${origin}/api/pool/data`)
+      .then(r => r.json())
+      .then(d => { let links = ((d && d.items) || []).map(it => (it && it.link) || "").filter(Boolean); sendResponse({ status: "success", links: links }); })
+      .catch(err => { logToServer("[getPoolLinks] hata: " + (err.message || err)); sendResponse({ status: "error", links: [] }); });
+    return true; // Keep message channel open
+  }
+
+  // [HEMEN YAZ reorder] Profil taramasi SS'leri hemen havuza yazdigindan sira = yakalama (YENI->ESKI).
+  // Tarama sonunda order_links (ESKI->YENI) ile havuzu kronolojik dizmek icin /api/manual/reorder'a POST.
+  if (message.action === "reorderPool") {
+    let origin = message.origin || "https://goruntux.rgmedya.tr";
+    fetch(`${origin}/api/manual/reorder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_links: message.order_links || [] })
+    })
+    .then(r => r.json())
+    .then(res => sendResponse(res || {}))
+    .catch(err => { logToServer("[reorderPool] hata: " + (err.message || err)); sendResponse({ status: "error", message: err.toString() }); });
+    return true; // Keep message channel open
+  }
+
   // v3.81: Widget'taki "Panele Git" butonu. Paneli ONE ALIR; acik degilse yeni sekmede acar.
   // v3.74'te kaldirilan focusOrOpenPanel'in aksine bu EXPLICIT bir kullanici eylemi -> panele
   // GECMEK isteniyor (odaklanir/acilir). MEVCUT X sekmesini KAPATMAZ (gezinme kaybolmasin).
