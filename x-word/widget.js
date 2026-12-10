@@ -2134,15 +2134,27 @@
                     if (_xTestidsizTekil || _xTestidsizThread) {
                         // YEŞİL SINIR: odağın alt sınırı = etkileşim satırı (role="group") ÜSTÜ ("tarihin biraz altı").
                         // Güvenlik: grup makul derinlikte (>40px) olmalı; değilse (yanlış/erken grup) tarih-linkine düş.
+                        // [KOPUK REF FIX] ⚠ _grpOdak/timeEl/dateTimeRow (satır 1850-1899) bulunduktan SONRA, ölçüme kadar
+                        // geçen await/scroll sırasında X tweet'i re-render edip DETACH edebilir (virtualization) ->
+                        // kopuk düğümün getBoundingClientRect()'i SIFIR döner -> grp.top - r.top = NEGATİF -> articleHeight<0
+                        // -> footer kırpılmaz (etkileşim+yanıt kutusu SS'e girer). A1 element'i tazeliyor ama REFLERİ değil.
+                        // 2094-2134 arası await YOK -> r.top canlı; refleri CANLI element'ten yeniden sorgula (tutarlı ölçüm).
+                        var _canli = function (el) { try { return el && document.contains(el); } catch (e) { return false; } };
+                        var _grpLive = _canli(_grpOdak) ? _grpOdak : element.querySelector('[role="group"]');
+                        var _timeLive = _canli(timeEl) ? timeEl : null;
+                        if (!_timeLive) {
+                            var _tt2 = element.querySelectorAll('time'); _timeLive = _tt2.length ? _tt2[_tt2.length - 1] : null;
+                            if (!_timeLive) { var _fid2 = (location.href.match(/\/status\/(\d+)/) || [])[1]; if (_fid2) _timeLive = element.querySelector('a[href*="/status/' + _fid2 + '/analytics"]') || element.querySelector('a[href$="/status/' + _fid2 + '"]'); }
+                        }
                         var _grpBottomDone = false;
-                        if (_grpOdak) {
+                        if (_grpLive) {
                             try {
-                                var _gt = _grpOdak.getBoundingClientRect().top - r.top - 2;
+                                var _gt = _grpLive.getBoundingClientRect().top - r.top - 2;
                                 if (_gt > 40) { articleHeight = _gt; _grpBottomDone = true; }
                             } catch (e) {}
                         }
                         if (!_grpBottomDone) {
-                            var _refB = dateTimeRow || timeEl;
+                            var _refB = _canli(dateTimeRow) ? dateTimeRow : _timeLive;
                             if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 2; } catch (e) {} }
                         }
                     }
@@ -2160,7 +2172,15 @@
                             return null;
                         }
                         if (articleHeight < 20 && _rawH >= 20) {
-                            printLog('captureArticle: trim yüksekliği bozuk (' + Math.round(articleHeight) + ') -> ham yükseklik (' + Math.round(_rawH) + ') kullanılıyor');
+                            var _tdbg = '';   // [TANI] hangi referans r.top üstünde ölçülüyor?
+                            try {
+                                var _erN = element.getBoundingClientRect();
+                                var _grT = _grpOdak ? Math.round(_grpOdak.getBoundingClientRect().top) : 'yok';
+                                var _teB = timeEl ? Math.round(timeEl.getBoundingClientRect().bottom) : 'yok';
+                                var _drB = dateTimeRow ? Math.round(dateTimeRow.getBoundingClientRect().bottom) : 'yok';
+                                _tdbg = ' [r.top=' + Math.round(r.top) + ' el.topNOW=' + Math.round(_erN.top) + ' el.h=' + Math.round(_erN.height) + ' grp.top=' + _grT + ' time.bot=' + _teB + ' dtr.bot=' + _drB + ']';
+                            } catch (e) {}
+                            printLog('captureArticle: trim yüksekliği bozuk (' + Math.round(articleHeight) + ') -> ham yükseklik (' + Math.round(_rawH) + ')' + _tdbg);
                             articleHeight = _rawH;
                         }
                     } catch (e) {}
