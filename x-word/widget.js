@@ -6794,6 +6794,11 @@
         var basMs = (secim.mod === 'takvim' && secim.baslangicISO) ? Date.parse(secim.baslangicISO.indexOf('T') >= 0 ? secim.baslangicISO : (secim.baslangicISO + 'T00:00:00')) : 0;
         var bitMs = (secim.mod === 'takvim' && secim.bitisISO) ? Date.parse(secim.bitisISO.indexOf('T') >= 0 ? secim.bitisISO : (secim.bitisISO + 'T23:59:59')) : Infinity;
         var bulunan = {}, durduk = false, sebep = '', bosTur = 0, oncekiH = 0, maxTur = opts.maxTur || 400;
+        // [AKIŞ TARİHİ — RT GÖÇÜ] RT'de id ORİJİNAL tweet'in -> SNOW(id)=orijinal tarih (retweet zamanı DEĞİL).
+        // _akisMs = son görülen non-RT (own) postun tarihi = timeline konumu; RT'lere bunu atarız (retweet zamanı ~
+        // komşu own-post). Başlangıç=şimdi (en üst RT'ler en yeni konum). Böylece eski-tweet RT'leri aralığı erken
+        // kapatmaz; timeline konumuna göre doğru filtrelenir.
+        var _akisMs = Date.now();
         for (var tur = 0; tur < maxTur && !durduk; tur++) {
             if (opts.iptalKontrol && opts.iptalKontrol()) { sebep = 'iptal'; break; }
             // [X TESTID GÖÇÜ 2026-12] cellInnerDiv / article[data-testid="tweet"] / socialContext KALKTI.
@@ -6831,14 +6836,20 @@
                 var isPinned = /sabitlendi|pinned/i.test(_liLead);
                 var author = (a.getAttribute('data-author-username') || '').toLowerCase();
                 if (!author && href) { var am = href.match(/^\/([^\/]+)\/status/); if (am) author = am[1].toLowerCase(); }
-                var dateMs = SNOW(id);
                 // [PROFİL-DIŞI BAĞLAM ATLA] Yorumun cevap verdiği PARENT tweet (başkasının, akışta
                 // bağlam olarak görünen) ayrı öğe sayılmasın. Tut: profilin KENDİ içeriği (author==handle)
                 // VEYA profilin RT'si (isRT). Diğerleri (author!=handle & RT değil) = parent bağlamı -> ATLA.
+                // (Akış tarihini bozmasın diye _akisMs güncellemesinden ÖNCE.)
                 if (author && author !== handle && !isRT) continue;
+                var _snow = SNOW(id);
+                // Non-RT (own) post/yorum kronolojik -> akış konumunu güncelle. RT'nin ETKİN tarihi = akış konumu.
+                if (!isRT && !isPinned && _snow) _akisMs = _snow;
+                var dateMs = (isRT && _akisMs) ? _akisMs : _snow;
                 bulunan[id] = { id: id, link: href ? ('https://x.com' + href) : '', tip: isRT ? 'rt' : (isReply ? 'yorum' : 'paylasim'), author: author, dateMs: dateMs, isPinned: isPinned };
                 if (secim.mod === 'devam' && sinirMs) { if (id === secim.sonId || (dateMs && dateMs <= sinirMs && !isPinned)) { durduk = true; sebep = 'sinir'; } }
-                if (secim.mod === 'takvim' && basMs && dateMs && dateMs < basMs && !isPinned) { durduk = true; sebep = 'aralik-alt'; }
+                // Takvim alt-sınır durması YALNIZ non-RT (own) post'ta: own postlar kronolojik olduğundan güvenilir
+                // boundary. RT'nin orijinal tarihi eski olabilir -> ERKEN durdurmasın (asıl "az buldu" hatası buydu).
+                if (secim.mod === 'takvim' && basMs && !isRT && !isPinned && _snow && _snow < basMs) { durduk = true; sebep = 'aralik-alt'; }
                 if (durduk) break;
             }
             if (durduk) break;
