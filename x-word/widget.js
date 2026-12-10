@@ -4635,6 +4635,27 @@
         el.__busy = false;
         setTimeout(function () { xNavEkleSifirla(el); }, 2800);
     }
+    // [X TESTID GÖÇÜ 2026-12] primaryColumn testid'i KALKTI. Orta içerik sütununu testid'siz bul:
+    // profil/başlıktaki takip linkinden (href) yukarı yürü, SÜTUN-GENİŞLİKLİ (350–700px) EN GENİŞ atayı
+    // al (geniş pencerede sidebar'ı da içeren geniş sarmalayıcıyı DIŞLAR). Yoksa <main>. Ortak yardımcı.
+    function xPrimaryCol() {
+        try {
+            var pc = document.querySelector('[data-testid="primaryColumn"]');   // eski (X geri alırsa)
+            if (pc) return pc;
+            var _main = document.querySelector('main') || document.querySelector('[role="main"]');
+            var _fol = document.querySelector('a[href$="/verified_followers"], a[href$="/followers"], a[href$="/following"]');
+            var _col = null;
+            if (_fol) {
+                var _n = _fol;
+                while (_n && _n !== _main && _n !== document.body) {
+                    var _w = _n.getBoundingClientRect().width;
+                    if (_w >= 350 && _w <= 700) _col = _n;   // sütun-benzeri en geniş ata (sidebar sarmalayıcısı değil)
+                    _n = _n.parentElement;
+                }
+            }
+            return _col || _main || null;
+        } catch (e) { return document.querySelector('main') || null; }
+    }
     // (Eski ayrı seçim popup'ı xProfilSecimPopupAc KALDIRILDI — seçim artık #x-gx-card 'secim' modunda,
     //  rapor/takvim ile TEK popup; yeşil buton xNavEkleTikla → xProfilPopupAc(handle,{mod:'secim'}).)
     // Profil KARTI tek-yakalama (popup seçenek 1): en üste kaydır, profil kartını yakala, rapora ekle + panoya.
@@ -4650,24 +4671,8 @@
         if (el.__tip) el.__tip.textContent = 'Yakalanıyor…'; try { xNavTipGoster(el, 4000); } catch (e) {}
         try {
             window.scrollTo(0, 0); await sleep(300);
-            // [X TESTID GÖÇÜ 2026-12] primaryColumn testid'i gitti. Orta içerik sütununu testid'siz bul:
-            // profil başlığındaki takip linkinden (href) yukarı yürü, SÜTUN-GENİŞLİKLİ (350–700px) EN GENİŞ
-            // atayı al (geniş pencerede sidebar'ı da içeren geniş sarmalayıcıyı DIŞLAR). Yoksa <main>.
-            var pc = document.querySelector('[data-testid="primaryColumn"]');   // eski (X geri alırsa)
-            if (!pc) {
-                var _main = document.querySelector('main') || document.querySelector('[role="main"]');
-                var _fol = document.querySelector('a[href$="/verified_followers"], a[href$="/followers"], a[href$="/following"]');
-                var _col = null;
-                if (_fol) {
-                    var _n = _fol;
-                    while (_n && _n !== _main && _n !== document.body) {
-                        var _w = _n.getBoundingClientRect().width;
-                        if (_w >= 350 && _w <= 700) _col = _n;   // sütun-benzeri en geniş ata (sidebar sarmalayıcısı değil)
-                        _n = _n.parentElement;
-                    }
-                }
-                pc = _col || _main;
-            }
+            // [X TESTID GÖÇÜ] primaryColumn testid'siz ortak bulucu (xPrimaryCol).
+            var pc = xPrimaryCol();
             if (!pc) throw new Error('profil kartı bulunamadı');
             var _t = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _m = _t.match(/^(.+?)\s*\(@[^)]+\)/); var _ad = (_m && _m[1]) ? _m[1].trim() : '';
             var pb = _ad ? (_ad + ' (@' + handle + ')') : ('@' + handle);
@@ -6625,9 +6630,11 @@
         var zamanAsimi = function (p, ms) { return Promise.race([Promise.resolve(p).catch(function () { return ''; }), new Promise(function (r) { setTimeout(function () { r('__TO__'); }, ms); })]); };
         var yakalaToKurtar = function () { try { xGxButonlariGoster(); } catch (e) {} };   // flag + butonları geri yükle (hung capture kilidini aç)
         var odakArticle = function (tid) {
-            var arts = document.querySelectorAll('article[data-testid="tweet"]');
-            if (tid) { for (var i = 0; i < arts.length; i++) { if (arts[i].querySelector('a[href*="/status/' + tid + '"]')) return arts[i]; } }
-            for (var j = 0; j < arts.length; j++) { var te = arts[j].querySelector('time'); if (te && !te.closest('a')) return arts[j]; }
+            // [X TESTID GÖÇÜ] article[data-testid="tweet"] + <time> KALKTI. Çıplak <article>; tid verilirse
+            // eşleşen /status/<tid> linkli (non-nested) article, yoksa ilk non-nested status-linkli article.
+            var arts = document.querySelectorAll('article');
+            if (tid) { for (var i = 0; i < arts.length; i++) { var _l = arts[i].querySelector('a[href*="/status/' + tid + '"]'); if (_l && _l.closest('article') === arts[i]) return arts[i]; } }
+            for (var j = 0; j < arts.length; j++) { var _s = arts[j].querySelector('a[href*="/status/"]'); if (_s && _s.closest('article') === arts[j]) return arts[j]; }
             return arts[0] || null;
         };
         var targets = {}; sonuc.ogeler.forEach(function (o) { targets[o.id] = o; });
@@ -6637,7 +6644,7 @@
         xProfilDockIlerleme(0, toplamT, 'Profil kartı alınıyor…');
         try {
             window.scrollTo(0, 0); await sleep(800);
-            var pc = document.querySelector('[data-testid="primaryColumn"]');
+            var pc = xPrimaryCol();   // [X TESTID GÖÇÜ] testid'siz sütun bulucu
             if (pc) {
                 var _t = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _m = _t.match(/^(.+?)\s*\(@[^)]+\)/); var _ad = (_m && _m[1]) ? _m[1].trim() : '';
                 var pb = _ad ? (_ad + ' (@' + handle + ')') : ('@' + handle);
@@ -6655,17 +6662,19 @@
             if (window.__xGxTaraIptal) break;   // dock iptal butonu
             guvenlik++;
             var secCard = null, secId = null, secInfo = null;
-            var arts = document.querySelectorAll('article[data-testid="tweet"]');
+            // [X TESTID GÖÇÜ] çıplak <article>; id = data-tweet-id (inject) VEYA non-nested /status/<id> (dış
+            // RT sarmalayıcı id='' -> atlanır, iç gerçek tweet eşleşir).
+            var arts = document.querySelectorAll('article');
             for (var a = 0; a < arts.length; a++) {
                 var art = arts[a], id = art.getAttribute('data-tweet-id') || '';
-                if (!id) { var sa = art.querySelector('a[href*="/status/"]'); if (sa) { var mm = (sa.getAttribute('href') || '').match(/\/status\/(\d{5,25})/); if (mm) id = mm[1]; } }
+                if (!id) { var _sn = art.querySelectorAll('a[href*="/status/"]'); for (var _r = 0; _r < _sn.length; _r++) { if (_sn[_r].closest('article') !== art) continue; var mm = (_sn[_r].getAttribute('href') || '').match(/\/status\/(\d{5,25})/); if (mm) { id = mm[1]; break; } } }
                 if (id && targets[id] && !done[id]) { secCard = art; secId = id; secInfo = targets[id]; break; }
             }
             if (secCard) {
                 done[secId] = true;
                 try {
                     secCard.scrollIntoView({ block: 'center', behavior: 'instant' }); await sleep(400);
-                    var tt = secCard.querySelector('[data-testid="tweetText"]') || secCard;
+                    var tt = secCard.querySelector('[data-testid="tweetText"]') || secCard.querySelector('[lang]') || secCard;   // [X TESTID GÖÇÜ] tweetText yok -> [lang] (tweet metni) gövde tıklama hedefi
                     var oncekiURL = location.href;
                     tt.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));   // GÖVDE tıklama -> SPA detay (RT başlığı korunur)
                     var gitti = await bekle(function () { return location.href !== oncekiURL && /\/status\/\d+/.test(location.href); }, 5000);
@@ -6674,9 +6683,12 @@
                         try { if (typeof window.xTweetMetniAc === 'function') { window.xTweetMetniAc(); await sleep(300); } } catch (e) {}   // "Daha fazla göster" aç
                         var detArt = odakArticle(secId);
                         if (detArt) {
-                            var meta = xProfilKartMeta(detArt, handle);   // detayda socialContext VAR -> RT doğru atıf
+                            var meta = xProfilKartMeta(detArt, handle);
+                            // [X TESTID GÖÇÜ] detay sayfasında RT "yeniden gönderdi" etiketi yok -> RT grubunu
+                            // secInfo'dan kur: profil taramasında RT-eden = profil sahibi (handle). Benzersiz rt: anahtarı.
+                            if (secInfo && secInfo.tip === 'rt' && !meta.groupOverride) { meta.groupOverride = handle.toLowerCase(); if (secId) meta.link = 'rt:' + handle.toLowerCase() + ':' + secId; }
                             detArt.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(260);
-                            var allArts = document.querySelectorAll('article[data-testid="tweet"]');
+                            var allArts = document.querySelectorAll('article');   // [X TESTID GÖÇÜ] çıplak article (yanıt yakalama bağlamı)
                             var ss = (secInfo.tip === 'yorum' && typeof _capYanit === 'function') ? (await zamanAsimi(_capYanit(detArt, allArts), YAKALA_TO)) : (await zamanAsimi(_cap(detArt), YAKALA_TO));
                             if (ss === '__TO__') { ss = ''; yakalaToKurtar(); printLog('[GX Tıkla] kart ' + secId + ' YAKALAMA ZAMAN AŞIMI'); }
                             if (ss && ss.length > 100) tampon[secId] = { image: ss, baslik: meta.baslik, link: meta.link, groupOverride: meta.groupOverride, dateMs: secInfo.dateMs };
@@ -6742,12 +6754,23 @@
         var link = tid ? ('https://x.com/' + sahip + '/status/' + tid) : location.href.split('?')[0];
         var groupOverride = '';
         try {
-            var sc = card.querySelector('[data-testid="socialContext"]');
-            if (sc && /yeniden\s+yayınladı|reposted|retweeted/i.test(sc.textContent || '')) {
-                var aEl = sc.closest('a') || sc.querySelector('a'); var rtHandle = '';
-                if (aEl) { var hm = (aEl.getAttribute('href') || '').match(/^\/([^/?#]+)/); var rez = ["i", "home", "search", "notifications", "messages", "explore", "settings"]; if (hm && hm[1] && rez.indexOf(hm[1].toLowerCase()) === -1) rtHandle = hm[1]; }
+            // [X TESTID GÖÇÜ 2026-12] socialContext testid KALKTI. RT bağlamı artık card'ı saran DIŞ article /
+            // LI'nin LEAD metninde ("X yeniden gönderdi/yayınladı"). RT-eden handle = o bölgedeki ilk ÇIPLAK
+            // profil linki (/<handle>). (Detay sayfasında etiket yoktur -> caller secInfo.tip ile yedekler.)
+            var _scHost = card.closest('li') || (card.parentElement && card.parentElement.closest('article')) || card.parentElement || card;
+            var _scTxt = (_scHost.innerText || '');
+            var _scLead = _scTxt.replace(/\s+/g, ' ').slice(0, 80);
+            if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(_scLead)) {
+                var rtHandle = '', _as = _scHost.querySelectorAll('a[href^="/"]');
+                var rez = ["i", "home", "search", "notifications", "messages", "explore", "settings"];
+                for (var _z = 0; _z < _as.length; _z++) {
+                    if (_as[_z].closest('article') !== null && _as[_z].closest('article') === card) continue;   // iç tweet yazarını DEĞİL, RT-eden üst linki al
+                    var hm = (_as[_z].getAttribute('href') || '').match(/^\/([^/?#]+)$/);   // çıplak profil linki (status/foto değil)
+                    if (hm && hm[1] && rez.indexOf(hm[1].toLowerCase()) === -1) { rtHandle = hm[1]; break; }
+                }
+                if (!rtHandle) rtHandle = handle;   // bulunamadıysa profil taramasında RT-eden = profil sahibi
                 if (rtHandle) {
-                    var rtAd = (sc.textContent || '').replace(/\s*(gönderiyi\s+yeniden\s+yayınladı|yeniden\s+yayınladı|reposted|Retweeted).*$/i, '').trim();
+                    var rtAd = _scLead.replace(/\s*(gönderiyi\s+)?(yeniden\s+(yayınladı|gönderdi)|reposted|retweeted).*$/i, '').trim();
                     groupOverride = rtHandle.toLowerCase();
                     baslik = rtAd ? (rtAd + ' (@' + rtHandle + ')') : ('@' + rtHandle);
                     if (tid) link = 'rt:' + rtHandle.toLowerCase() + ':' + tid;   // sentetik benzersiz anahtar (çakışma önler)
@@ -6773,33 +6796,49 @@
         var bulunan = {}, durduk = false, sebep = '', bosTur = 0, oncekiH = 0, maxTur = opts.maxTur || 400;
         for (var tur = 0; tur < maxTur && !durduk; tur++) {
             if (opts.iptalKontrol && opts.iptalKontrol()) { sebep = 'iptal'; break; }
-            var cells = document.querySelectorAll('[data-testid="cellInnerDiv"]');
-            for (var ci = 0; ci < cells.length; ci++) {
-                var arts = cells[ci].querySelectorAll('article[data-testid="tweet"]');
-                if (!arts.length) continue;
-                var sc = cells[ci].querySelector('[data-testid="socialContext"]');
-                var scTxt = sc ? (sc.textContent || '') : '';
-                for (var ai = 0; ai < arts.length; ai++) {
-                    var a = arts[ai];
-                    var id = a.getAttribute('data-tweet-id') || '';
-                    var statusA = a.querySelector('a[href*="/status/"]');
-                    var href = statusA ? statusA.getAttribute('href').split('?')[0].replace(/\/(analytics|photo|video|retweets|likes).*$/, '') : '';
-                    if (!id && href) { var mm = href.match(/\/status\/(\d{5,25})/); if (mm) id = mm[1]; }
-                    if (!id || bulunan[id]) continue;
-                    var isRT = a.getAttribute('data-is-retweet') === 'true' || /yeniden (yayınladı|gönderdi)|reposted/i.test(scTxt);
-                    var isReply = a.getAttribute('data-is-reply') === 'true' || /yanıt olarak|replying to/i.test(a.innerText || '');
-                    var isPinned = /sabitlendi|pinned/i.test(scTxt);
-                    var author = (a.getAttribute('data-author-username') || '').toLowerCase();
-                    if (!author && href) { var am = href.match(/^\/([^\/]+)\/status/); if (am) author = am[1].toLowerCase(); }
-                    var dateMs = SNOW(id);
-                    // [PROFİL-DIŞI BAĞLAM ATLA] Yorumun cevap verdiği PARENT tweet (başkasının, akışta
-                    // bağlam olarak görünen) ayrı öğe sayılmasın. Tut: profilin KENDİ içeriği (author==handle)
-                    // VEYA profilin RT'si (isRT). Diğerleri (author!=handle & RT değil) = parent bağlamı -> ATLA.
-                    if (author && author !== handle && !isRT) continue;
-                    bulunan[id] = { id: id, link: href ? ('https://x.com' + href) : '', tip: isRT ? 'rt' : (isReply ? 'yorum' : 'paylasim'), author: author, dateMs: dateMs, isPinned: isPinned };
-                    if (secim.mod === 'devam' && sinirMs) { if (id === secim.sonId || (dateMs && dateMs <= sinirMs && !isPinned)) { durduk = true; sebep = 'sinir'; } }
-                    if (secim.mod === 'takvim' && basMs && dateMs && dateMs < basMs && !isPinned) { durduk = true; sebep = 'aralik-alt'; }
+            // [X TESTID GÖÇÜ 2026-12] cellInnerDiv / article[data-testid="tweet"] / socialContext KALKTI.
+            // Çıplak <article> üzerinden yürü: her RT satırı 1 <li> içinde 2 iç-içe article (DIŞ sarmalayıcı
+            // non-nested status-linki YOK -> id='' -> ELENİR; İÇ gerçek tweet sayılır -> kayıp YOK; reproduce
+            // ile doğrulandı). RT/pinned bağlamı = a.closest('li') LEAD metni (eski socialContext element yerine).
+            // inject.js data-* fast-path (varsa) hâlâ önce denenir.
+            var arts = document.querySelectorAll('article');
+            for (var ai = 0; ai < arts.length; ai++) {
+                var a = arts[ai];
+                // [ALINTI GUARD] a, kendi non-nested status linki OLAN başka bir article'ın İÇİNDEyse = alıntılanan
+                // iç tweet -> ayrı sayma. (RT'de dış sarmalayıcının non-nested linki YOKtur -> iç gerçek tweet atlanmaz.)
+                var _pa = a.parentElement ? a.parentElement.closest('article') : null;
+                if (_pa) { var _paHas = false, _pl = _pa.querySelectorAll('a[href*="/status/"]'); for (var _p2 = 0; _p2 < _pl.length; _p2++) { if (_pl[_p2].closest('article') === _pa) { _paHas = true; break; } } if (_paHas) continue; }
+                var id = a.getAttribute('data-tweet-id') || '';
+                var href = '';
+                if (!id) {
+                    // non-nested ilk /status/<id> linki: bu article'a AİT (alıntı/iç article değil)
+                    var _nn = a.querySelectorAll('a[href*="/status/"]');
+                    for (var _k = 0; _k < _nn.length; _k++) {
+                        if (_nn[_k].closest('article') !== a) continue;
+                        var _h = _nn[_k].getAttribute('href').split('?')[0].replace(/\/(analytics|photo|video|retweets|likes).*$/, '');
+                        var _m = _h.match(/\/status\/(\d{5,25})/);
+                        if (_m) { id = _m[1]; href = _h; break; }
+                    }
                 }
+                if (!id) continue;   // dış RT sarmalayıcı / status-linksiz -> atla
+                if (!href) { var _sa = a.querySelector('a[href*="/status/"]'); href = _sa ? _sa.getAttribute('href').split('?')[0].replace(/\/(analytics|photo|video|retweets|likes).*$/, '') : ''; }
+                if (bulunan[id]) continue;
+                // RT/pinned bağlamı: LI lead (etiket daima satır başında). inject.js data-* fallback de korunur.
+                var _li = a.closest('li');
+                var _liLead = _li ? ((_li.innerText || '').replace(/\s+/g, ' ').slice(0, 60)) : '';
+                var isRT = a.getAttribute('data-is-retweet') === 'true' || /yeniden (yayınla|gönder)|reposted|retweeted/i.test(_liLead);
+                var isReply = a.getAttribute('data-is-reply') === 'true' || /yanıt olarak|replying to/i.test(a.innerText || '');
+                var isPinned = /sabitlendi|pinned/i.test(_liLead);
+                var author = (a.getAttribute('data-author-username') || '').toLowerCase();
+                if (!author && href) { var am = href.match(/^\/([^\/]+)\/status/); if (am) author = am[1].toLowerCase(); }
+                var dateMs = SNOW(id);
+                // [PROFİL-DIŞI BAĞLAM ATLA] Yorumun cevap verdiği PARENT tweet (başkasının, akışta
+                // bağlam olarak görünen) ayrı öğe sayılmasın. Tut: profilin KENDİ içeriği (author==handle)
+                // VEYA profilin RT'si (isRT). Diğerleri (author!=handle & RT değil) = parent bağlamı -> ATLA.
+                if (author && author !== handle && !isRT) continue;
+                bulunan[id] = { id: id, link: href ? ('https://x.com' + href) : '', tip: isRT ? 'rt' : (isReply ? 'yorum' : 'paylasim'), author: author, dateMs: dateMs, isPinned: isPinned };
+                if (secim.mod === 'devam' && sinirMs) { if (id === secim.sonId || (dateMs && dateMs <= sinirMs && !isPinned)) { durduk = true; sebep = 'sinir'; } }
+                if (secim.mod === 'takvim' && basMs && dateMs && dateMs < basMs && !isPinned) { durduk = true; sebep = 'aralik-alt'; }
                 if (durduk) break;
             }
             if (durduk) break;
