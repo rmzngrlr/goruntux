@@ -5394,9 +5394,24 @@
             return true;
         } catch (e) { return false; }
     }
+    // [FOTO SAYFASI] /status/<id>/photo|media|video = foto/medya görüntüleyici -> GörüntüX nav butonu GÖRÜNMESİN.
+    function xFotoMedyaSayfasiMi() {
+        try { return /\/status\/\d+\/(?:photo|media|video)(?:\/|$)/i.test(location.pathname); } catch (e) { return false; }
+    }
     function xNavButonYerlestir() {
         try {
             if (X_GX_DOCK_ESKI) return;
+            // [FOTO SAYFASI] foto/medya görüntüleyicide nav butonu (host) gizli -> temiz görünüm. Çıkınca poller geri açar.
+            var _navGizle = true; try { _navGizle = localStorage.getItem('x_foto_nav_gizle') !== '0'; } catch (e) {}
+            var _navHost = document.getElementById('x-gx-nav-host');
+            var _navBtn0 = document.getElementById('x-gx-nav-btn');
+            if (_navGizle && xFotoMedyaSayfasiMi()) {
+                if (_navHost) _navHost.style.display = 'none';
+                if (_navBtn0) _navBtn0.style.display = 'none';
+                return;
+            }
+            if (_navHost && _navHost.style.display === 'none') _navHost.style.display = '';   // foto'dan çıkıldı -> geri aç
+            if (_navBtn0 && _navBtn0.style.display === 'none') _navBtn0.style.display = '';
             xNavStilEkle();
             var btn = document.getElementById('x-gx-nav-btn');
             if (!btn) btn = xNavButonOlustur();
