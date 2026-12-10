@@ -2147,13 +2147,21 @@
                         }
                     }
 
-                    // [KOPUK/DEJENERE DÜĞÜM - A2] refind sonrasi HÂLÂ dejenere/kopuk ise (ör. yanit yolunda refind yok)
-                    // cropScreenshot'in orijinal-sekme fallback'ine (tam-ekran cöp) DÜŞME -> null döndür (caller atlar).
-                    // Bayrak x_cap_dejenere_guard='0' -> eski davranis (çöp riski geri).
+                    // [KOPUK/DEJENERE DÜĞÜM - A2] GERÇEK dejenere = HAM rect bozuk (kopuk düğüm / 0 boyut) ->
+                    // cropScreenshot orijinal-sekme fallback'ine (tam-ekran cöp) DÜŞME, null döndür (caller atlar).
+                    // ⚠ articleHeight TÜRETİLMİŞ (footer/tarih-trim); yanlış/erken referansla NEGATİF/küçük çıkabilir
+                    // AMA ham rect sağlamsa düğüm GEÇERLİdir (A1 _degen de ham rect'e bakar). O yüzden A2 HAM rect'e
+                    // bakar; trim bozuksa articleHeight -> ham yükseklik (tam article yakala, tweet'i DÜŞÜRME).
+                    // Eski kod articleHeight'a bakıp geçerli yakalamaları null'luyordu (RT/paylaşım "eksik koydu").
                     try {
-                        if (localStorage.getItem('x_cap_dejenere_guard') !== '0' && (!document.contains(element) || r.width < 50 || articleHeight < 20)) {
-                            printLog('captureArticle: dejenere/kopuk düğüm (' + Math.round(r.width) + 'x' + Math.round(articleHeight) + ') -> iptal (tam-ekran cöp önlendi)');
+                        var _rawH = r.height;
+                        if (localStorage.getItem('x_cap_dejenere_guard') !== '0' && (!document.contains(element) || r.width < 50 || _rawH < 20)) {
+                            printLog('captureArticle: dejenere/kopuk düğüm (ham ' + Math.round(r.width) + 'x' + Math.round(_rawH) + ') -> iptal (tam-ekran cöp önlendi)');
                             return null;
+                        }
+                        if (articleHeight < 20 && _rawH >= 20) {
+                            printLog('captureArticle: trim yüksekliği bozuk (' + Math.round(articleHeight) + ') -> ham yükseklik (' + Math.round(_rawH) + ') kullanılıyor');
+                            articleHeight = _rawH;
                         }
                     } catch (e) {}
 
