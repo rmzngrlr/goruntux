@@ -7912,7 +7912,11 @@
                             break;
                         }
                     } else {
-                        if (document.querySelector('[data-testid="primaryColumn"]')) {
+                        // [TESTID GÖÇÜ] primaryColumn testid'i KALKTI -> testid-siz profil-yüklendi sinyali:
+                        // eski testid VEYA takipçi/takip linki VEYA bir article (feed render oldu).
+                        if (document.querySelector('[data-testid="primaryColumn"]') ||
+                            document.querySelector('a[href$="/verified_followers"], a[href$="/followers"], a[href$="/following"]') ||
+                            document.querySelector('article')) {
                             profileLoaded = true;
                             break;
                         }
@@ -7941,19 +7945,12 @@
                 if (isInstagram) {
                     primaryCol = document.querySelector('.Embed') || document.querySelector('article') || document.querySelector('main[role="main"]') || document.querySelector('main') || document.body;
                 } else {
-                    // [TESTID GÖÇÜ] ⚠Rapor'matik X yolu [data-testid="primaryColumn"] kullanıyordu; X bu testid'i
-                    // KALDIRDI -> null -> captureArticle(null) -> SS alınamıyordu (tweetler açılıyor ama yakalamıyor).
-                    // Profil taramasıyla AYNI yol: ODAK tweet article'ını (URL /status/<id>) bul, onu yakala.
-                    // xPrimaryCol() /status'ta <main> (sağ "Neler oluyor" kenar çubuğu dahil) döndürür -> dar odak
-                    // tweet için uygun değil; bu yüzden odak-article. Bulunamazsa xPrimaryCol()/eski testid fallback.
-                    var _rmId = (location.pathname.match(/\/status\/(\d+)/) || [])[1] || '';
-                    _rmRefind = function () {
-                        var _a = document.querySelectorAll('article');
-                        if (_rmId) { for (var i = 0; i < _a.length; i++) { var l = _a[i].querySelector('a[href*="/status/' + _rmId + '"]'); if (l && l.closest('article') === _a[i]) return _a[i]; } }
-                        for (var j = 0; j < _a.length; j++) { var s = _a[j].querySelector('a[href*="/status/"]'); if (s && s.closest('article') === _a[j]) return _a[j]; }
-                        return null;
-                    };
-                    primaryCol = _rmRefind() || xPrimaryCol() || document.querySelector('[data-testid="primaryColumn"]');
+                    // [TESTID GÖÇÜ] ⚠Burası CASE 1 = PROFİL BAŞLIĞI görevi (tweet DEĞİL). Eskiden
+                    // [data-testid="primaryColumn"] -> X KALDIRDI -> null -> captureArticle(null). Profil
+                    // taramasının profil-kart yakalamasıyla AYNI: xPrimaryCol() (profil sütunu). refind için de
+                    // xPrimaryCol (kopuk-düğüm -> taze sütun). CASE 2 (tweet) odak-article kullanır; burası sütun.
+                    primaryCol = xPrimaryCol() || document.querySelector('[data-testid="primaryColumn"]');
+                    _rmRefind = xPrimaryCol;
                 }
 
                 await new Promise(r => setTimeout(r, 800));
@@ -9358,7 +9355,9 @@
                         break;
                     }
                 } else {
-                    if (document.querySelector('article[data-testid="tweet"]')) {
+                    // [TESTID GÖÇÜ] ⚠article[data-testid="tweet"] KALKTI -> tweet açık olsa bile articleLoaded=false
+                    // -> "Tivit yüklenemedi" + 120sn retry (saha hatası). Çıplak <article> = tweet render oldu sinyali.
+                    if (document.querySelector('article')) {
                         articleLoaded = true;
                         break;
                     }
@@ -9412,21 +9411,24 @@
                 }
                 article = igCard || document.body;
             } else {
-                const articles = document.querySelectorAll('article[data-testid="tweet"]');
+                // [TESTID GÖÇÜ] ⚠article[data-testid="tweet"] + <time> KALKTI. Çıplak <article> + non-nested
+                // /status eşleşmesi (odakArticle mantığı): önce URL id'li, yoksa ilk non-nested status-linkli article.
+                const articles = document.querySelectorAll('article');
                 if (tweetId) {
                     for (const art of articles) {
-                        if (art.querySelector(`a[href*="/status/${tweetId}"]`)) {
+                        const _l = art.querySelector(`a[href*="/status/${tweetId}"]`);
+                        if (_l && _l.closest('article') === art) {
                             article = art;
                             break;
                         }
                     }
-                    if (!article) {
-                        for (const art of articles) {
-                            const timeEl = art.querySelector('time');
-                            if (timeEl && !timeEl.closest('a')) {
-                                article = art;
-                                break;
-                            }
+                }
+                if (!article) {
+                    for (const art of articles) {
+                        const _s = art.querySelector('a[href*="/status/"]');
+                        if (_s && _s.closest('article') === art) {
+                            article = art;
+                            break;
                         }
                     }
                 }
