@@ -6754,11 +6754,28 @@
             // [X TESTID GÖÇÜ] çıplak <article>; id = data-tweet-id (inject) VEYA non-nested /status/<id> (dış
             // RT sarmalayıcı id='' -> atlanır, iç gerçek tweet eşleşir).
             var arts = document.querySelectorAll('article');
+            // [ÇİFT-GÖRÜNÜM FIX] ⚠Kullanıcı teşhisi: aynı tweet HEM RT HEM (başka tweete) yanıt-ebeveyni olarak
+            // feed'de 2 KEZ görünebilir (MAH, Erdoğan tweetini hem RT etmiş hem yanıtlamış). RT hedefinde kod
+            // İLK eşleşen kartı alıyordu -> yanıt-thread'inin ebeveyn kartına girince detayda "yeniden gönderdi"
+            // banner'ı GELMİYOR (o karttan gidiş RT bağlamını taşımaz). RT hedefinde RT KARTINI seç (closest li
+            // lead'i "yeniden gönderdi" içeren). Başka hesaba RT'de tek görünüm -> sorun yoktu (kullanıcı dedi).
+            var _rtFb = null, _rtFbId = null, _rtFbInfo = null;
             for (var a = 0; a < arts.length; a++) {
                 var art = arts[a], id = art.getAttribute('data-tweet-id') || '';
                 if (!id) { var _sn = art.querySelectorAll('a[href*="/status/"]'); for (var _r = 0; _r < _sn.length; _r++) { if (_sn[_r].closest('article') !== art) continue; var mm = (_sn[_r].getAttribute('href') || '').match(/\/status\/(\d{5,25})/); if (mm) { id = mm[1]; break; } } }
-                if (id && targets[id] && !done[id]) { secCard = art; secId = id; secInfo = targets[id]; break; }
+                if (id && targets[id] && !done[id]) {
+                    var _tinfo = targets[id];
+                    if (_tinfo.tip === 'rt') {
+                        var _liC = art.closest('li'); var _leadC = _liC ? (_liC.innerText || '').replace(/\s+/g, ' ').slice(0, 80) : '';
+                        if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(_leadC)) { secCard = art; secId = id; secInfo = _tinfo; break; }   // RT KARTI
+                        if (!_rtFb) { _rtFb = art; _rtFbId = id; _rtFbInfo = _tinfo; }   // RT kartı değil (yanıt-ebeveyni) -> son çare
+                        continue;   // RT kartını aramaya devam et
+                    }
+                    secCard = art; secId = id; secInfo = _tinfo; break;
+                }
             }
+            // RT kartı bu DOM'da yok ama yanıt-ebeveyni var + yeterince kaydırıldıysa -> kaçırmamak için fallback (banner'sız)
+            if (!secCard && _rtFb && bosTur >= 3) { secCard = _rtFb; secId = _rtFbId; secInfo = _rtFbInfo; printLog('[GX Tıkla] RT kartı bulunamadı -> yanıt-ebeveyni fallback ' + _rtFbId); }
             if (secCard) {
                 done[secId] = true;
                 printLog('[GX Tıkla] işle ' + secId + ' tip=' + (secInfo && secInfo.tip));   // [TANI] öğe tipi
