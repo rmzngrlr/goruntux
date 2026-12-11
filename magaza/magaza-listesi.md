@@ -62,16 +62,41 @@ GörüntüX yalnızca sizin yakalamayı seçtiğiniz herkese açık içerikleri 
 GörüntüX'in tek amacı: kullanıcının seçtiği herkese açık sosyal medya gönderilerinin ekran görüntülerini alıp bunları tek bir Word/PDF raporunda derlemektir.
 ```
 
-### İzin gerekçeleri (her izin için "neden" sorulur)
-| İzin | Gerekçe (yapıştır) |
-|---|---|
-| `activeTab` | Kullanıcı yakalamayı başlattığında yalnızca o anki aktif sekmede çalışmak için. |
-| `scripting` | Gönderi öğesini sayfada bulup ekran görüntüsü için hazırlamak üzere içerik betiği çalıştırmak için. |
-| `tabs` | Toplu (profil) taramada gönderileri sırayla açıp yakalamak ve ilerlemeyi yönetmek için. |
-| `storage` | Rapor taslaklarını, işlem kuyruğunu ve kullanıcı ayarlarını cihazda saklamak için. |
-| `unlimitedStorage` | Raporlar çok sayıda yüksek çözünürlüklü ekran görüntüsü içerebildiğinden yerel depolama sınırına takılmamak için. |
-| `contextMenus` | Sağ-tık menüsünden hızlı yakalama/rapora ekleme seçenekleri sunmak için. |
-| Ana makine erişimi (`<all_urls>`) | Desteklenen platformlar aynı anda birden çok alan adı kullanır (x.com, twitter.com, fbcdn, cdninstagram vb.) ve kullanıcı herhangi bir sayfadan da yakalama yapabildiğinden geniş erişim gerekir. Erişim yalnızca kullanıcı yakalama başlattığında kullanılır; arka planda içerik toplanmaz. |
+### İzin gerekçeleri (HER İZİN AYRI BİR KUTU — tek tek yapıştır, satırları KARIŞTIRMA)
+
+**activeTab:**
+```
+Kullanıcı yakalamayı başlattığında yalnızca o anki aktif sekmede çalışmak için.
+```
+**scripting:**
+```
+Gönderi öğesini sayfada bulup ekran görüntüsü için hazırlamak üzere içerik betiği çalıştırmak için.
+```
+**tabs:**
+```
+Toplu (profil) taramada gönderileri sırayla açıp yakalamak ve ilerlemeyi yönetmek için.
+```
+**storage:**
+```
+Rapor taslaklarını, işlem kuyruğunu ve kullanıcı ayarlarını cihazda saklamak için.
+```
+**unlimitedStorage:**
+```
+Raporlar çok sayıda yüksek çözünürlüklü ekran görüntüsü içerebildiğinden yerel depolama sınırına takılmamak için.
+```
+**contextMenus:**
+```
+Sağ-tık menüsünden hızlı yakalama ve rapora ekleme seçenekleri sunmak için.
+```
+
+### Ana makine izni gerekçesi (EN ALTTAKİ AYRI KUTU — `<all_urls>` için)
+> ⚠ Bu, yukarıdaki izin kutularından FARKLI ve ayrıdır. Yukarıdaki `contextMenus` kutusuna bunu KARIŞTIRMA. `<all_urls>` için ayrılmış en alttaki kutuya yapıştır.
+```
+GörüntüX, sosyal medya gönderilerinin ekran görüntüsünü alır. Desteklenen platformlar tek bir alan adıyla sınırlı değildir; içerik ve medya birden çok alan adından gelir (ör. x.com, twitter.com, fbcdn.net, cdninstagram.com, ytimg.com). Ayrıca kullanıcı, bu platformların dışındaki herhangi bir web sayfasından da seçtiği bir alanın ekran görüntüsünü alabilir. Bu nedenle geniş ana makine erişimi gereklidir.
+
+Erişim yalnızca kullanıcı bir yakalama işlemini kendisi başlattığında kullanılır. Eklenti arka planda sayfa içeriği okumaz, gezinmeyi izlemez veya veri toplamaz. Yakalanan görüntüler yalnızca kullanıcının raporunu oluşturmak için işlenir.
+```
+> Not: `<all_urls>` kullanıldığı için Google "ayrıntılı inceleme → yayın gecikebilir" uyarısı gösterir. Bu normaldir, engel değildir.
 
 ### Gizlilik politikası URL'si
 ```
