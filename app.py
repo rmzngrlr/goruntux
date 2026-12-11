@@ -23518,7 +23518,7 @@ GIZLILIK_PAGE = r'''<!doctype html>
   <p>Cihazınızdaki yerel veriler, eklentiyi kaldırdığınızda veya tarayıcı verilerini temizlediğinizde silinir. Sunucuya gönderilen rapor içeriklerinin silinmesi için aşağıdaki iletişim adresinden talepte bulunabilirsiniz.</p>
 
   <h2>İletişim</h2>
-  <p class="muted">Sorularınız için: <strong>[BURAYA İLETİŞİM E-POSTANIZI YAZIN]</strong></p>
+  <p class="muted">Sorularınız için: <a href="mailto:rg.ramazangurler@gmail.com">rg.ramazangurler@gmail.com</a></p>
 </main>
 </body>
 </html>
