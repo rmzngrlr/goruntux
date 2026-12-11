@@ -4771,6 +4771,18 @@
             return _col || _main || null;
         } catch (e) { return document.querySelector('main') || null; }
     }
+    // [X TESTID GÖÇÜ — ORTAK ODAK-ARTICLE BULUCU] article[data-testid="tweet"]+<time> KALKTI. TEK KAYNAK:
+    // Çıplak <article>; tid verilirse /status/<tid> non-nested linkli article, yoksa ilk non-nested
+    // status-linkli article (alıntı-iç article'lar closest kontrolüyle ELENİR), yoksa ilk article.
+    // Profil tarama (odakArticle) + Rapor'matik CASE 2 bunu çağırır -> X yine değişince TEK yerde düzelt.
+    function xOdakArticle(tid) {
+        try {
+            var arts = document.querySelectorAll('article');
+            if (tid) { for (var i = 0; i < arts.length; i++) { var _l = arts[i].querySelector('a[href*="/status/' + tid + '"]'); if (_l && _l.closest('article') === arts[i]) return arts[i]; } }
+            for (var j = 0; j < arts.length; j++) { var _s = arts[j].querySelector('a[href*="/status/"]'); if (_s && _s.closest('article') === arts[j]) return arts[j]; }
+            return arts[0] || null;
+        } catch (e) { return document.querySelector('article') || null; }
+    }
     // (Eski ayrı seçim popup'ı xProfilSecimPopupAc KALDIRILDI — seçim artık #x-gx-card 'secim' modunda,
     //  rapor/takvim ile TEK popup; yeşil buton xNavEkleTikla → xProfilPopupAc(handle,{mod:'secim'}).)
     // Profil KARTI tek-yakalama (popup seçenek 1): en üste kaydır, profil kartını yakala, rapora ekle + panoya.
@@ -6748,14 +6760,7 @@
         var YAKALA_TO = 25000;
         var zamanAsimi = function (p, ms) { return Promise.race([Promise.resolve(p).catch(function () { return ''; }), new Promise(function (r) { setTimeout(function () { r('__TO__'); }, ms); })]); };
         var yakalaToKurtar = function () { try { xGxButonlariGoster(); } catch (e) {} };   // flag + butonları geri yükle (hung capture kilidini aç)
-        var odakArticle = function (tid) {
-            // [X TESTID GÖÇÜ] article[data-testid="tweet"] + <time> KALKTI. Çıplak <article>; tid verilirse
-            // eşleşen /status/<tid> linkli (non-nested) article, yoksa ilk non-nested status-linkli article.
-            var arts = document.querySelectorAll('article');
-            if (tid) { for (var i = 0; i < arts.length; i++) { var _l = arts[i].querySelector('a[href*="/status/' + tid + '"]'); if (_l && _l.closest('article') === arts[i]) return arts[i]; } }
-            for (var j = 0; j < arts.length; j++) { var _s = arts[j].querySelector('a[href*="/status/"]'); if (_s && _s.closest('article') === arts[j]) return arts[j]; }
-            return arts[0] || null;
-        };
+        var odakArticle = function (tid) { return xOdakArticle(tid); };   // [ORTAK] bkz. xOdakArticle (tek kaynak)
         var targets = {}; sonuc.ogeler.forEach(function (o) { targets[o.id] = o; });
         var toplam = sonuc.ogeler.length, done = {};
         // [HEMEN YAZ] yakalama -> HEMEN addPool (biriktirme/son-patlama yok -> panel oto-kayıt yarışı azalır,
@@ -9389,30 +9394,9 @@
                 }
                 article = igCard || document.body;
             } else {
-                // [TESTID GÖÇÜ] ⚠article[data-testid="tweet"] + <time> KALKTI. Çıplak <article> + non-nested
-                // /status eşleşmesi (odakArticle mantığı): önce URL id'li, yoksa ilk non-nested status-linkli article.
-                const articles = document.querySelectorAll('article');
-                if (tweetId) {
-                    for (const art of articles) {
-                        const _l = art.querySelector(`a[href*="/status/${tweetId}"]`);
-                        if (_l && _l.closest('article') === art) {
-                            article = art;
-                            break;
-                        }
-                    }
-                }
-                if (!article) {
-                    for (const art of articles) {
-                        const _s = art.querySelector('a[href*="/status/"]');
-                        if (_s && _s.closest('article') === art) {
-                            article = art;
-                            break;
-                        }
-                    }
-                }
-                if (!article && articles.length > 0) {
-                    article = articles[0];
-                }
+                // [TESTID GÖÇÜ — ORTAK] article[data-testid="tweet"] + <time> KALKTI -> ortak xOdakArticle:
+                // URL id'li non-nested article, yoksa ilk non-nested status-linkli, yoksa ilk article.
+                article = xOdakArticle(tweetId);
             }
             
             if (!article) {
