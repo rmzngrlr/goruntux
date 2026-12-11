@@ -3125,7 +3125,20 @@
     // Dock'taki halka pop'undaki IPTAL: panelden baslayan uzun taramayi durdurur ve panele doner.
     // durdurVeTemizle: sunucu job'unu resetler + storage'i temizler + paneli 'sebep' ile bilgilendirir.
     function xTaramaIptal() {
-        if (!aktifStorageKey) { printLog("İptal: aktif tarama görevi yok."); return; }
+        // [DURDUR GÜVENCE] ⚠Kullanıcı: panel/dock durdur butonu KESİN çalışsın. Profil taraması server-job
+        // kurmaz -> aktifStorageKey BOŞ -> eski kod erken return edip HİÇBİR ŞEY yapmıyordu; ayrıca dock SPA'da
+        // yeniden kurulunca 6720'deki onclick kaybolup bu addEventListener (923) yolu kalıyor. Bu yüzden profil
+        // taraması aktifse (__xGxTaramaAktif) iptal bayrağını DOĞRUDAN set et -> döngü (6769 + navigasyon-sonrası
+        // kontrol) kesin durur. 2 nav kırmızı butonu (_fwd) ile aynı mekanizma. [[profil-tarama-tam-ekran-cop]]
+        try {
+            if (window.__xGxTaramaAktif) {
+                window.__xGxTaraIptal = true; window.__xGxTaraMsg = 'Durduruluyor…';
+                try { var _m = document.getElementById('w-scan-msg'); if (_m) _m.textContent = 'Durduruluyor…'; } catch (e) {}
+                try { xNavYansit(); } catch (e) {}
+                printLog("Kullanıcı profil taramasını durdurdu (__xGxTaraIptal).");
+            }
+        } catch (e) {}
+        if (!aktifStorageKey) { if (!window.__xGxTaramaAktif) printLog("İptal: aktif tarama görevi yok."); return; }   // profil: server-job yok -> döngü flag ile durur, temizlik döngü sonunda
         printLog("Kullanıcı taramayı dock'tan iptal etti.");
         durdurVeTemizle(aktifStorageKey, timerIntervalId, null, "Kullanıcı taramayı iptal etti.");
     }
@@ -6805,6 +6818,9 @@
                     var gitti = await bekle(function () { return location.href !== oncekiURL && /\/status\/\d+/.test(location.href); }, 5000);
                     if (gitti) {
                         await sleep(950);
+                        // [DURDUR YANIT] Navigasyon sonrası (en pahalı adımlardan ÖNCE: ~2sn oturma + yakalama + geri)
+                        // iptal kontrolü -> durdur'a basınca ~5sn beklemeden /all'a dönüp çık.
+                        if (window.__xGxTaraIptal) { try { if (/\/status\//.test(location.href)) { history.back(); await sleep(400); } } catch (e) {} break; }
                         var detArt = odakArticle(secId);
                         if (detArt) {
                             var meta = xProfilKartMeta(detArt, handle);
@@ -7120,8 +7136,10 @@
         // [TİTREME FIX] bolgeRect verilirse YALNIZ kırpma bölgesine giren butonları gizle -> kırpma dışı (etkileşim
         // çubuğundaki) butonlar canlı sayfada kaybolmaz (sayfa geneli göz kırpması YOK). bolgeRect yoksa eski küresel
         // davranış (güvenli fallback). [[profil-tarama-tam-ekran-cop]]
+        var _gizlenenler = [], _toplamBtn = 0;   // [GX Titreme TANI]
         try {
             var _btns = document.querySelectorAll('.x-gx-rapor-btn, .x-gx-tw-btn, .x-gx-ig-btn');
+            _toplamBtn = _btns.length;
             for (var _bi = 0; _bi < _btns.length; _bi++) {
                 var _b = _btns[_bi];
                 if (bolgeRect) {
@@ -7131,8 +7149,12 @@
                     if (_disinda) continue;   // kırpma bölgesi DIŞI -> gizleme (titreme yok, leak yok çünkü çıktıya girmez)
                 }
                 _b.classList.add('x-gx-gizli');
+                try { _gizlenenler.push((_b.className || '').replace(/x-gx-gizli/g, '').replace(/\s+/g, '.').replace(/^\.|\.$/g, '')); } catch (e) {}
             }
         } catch (e) {}
+        // [GX Titreme TANI] SS öncesi HANGİ GörüntüX butonları gizlendi (titremenin kaynağı). bolge=var ise
+        // bölge-kapsamlı; gizlenen=0 ise buton titremiyor (titreme BAŞKA yerden: tik/nav/kapsama-sınıfı).
+        try { printLog('[GX Gizle] url=' + (location.pathname || '') + ' bolge=' + (bolgeRect ? 'var' : 'YOK') + ' gizlenen=' + _gizlenenler.length + '/' + _toplamBtn + (_gizlenenler.length ? (' [' + _gizlenenler.slice(0, 6).join(', ') + ']') : '')); } catch (e) {}
         // [SS'TE POPUP OLMASIN] KURŞUN-GEÇİRMEZ: yakalama boyunca <html>'e sınıf ekle; CSS !important ile
         // HER #x-gx-ov (mevcut VEYA yakalama penceresinde geç oluşan) display:none olur. + inline yedek.
         try { document.documentElement.classList.add('x-gx-capturing'); } catch (e) {}
