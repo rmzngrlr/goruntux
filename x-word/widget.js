@@ -7937,10 +7937,23 @@
                 if (gorev.retry_count) gorev.retry_count = 0;
 
                 let primaryCol = null;
+                var _rmRefind = null;
                 if (isInstagram) {
                     primaryCol = document.querySelector('.Embed') || document.querySelector('article') || document.querySelector('main[role="main"]') || document.querySelector('main') || document.body;
                 } else {
-                    primaryCol = document.querySelector('[data-testid="primaryColumn"]');
+                    // [TESTID GÖÇÜ] ⚠Rapor'matik X yolu [data-testid="primaryColumn"] kullanıyordu; X bu testid'i
+                    // KALDIRDI -> null -> captureArticle(null) -> SS alınamıyordu (tweetler açılıyor ama yakalamıyor).
+                    // Profil taramasıyla AYNI yol: ODAK tweet article'ını (URL /status/<id>) bul, onu yakala.
+                    // xPrimaryCol() /status'ta <main> (sağ "Neler oluyor" kenar çubuğu dahil) döndürür -> dar odak
+                    // tweet için uygun değil; bu yüzden odak-article. Bulunamazsa xPrimaryCol()/eski testid fallback.
+                    var _rmId = (location.pathname.match(/\/status\/(\d+)/) || [])[1] || '';
+                    _rmRefind = function () {
+                        var _a = document.querySelectorAll('article');
+                        if (_rmId) { for (var i = 0; i < _a.length; i++) { var l = _a[i].querySelector('a[href*="/status/' + _rmId + '"]'); if (l && l.closest('article') === _a[i]) return _a[i]; } }
+                        for (var j = 0; j < _a.length; j++) { var s = _a[j].querySelector('a[href*="/status/"]'); if (s && s.closest('article') === _a[j]) return _a[j]; }
+                        return null;
+                    };
+                    primaryCol = _rmRefind() || xPrimaryCol() || document.querySelector('[data-testid="primaryColumn"]');
                 }
 
                 await new Promise(r => setTimeout(r, 800));
@@ -7956,14 +7969,16 @@
 
                 let screenshotData = "";
                 try { window.__xGxTaramaBarGizliTut = (localStorage.getItem('x_rm_bar_tek') !== '0'); } catch(e) { window.__xGxTaramaBarGizliTut = true; }   // [RAPOR'MATİK TEK AÇ] tarama: üst barı her tweette açma; sonda tek aç (watchdog). Flag x_rm_bar_tek='0' -> eski per-tweet davranış.
+                var _rmOpts = _rmRefind ? { refind: _rmRefind } : undefined;   // [TESTID GÖÇÜ] kopuk-düğüm koruması (odak article taze bulunur)
                 try {
-                    screenshotData = await captureArticle(primaryCol) || "";
+                    screenshotData = await captureArticle(primaryCol, _rmOpts) || "";
                 } catch(e) {}
 
                 if (!screenshotData) {
                     await new Promise(r => setTimeout(r, 1500));
                     try {
-                        screenshotData = await captureArticle(primaryCol) || "";
+                        if (_rmRefind) { var _rmFresh = _rmRefind(); if (_rmFresh) primaryCol = _rmFresh; }   // retry öncesi odak article'ı yeniden bul
+                        screenshotData = await captureArticle(primaryCol, _rmOpts) || "";
                     } catch(e) {}
                 }
                 
