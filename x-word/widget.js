@@ -972,6 +972,9 @@
             // [TIKTOK SS] Her video gönderisinin sağ aksiyon kolonuna (beğeni/yorum/paylaş; FB Reels deseni)
             // yeşil "+" GoruntuX butonu (yalniz tt'de aktif).
             try { xTtButonInit(); } catch (e) {}
+            // [X VIDEO INDIR] Video içeren tweet'lerin etkileşim satırına "Video" indir butonu (yalniz x'te);
+            // mp4 URL'si inject.js'in React Fiber okumasından (data-gx-video) gelir -> chrome.downloads (sunucusuz).
+            try { xXVideoIndirButonInit(); } catch (e) {}
             // [RT LİSTE VİDEOSU] X RT/beğeni/alıntı listesinde orta bloğu VİDEO kaydet (Region yerine canvas-kırp;
             // getDisplayMedia preferCurrentTab -> sekme akışı -> liste rect'ine kırp -> MediaRecorder -> .webm indir).
             try { xVideoInit(); } catch (e) {}
@@ -3969,6 +3972,95 @@
         }
     }
     // Baslangic: yalniz YouTube'da; stil kur + hemen dene + SPA/yeniden-render icin poller.
+    // ============================================================================
+    // [X VIDEO INDIR] inject.js (MAIN world) video tweet'lerini data-gx-video (gerçek mp4 URL)
+    // ile işaretler. Burada (isolated world) o makalelerin etkileşim satırına (role="group")
+    // "Video" indir butonu kurulur; tık -> background 'videoIndir' -> chrome.downloads (SUNUCUSUZ).
+    // ============================================================================
+    function xXVidStilEkle() {
+        if (document.getElementById('x-gx-xvid-style')) return;
+        var s = document.createElement('style'); s.id = 'x-gx-xvid-style';
+        s.textContent = [
+            '.x-gx-xvid-btn{ box-sizing:border-box; display:inline-flex; align-items:center; gap:5px; margin-left:8px;',
+            '   padding:4px 10px; cursor:pointer; background:#00ba7c; color:#fff; border:none; border-radius:9999px;',
+            '   font-weight:700; font-size:12.5px; line-height:1.2; -webkit-appearance:none; appearance:none;',
+            '   transition:filter .12s ease, transform .12s ease; white-space:nowrap; flex:0 0 auto; }',
+            '.x-gx-xvid-btn:hover{ filter:brightness(1.08); transform:translateY(-1px); }',
+            '.x-gx-xvid-btn[disabled]{ opacity:.6; cursor:default; }',
+            '.x-gx-xvid-btn svg{ display:block; width:15px; height:15px; }'
+        ].join('\n');
+        (document.head || document.documentElement).appendChild(s);
+    }
+    function _xXVidIkon() {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none');
+        var p = document.createElementNS(ns, 'path');
+        p.setAttribute('d', 'M12 3v10m0 0l-4-4m4 4l4-4M5 19h14');
+        p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.4'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+        svg.appendChild(p); return svg;
+    }
+    function xXVideoIndirButonKur() {
+        try {
+            if (xPlatform() !== 'x') return;
+            if (window.__xGxCaptureAktif) return;
+            xXVidStilEkle();
+            var arts = document.querySelectorAll('article[data-gx-video]');
+            for (var i = 0; i < arts.length; i++) {
+                var a = arts[i];
+                try {
+                    var url = a.getAttribute('data-gx-video') || '';
+                    if (!url) continue;
+                    var grup = (typeof xFooterGrup === 'function') ? xFooterGrup(a) : a.querySelector('[role="group"]');
+                    if (!grup) continue;
+                    if (grup.querySelector('.x-gx-xvid-btn')) continue;   // bu tweette zaten var
+                    var btn = document.createElement('button');
+                    btn.type = 'button'; btn.className = 'x-gx-xvid-btn'; btn.setAttribute('aria-label', 'Videoyu indir');
+                    btn.appendChild(_xXVidIkon());
+                    var t = document.createElement('span'); t.textContent = 'Video'; btn.appendChild(t);
+                    (function (b, art) {
+                        b.addEventListener('click', function (ev) {
+                            try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+                            xXVideoIndirTikla(b, art);
+                        });
+                    })(btn, a);
+                    grup.appendChild(btn);
+                } catch (e) {}
+            }
+        } catch (e) {}
+    }
+    function xXVideoIndirTikla(btn, art) {
+        var span = null;
+        try {
+            span = btn.querySelector('span');
+            if (btn.__busy) return;
+            var url = art.getAttribute('data-gx-video') || '';
+            if (!url) { if (window.showToast) showToast('Video URL bulunamadı (sayfayı yenileyin).', 'danger'); return; }
+            var id = art.getAttribute('data-gx-video-id') || '';
+            var user = art.getAttribute('data-gx-video-user') || '';
+            var ad = (user ? (user + '_') : '') + (id || ('x_' + Date.now()));
+            btn.__busy = true; btn.disabled = true; if (span) span.textContent = 'İniyor…';
+            chrome.runtime.sendMessage({ action: 'videoIndir', url: url, filename: ad }, function (res) {
+                var le = chrome.runtime.lastError;   // okunmazsa konsol uyarisi
+                btn.__busy = false; btn.disabled = false;
+                var ok = !le && res && res.status === 'success';
+                if (span) span.textContent = ok ? 'İndi ✓' : 'Hata';
+                try {
+                    if (ok) { if (window.showToast) showToast('Video indiriliyor: ' + ad + '.mp4', 'success'); }
+                    else { if (window.showToast) showToast('Video inmedi: ' + ((le && le.message) || (res && res.message) || 'bilinmeyen hata'), 'danger'); }
+                } catch (e) {}
+                setTimeout(function () { try { if (span) span.textContent = 'Video'; } catch (e) {} }, 2200);
+            });
+        } catch (e) {
+            btn.__busy = false; btn.disabled = false; if (span) span.textContent = 'Video';
+            try { if (window.showToast) showToast('Video indirilemedi: ' + (e && (e.message || e)), 'danger'); } catch (e2) {}
+        }
+    }
+    function xXVideoIndirButonInit() {
+        try { if (xPlatform() !== 'x') return; } catch (e) { return; }
+        try { xXVideoIndirButonKur(); } catch (e) {}
+        setInterval(function () { try { xXVideoIndirButonKur(); } catch (e) {} }, 700);
+    }
+
     function xYtButonInit() {
         if (xPlatform() !== 'yt') return;
         try { xGxYtStilEkle(); } catch (e) {}
