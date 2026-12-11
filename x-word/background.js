@@ -1275,6 +1275,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep message channel open
   }
 
+  // [VIDEO INDIR] Kullanicinin sectigi videoyu Chrome ile dogrudan indir (SUNUCUYA UGRAMAZ).
+  // url = sayfadan/agdan yakalanan GERCEK medya URL'si (mp4); Chrome tarayicinin cerez kavanozuyla ceker.
+  // Buyuk dosya/CORS/ilerleme/surdurme hepsini chrome.downloads halleder; context-ler arasi byte tasima YOK.
+  if (message.action === "videoIndir") {
+    var _vurl = (message.url || "") + "";
+    var _vad = ((message.filename || "video") + "").replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 120) || "video";
+    if (!/\.(mp4|webm|mov|m4v|m3u8)$/i.test(_vad)) _vad += ".mp4";
+    if (!_vurl || !/^https?:\/\//i.test(_vurl)) { sendResponse({ status: "error", message: "gecersiz video url" }); return true; }
+    try {
+      if (!chrome.downloads || !chrome.downloads.download) { sendResponse({ status: "error", message: "downloads izni yok (manifest/reload gerekli)" }); return true; }
+      chrome.downloads.download({ url: _vurl, filename: "GoruntuX/" + _vad, saveAs: false }, function (downloadId) {
+        if (chrome.runtime.lastError || downloadId == null) {
+          sendResponse({ status: "error", message: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "indirme baslatilamadi" });
+        } else {
+          sendResponse({ status: "success", downloadId: downloadId });
+        }
+      });
+    } catch (e) {
+      sendResponse({ status: "error", message: (e && (e.message || String(e))) || "indirme hatasi" });
+    }
+    return true; // Keep message channel open
+  }
+
   if (message.action === "submitWordResult") {
     let origin = message.origin || "https://goruntux.rgmedya.tr";
     let url = `${origin}/api/extension/submit_word_result`;
