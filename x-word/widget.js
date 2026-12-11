@@ -972,8 +972,8 @@
             // [TIKTOK SS] Her video gönderisinin sağ aksiyon kolonuna (beğeni/yorum/paylaş; FB Reels deseni)
             // yeşil "+" GoruntuX butonu (yalniz tt'de aktif).
             try { xTtButonInit(); } catch (e) {}
-            // [X VIDEO INDIR] Video içeren tweet'lerin etkileşim satırına "Video" indir butonu (yalniz x'te);
-            // mp4 URL'si inject.js'in React Fiber okumasından (data-gx-video) gelir -> chrome.downloads (sunucusuz).
+            // [X VIDEO INDIR] Video tweet'inin sağ-üst caret kümesine (tik'in solunda / detayda Grok yerinde) silik
+            // indir ikonu (yalniz x'te); mp4 URL'si inject.js'in GraphQL AĞ KANCASINDAN (data-gx-video) -> chrome.downloads (sunucusuz).
             try { xXVideoIndirButonInit(); } catch (e) {}
             // [RT LİSTE VİDEOSU] X RT/beğeni/alıntı listesinde orta bloğu VİDEO kaydet (Region yerine canvas-kırp;
             // getDisplayMedia preferCurrentTab -> sekme akışı -> liste rect'ine kırp -> MediaRecorder -> .webm indir).
@@ -3973,85 +3973,87 @@
     }
     // Baslangic: yalniz YouTube'da; stil kur + hemen dene + SPA/yeniden-render icin poller.
     // ============================================================================
-    // [X VIDEO INDIR] inject.js (MAIN world) video tweet'lerini data-gx-video (gerçek mp4 URL)
-    // ile işaretler. Burada (isolated world) o makalelerin etkileşim satırına (role="group")
-    // "Video" indir butonu kurulur; tık -> background 'videoIndir' -> chrome.downloads (SUNUCUSUZ).
+    // [X VIDEO INDIR] inject.js (MAIN world) video tweet'lerini data-gx-video (gerçek mp4 URL) ile
+    // işaretler. Burada (isolated) butonu TİK butonuyla AYNI yere kurarız: sağ-üst caret kümesine
+    // (Grok + ⋯ kabı = xTikUstKume) native ⋯ butonu KLONLANIP silik indir ikonuyla. Feed'de tik'in
+    // SOLUNA; tweet detayda (tik yok) kümenin BAŞINA = Grok'un yeri. Tık -> 'videoIndir' ->
+    // chrome.downloads (SUNUCUSUZ). Yalniz video olan tweet'te görünür (data-gx-video).
     // ============================================================================
     function xXVidStilEkle() {
         if (document.getElementById('x-gx-xvid-style')) return;
         var s = document.createElement('style'); s.id = 'x-gx-xvid-style';
         s.textContent = [
-            '.x-gx-xvid-btn{ box-sizing:border-box; display:inline-flex; align-items:center; gap:5px; margin-left:8px;',
-            '   padding:4px 10px; cursor:pointer; background:#00ba7c; color:#fff; border:none; border-radius:9999px;',
-            '   font-weight:700; font-size:12.5px; line-height:1.2; -webkit-appearance:none; appearance:none;',
-            '   transition:filter .12s ease, transform .12s ease; white-space:nowrap; flex:0 0 auto; }',
-            '.x-gx-xvid-btn:hover{ filter:brightness(1.08); transform:translateY(-1px); }',
-            '.x-gx-xvid-btn[disabled]{ opacity:.6; cursor:default; }',
-            '.x-gx-xvid-btn svg{ display:block; width:15px; height:15px; }'
-        ].join('\n');
+            '.x-gx-xvid-busy{ opacity:.45 !important; pointer-events:none !important; }',
+            // [SS KADRAJ] Rapor'matik yakalamasinda indir butonu ekran goruntusune girmesin (tik ile ayni desen).
+            'html.x-gx-capturing .x-gx-xvid{ visibility:hidden !important; }'
+        ].join('');
         (document.head || document.documentElement).appendChild(s);
-    }
-    function _xXVidIkon() {
-        var ns = 'http://www.w3.org/2000/svg';
-        var svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none');
-        var p = document.createElementNS(ns, 'path');
-        p.setAttribute('d', 'M12 3v10m0 0l-4-4m4 4l4-4M5 19h14');
-        p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.4'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
-        svg.appendChild(p); return svg;
     }
     function xXVideoIndirButonKur() {
         try {
             if (xPlatform() !== 'x') return;
-            if (window.__xGxCaptureAktif) return;
+            if (window.__xGxCaptureAktif) return;   // [SS KADRAJ] yakalamada DOM'a dokunma
             xXVidStilEkle();
-            var arts = document.querySelectorAll('article[data-gx-video]');
+            // Tik ile ayni article kumesi: status-linkli, nested-olmayan <article>.
+            var arts = Array.prototype.slice.call(document.querySelectorAll('article')).filter(function (a) {
+                return a.querySelector('a[href*="/status/"]') && !(a.parentElement && a.parentElement.closest('article'));
+            });
             for (var i = 0; i < arts.length; i++) {
                 var a = arts[i];
                 try {
+                    var kume = (typeof xTikUstKume === 'function') ? xTikUstKume(a) : null;
+                    if (!kume) continue;
                     var url = a.getAttribute('data-gx-video') || '';
-                    if (!url) continue;
-                    var grup = (typeof xFooterGrup === 'function') ? xFooterGrup(a) : a.querySelector('[role="group"]');
-                    if (!grup) continue;
-                    if (grup.querySelector('.x-gx-xvid-btn')) continue;   // bu tweette zaten var
-                    var btn = document.createElement('button');
-                    btn.type = 'button'; btn.className = 'x-gx-xvid-btn'; btn.setAttribute('aria-label', 'Videoyu indir');
-                    btn.appendChild(_xXVidIkon());
-                    var t = document.createElement('span'); t.textContent = 'Video'; btn.appendChild(t);
-                    (function (b, art) {
-                        b.addEventListener('click', function (ev) {
-                            try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
-                            xXVideoIndirTikla(b, art);
-                        });
-                    })(btn, a);
-                    grup.appendChild(btn);
+                    var mevcut = kume.querySelector('.x-gx-xvid');
+                    if (!url) { if (mevcut && mevcut.parentNode) mevcut.parentNode.removeChild(mevcut); continue; }   // video yok -> varsa kaldir
+                    var btn = mevcut;
+                    if (!btn) {
+                        // [KLON] Native ⋯ butonunu klonla -> boyut/hiza/hover X'in kendi siniflari (tik ile ayni silik gorunum).
+                        var src = kume.querySelector('button[aria-haspopup="menu"]') || kume.querySelector('button');
+                        if (!src) continue;
+                        btn = src.cloneNode(true);
+                        ['aria-haspopup', 'aria-expanded', 'id', 'data-slot', 'tabindex', 'role', 'aria-describedby', 'aria-controls'].forEach(function (at) { try { btn.removeAttribute(at); } catch (e) {} });
+                        btn.classList.add('x-gx-xvid');
+                        btn.setAttribute('aria-label', 'Videoyu indir');
+                        btn.setAttribute('title', 'Videoyu indir');
+                        var _sv = btn.querySelector('svg');
+                        var _ikon = '<path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"></path>';
+                        if (_sv) { _sv.removeAttribute('class'); _sv.removeAttribute('style'); _sv.setAttribute('viewBox', '0 0 24 24'); _sv.innerHTML = _ikon; }
+                        else { var _slot = btn.firstElementChild || btn; _slot.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + _ikon + '</svg>'; }
+                        btn.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); try { xXVideoIndirTikla(this); } catch (e) {} }, true);
+                    }
+                    // Guncel indirme verisi butonda (article React ile yenilense de buton tasir).
+                    btn.setAttribute('data-gx-url', url);
+                    var _u = a.getAttribute('data-gx-video-user') || '';
+                    var _id = a.getAttribute('data-gx-video-id') || '';
+                    btn.setAttribute('data-gx-ad', (_u ? (_u + '_') : '') + (_id || 'x_video'));
+                    // KONUM: feed'de tik'in SOLUNA; detayda (tik yok) kumenin BASINA (Grok'un yeri).
+                    var tik = kume.querySelector('.x-gx-tik');
+                    if (tik) { if (btn.nextSibling !== tik) kume.insertBefore(btn, tik); }
+                    else { if (kume.firstChild !== btn) kume.insertBefore(btn, kume.firstChild); }
                 } catch (e) {}
             }
         } catch (e) {}
     }
-    function xXVideoIndirTikla(btn, art) {
-        var span = null;
+    function xXVideoIndirTikla(btn) {
         try {
-            span = btn.querySelector('span');
             if (btn.__busy) return;
-            var url = art.getAttribute('data-gx-video') || '';
+            var url = btn.getAttribute('data-gx-url') || '';
             if (!url) { if (window.showToast) showToast('Video URL bulunamadı (sayfayı yenileyin).', 'danger'); return; }
-            var id = art.getAttribute('data-gx-video-id') || '';
-            var user = art.getAttribute('data-gx-video-user') || '';
-            var ad = (user ? (user + '_') : '') + (id || ('x_' + Date.now()));
-            btn.__busy = true; btn.disabled = true; if (span) span.textContent = 'İniyor…';
+            var ad = btn.getAttribute('data-gx-ad') || 'x_video';
+            btn.__busy = true; btn.classList.add('x-gx-xvid-busy');
             chrome.runtime.sendMessage({ action: 'videoIndir', url: url, filename: ad }, function (res) {
                 var le = chrome.runtime.lastError;   // okunmazsa konsol uyarisi
-                btn.__busy = false; btn.disabled = false;
+                btn.__busy = false; btn.classList.remove('x-gx-xvid-busy');
                 var ok = !le && res && res.status === 'success';
-                if (span) span.textContent = ok ? 'İndi ✓' : 'Hata';
                 try {
                     if (ok) { if (window.showToast) showToast('Video indiriliyor: ' + ad + '.mp4', 'success'); }
                     else { if (window.showToast) showToast('Video inmedi: ' + ((le && le.message) || (res && res.message) || 'bilinmeyen hata'), 'danger'); }
                 } catch (e) {}
-                setTimeout(function () { try { if (span) span.textContent = 'Video'; } catch (e) {} }, 2200);
+                try { btn.style.color = ok ? '#00ba7c' : '#f4212e'; setTimeout(function () { try { btn.style.color = ''; } catch (e) {} }, 1600); } catch (e) {}
             });
         } catch (e) {
-            btn.__busy = false; btn.disabled = false; if (span) span.textContent = 'Video';
+            btn.__busy = false; btn.classList.remove('x-gx-xvid-busy');
             try { if (window.showToast) showToast('Video indirilemedi: ' + (e && (e.message || e)), 'danger'); } catch (e2) {}
         }
     }
