@@ -112,10 +112,11 @@
   // video_info.variants bulununca _gxVideoMap[id] = en iyi mp4.
   function _gxHarvest(obj, depth, inheritedId) {
     if (!obj || typeof obj !== 'object' || depth > 22) return;
+    // SADECE rest_id = TWEET id. (media objesinin kendi id_str'i = medya id -> tweet id'yi
+    // ezmesin; yoksa harita medya id'siyle anahtarlanir ve /status/<tweetId> ile eslesmez.)
     var myId = inheritedId;
     try {
       if (obj.rest_id && /^\d+$/.test(String(obj.rest_id))) myId = String(obj.rest_id);
-      else if (obj.id_str && /^\d+$/.test(String(obj.id_str))) myId = String(obj.id_str);
     } catch (e) {}
     try {
       if (obj.video_info && obj.video_info.variants) {
