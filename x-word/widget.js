@@ -1896,8 +1896,24 @@
                     // [X TESTID GÖÇÜ - YEŞİL SINIR] Odak'ın etkileşim satırı (role="group") = alt içerik sınırı çapası.
                     // role="group" testid göçünde SAĞ KALDI. Odak kırpması grup ÜSTÜNDE biter (etkileşim+yanıt kutusu
                     // dışarıda). ⚠ATALAR etkileşimini KORUR (yukarıda footer-gizleme atlandı -> doğal haliyle girer).
+                    // [VİDEO TRIM FIX] ⚠İLK role=group'u almak videolu tweette HATALI: video oynatıcısının
+                    // kontrol grubu (role=group) etkileşim çubuğundan ÖNCE gelebilir -> trim videonun ÜSTÜNDEN keser
+                    // (video+tarih+etkileşim SS'e girmez). Oturma-bekle videoya yüklenme zamanı tanıyınca grup belirir
+                    // = "ilk defa" regresyonu. DOĞRU grup = EN ALTTAKİ (etkileşim çubuğu), nested alıntı grubu HARİÇ.
+                    // Normal tweette tek grup -> ilk=son -> davranış DEĞİŞMEZ.
+                    var _engGrubu = function (el) {
+                        try {
+                            var gs = el.querySelectorAll('[role="group"]'), best = null, bestTop = -Infinity;
+                            for (var _gi = 0; _gi < gs.length; _gi++) {
+                                if (gs[_gi].closest('article') !== el) continue;   // nested alıntının grubunu ALMA
+                                var _gtp = gs[_gi].getBoundingClientRect().top;
+                                if (_gtp > bestTop) { bestTop = _gtp; best = gs[_gi]; }   // en ALTTAKİ = etkileşim
+                            }
+                            return best || el.querySelector('[role="group"]');
+                        } catch (e) { try { return el.querySelector('[role="group"]'); } catch (_) { return null; } }
+                    };
                     var _grpOdak = null;
-                    try { _grpOdak = element.querySelector('[role="group"]'); } catch (e) {}
+                    try { _grpOdak = _engGrubu(element); } catch (e) {}
 
                     // [X TESTID GÖÇÜ - GERÇEK BOŞLUK] Kullanıcı tespiti: X her tweet'i 12px/16px PADDING'Lİ sarmalayıcıya
                     // (çoğu role="link", 598px = article+32) sarıyor. article'ın kendisi pad:0. O yüzden kırpmayı ARTICLE
@@ -2141,7 +2157,9 @@
                         // -> footer kırpılmaz (etkileşim+yanıt kutusu SS'e girer). A1 element'i tazeliyor ama REFLERİ değil.
                         // 2094-2134 arası await YOK -> r.top canlı; refleri CANLI element'ten yeniden sorgula (tutarlı ölçüm).
                         var _canli = function (el) { try { return el && document.contains(el); } catch (e) { return false; } };
-                        var _grpLive = _canli(_grpOdak) ? _grpOdak : element.querySelector('[role="group"]');
+                        var _grpLive = _canli(_grpOdak) ? _grpOdak : _engGrubu(element);   // [VİDEO TRIM FIX] fallback de EN ALTTAKİ grup
+                        // [TANI] videolu tweette birden çok role=group olabilir -> hangisi seçildi, kaç grup var?
+                        try { var _allG = element.querySelectorAll('[role="group"]'); if (_allG.length > 1) printLog('[GX Trim] role=group x' + _allG.length + ' secilenTop=' + (_grpLive ? Math.round(_grpLive.getBoundingClientRect().top - r.top) : '?') + ' rH=' + Math.round(r.height)); } catch (e) {}
                         var _timeLive = _canli(timeEl) ? timeEl : null;
                         if (!_timeLive) {
                             var _tt2 = element.querySelectorAll('time'); _timeLive = _tt2.length ? _tt2[_tt2.length - 1] : null;
