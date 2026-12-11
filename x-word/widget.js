@@ -1723,7 +1723,25 @@
                 }
 
                 try {
-                    xGxButonlariGizle();   // [GÖRÜNTÜX İLE RAPORLA] profil/tweet SS'inde butonumuz görünmesin (finally'de geri açılır)
+                    // [TİTREME FIX] ⚠Kullanıcı: SS sırasında tweet butonu (mavi=eklenmemiş / yeşil=.x-gx-ok eklenmiş;
+                    // ikisi de .x-gx-tw-btn) saliselik kayboluyordu. Kök: eski xGxButonlariGizle TÜM sayfaya display:none
+                    // -> reflow'lu sayfa-geneli göz kırpması. Oysa captureTab yalnız viewport'u alıp cropScreenshot
+                    // etkileşim çubuğunun ÜSTÜNE kırpar; butonlar çubukta -> kırpma dışı. FIX: yalnız KIRPMA BÖLGESİ
+                    // içindeki butonları gizle. Bölge = (rangeTop varsa ebeveynden) odak tweet'in etkileşim çubuğu
+                    // ÜSTÜNE kadar (tamYukseklik'te tüm element). Normal yakalamada buton bölge DIŞI -> hiç gizlenmez.
+                    var _gizleBolge = null;
+                    try {
+                        var _elR = element.getBoundingClientRect();
+                        var _topR = (opts.rangeTop && opts.rangeTop.getBoundingClientRect) ? opts.rangeTop.getBoundingClientRect() : _elR;
+                        var _botY = _elR.bottom;
+                        if (!opts.tamYukseklik) {
+                            var _grps = element.querySelectorAll('[role="group"]'), _gTop = null;
+                            for (var _gi = 0; _gi < _grps.length; _gi++) { if (_grps[_gi].closest('article') === element) { var _gt = _grps[_gi].getBoundingClientRect().top; if (_gTop === null || _gt > _gTop) _gTop = _gt; } }
+                            if (_gTop !== null && _gTop > _topR.top) _botY = _gTop;   // etkileşim çubuğunun ÜSTÜ = kırpma sınırı
+                        }
+                        _gizleBolge = { top: Math.min(_topR.top, _elR.top), left: Math.min(_topR.left, _elR.left), right: Math.max(_topR.right, _elR.right), bottom: _botY };
+                    } catch (e) { _gizleBolge = null; }
+                    xGxButonlariGizle(_gizleBolge);   // [GÖRÜNTÜX İLE RAPORLA] yalnız kırpma bölgesindeki butonumuz gizlenir (bölge yoksa küresel fallback)
                     if (isInstagram) {
                         // Faz IG-1 (sade no-zoom): iki-sütun kırpması widget'ın üzerine binebildiğinden, widget'ı
                         // YOK ETMEDEN görünmez yap (visibility:hidden -> reflow/flaş yok), yakalama sonrası geri aç.
@@ -7097,9 +7115,24 @@
     }
     // Profil kartı / tweet ekran görüntüsü alınırken butonumuz SS'e girmesin: captureArticle
     // başında display:none (akış içi -> boşluk bırakmaz), finally'de geri. Tek seferlik (stitch bozulmaz).
-    function xGxButonlariGizle() {
+    function xGxButonlariGizle(bolgeRect) {
         window.__xGxCaptureAktif = true;   // poller'ları duraklat (yakalama sırasında taze buton enjekte etme)
-        try { document.querySelectorAll('.x-gx-rapor-btn, .x-gx-tw-btn, .x-gx-ig-btn').forEach((b) => b.classList.add('x-gx-gizli')); } catch (e) {}
+        // [TİTREME FIX] bolgeRect verilirse YALNIZ kırpma bölgesine giren butonları gizle -> kırpma dışı (etkileşim
+        // çubuğundaki) butonlar canlı sayfada kaybolmaz (sayfa geneli göz kırpması YOK). bolgeRect yoksa eski küresel
+        // davranış (güvenli fallback). [[profil-tarama-tam-ekran-cop]]
+        try {
+            var _btns = document.querySelectorAll('.x-gx-rapor-btn, .x-gx-tw-btn, .x-gx-ig-btn');
+            for (var _bi = 0; _bi < _btns.length; _bi++) {
+                var _b = _btns[_bi];
+                if (bolgeRect) {
+                    var _r = _b.getBoundingClientRect();
+                    if (_r.width === 0 && _r.height === 0) continue;   // zaten gizli/çizilmiyor
+                    var _disinda = _r.bottom < bolgeRect.top || _r.top > bolgeRect.bottom || _r.right < bolgeRect.left || _r.left > bolgeRect.right;
+                    if (_disinda) continue;   // kırpma bölgesi DIŞI -> gizleme (titreme yok, leak yok çünkü çıktıya girmez)
+                }
+                _b.classList.add('x-gx-gizli');
+            }
+        } catch (e) {}
         // [SS'TE POPUP OLMASIN] KURŞUN-GEÇİRMEZ: yakalama boyunca <html>'e sınıf ekle; CSS !important ile
         // HER #x-gx-ov (mevcut VEYA yakalama penceresinde geç oluşan) display:none olur. + inline yedek.
         try { document.documentElement.classList.add('x-gx-capturing'); } catch (e) {}
