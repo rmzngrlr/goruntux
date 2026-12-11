@@ -5225,7 +5225,6 @@
                 white-space:nowrap; z-index:99999; box-shadow:0 2px 12px rgba(0,0,0,.45); align-items:center; gap:10px; }
             .x-gx-nav.collapsed.scanning:hover .x-gx-nav-pop,
             .x-gx-nav.collapsed.outdated:hover .x-gx-nav-pop{ display:flex; }
-            .x-gx-nav-pop .pop-cancel{ border:none; border-radius:9999px; background:#e0245e; color:#fff; width:26px; height:26px; cursor:pointer; flex:0 0 auto; }
             /* PROFİL SEÇENEK satırları (#x-gx-card 'secim' modu içinde; rapor/takvim ile TEK popup). */
             .x-gx-secler{ display:flex; flex-direction:column; gap:2px; margin:6px 0 2px; }
             .x-gx-pp-opt{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:transparent; border:none;
@@ -5281,7 +5280,7 @@
             +   '<span id="x-gx-nav-ekle" class="x-gx-nav-ekle x-gx-ssbtn" role="button" tabindex="0" aria-label="Bu paylaşımı GörüntüX Raporu\'na ekle!"><span class="x-gx-tw-ic"><svg width="25" height="25" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M16 11.5v9M11.5 16h9"/></g></svg></span><span class="x-gx-nav-ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"></circle><circle class="fil" cx="20" cy="20" r="16" stroke-dasharray="100.53" stroke-dashoffset="100.53"></circle></svg></span><span class="x-gx-nav-cnt">0/0</span><span class="x-gx-rec-sayac"></span><span class="x-gx-tw-tip x-gx-nav-tip">Bu paylaşımı GörüntüX Raporu\'na ekle!</span></span>'
             +   '<button type="button" class="x-gx-nav-cancel" aria-label="Taramayı durdur">✕</button>'
             + '</span>'
-            + '<span class="x-gx-nav-pop"><span class="pop-msg"></span><button type="button" class="pop-cancel" aria-label="Taramayı durdur">✕</button></span>';
+            + '<span class="x-gx-nav-pop"><span class="pop-msg"></span></span>';   // [DURDUR SADELEŞTİR] popover durdur butonu KALDIRILDI (gereksiz); yeşil buton yanındaki .x-gx-nav-cancel yeterli
         a.addEventListener('click', function (ev) {
             ev.preventDefault(); ev.stopPropagation();
             if (a.classList.contains('outdated')) { xNavGuncellemeAc(); return; }
@@ -5300,7 +5299,7 @@
             }
         };
         var cx1 = a.querySelector('.x-gx-nav-cancel'); if (cx1) cx1.addEventListener('click', _fwd);
-        var cx2 = a.querySelector('.pop-cancel'); if (cx2) cx2.addEventListener('click', _fwd);
+        // [DURDUR SADELEŞTİR] .pop-cancel (popover durdur) kaldırıldı -> binding yok. Durdur = yeşil buton yanı (cx1) + panel/dock.
         var ekle = a.querySelector('#x-gx-nav-ekle');
         if (ekle) {
             // Tooltip span'ini <html>'e TAŞI (transform'lu ata = hapis+kırpma; bkz CSS notu). Referansı
