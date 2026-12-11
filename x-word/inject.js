@@ -89,28 +89,15 @@
   setInterval(tagTweets, 300);
 
   // ==========================================================================
-  // [GX VIDEO] Video tweet'lerinin GERCEK indirilebilir mp4 URL'sini React Fiber
-  // tweetData'sindan oku (extended_entities.media[].video_info.variants -> en yuksek
-  // bitrate mp4) ve makaleye data-gx-video olarak yaz. widget.js (isolated world)
-  // bu attribute'u okuyup "Videoyu Indir" butonu kurar -> chrome.downloads (SUNUCUSUZ).
-  // tagTweets'in olu testid'inden BAGIMSIZ: bare <article> + fiber -> regresyon yok.
+  // [GX VIDEO] X artik Relay/GraphQL kullaniyor: article fiber'indaki memoizedProps.tweet
+  // MASKELI bir fragment ref (__fragments/__id) -> video_info fiber'dan OKUNAMAZ. Bu yuzden
+  // AG KANCASI: fetch + XHR GraphQL yanitlarini tarayip video_info.variants'tan en yuksek
+  // bitrate mp4'u en yakin tweet id'siyle topla (_gxVideoMap); sonra makaleleri /status/<id>
+  // linkinden esleyip data-gx-video yaz. widget.js (isolated) o attribute'tan buton kurar.
+  // SUNUCUSUZ; Relay-maskesine ve testid'e bagimli degil -> dayanikli.
   // ==========================================================================
-  function _gxFiberTweet(article) {
-    try {
-      var key = Object.keys(article).find(function (k) {
-        return k.indexOf('__reactProps$') === 0 || k.indexOf('__reactFiber$') === 0 || k.indexOf('__reactContainer$') === 0;
-      });
-      if (!key) return null;
-      var curr = article[key], td = null, guard = 0;
-      while (curr && guard < 160) {
-        if (curr.memoizedProps && curr.memoizedProps.tweet) { td = curr.memoizedProps.tweet; break; }
-        if (curr.props && curr.props.tweet) { td = curr.props.tweet; break; }
-        curr = curr.return; guard++;
-        if (curr && curr.type === 'body') break;
-      }
-      return td;
-    } catch (e) { return null; }
-  }
+  var _gxVideoMap = {};   // tweetId -> en iyi mp4 url
+  try { window.__gxVideoMap = _gxVideoMap; } catch (e) {}   // teshis: konsoldan Object.keys(__gxVideoMap).length
   function _gxBestMp4(variants) {
     var best = null, bb = -1;
     try {
@@ -121,48 +108,89 @@
     } catch (e) {}
     return best;
   }
-  function _gxVideoAra(td) {
-    var kaynaklar = [];
-    if (td) { kaynaklar.push(td); if (td.retweeted_status) kaynaklar.push(td.retweeted_status); if (td.quoted_status) kaynaklar.push(td.quoted_status); }
-    for (var s = 0; s < kaynaklar.length; s++) {
-      var src = kaynaklar[s];
-      var ent = (src.extended_entities || src.entities || {});
-      var media = ent.media || [];
-      for (var m = 0; m < media.length; m++) {
-        if (media[m] && media[m].video_info && media[m].video_info.variants) {
-          var u = _gxBestMp4(media[m].video_info.variants);
-          if (u) return { url: u, id: (src.id_str || td.id_str || ''), user: ((src.user && src.user.screen_name) || (td.user && td.user.screen_name) || '') };
-        }
+  // GraphQL JSON'u ozyinelemeli tara; en yakin ata id'sini (rest_id/id_str) tasiyarak
+  // video_info.variants bulununca _gxVideoMap[id] = en iyi mp4.
+  function _gxHarvest(obj, depth, inheritedId) {
+    if (!obj || typeof obj !== 'object' || depth > 22) return;
+    var myId = inheritedId;
+    try {
+      if (obj.rest_id && /^\d+$/.test(String(obj.rest_id))) myId = String(obj.rest_id);
+      else if (obj.id_str && /^\d+$/.test(String(obj.id_str))) myId = String(obj.id_str);
+    } catch (e) {}
+    try {
+      if (obj.video_info && obj.video_info.variants) {
+        var u = _gxBestMp4(obj.video_info.variants);
+        if (u && myId) _gxVideoMap[myId] = u;
       }
+    } catch (e) {}
+    if (Array.isArray(obj)) {
+      for (var a = 0; a < obj.length; a++) { try { var va = obj[a]; if (va && typeof va === 'object') _gxHarvest(va, depth + 1, myId); } catch (e) {} }
+    } else {
+      for (var k in obj) { try { var v = obj[k]; if (v && typeof v === 'object') _gxHarvest(v, depth + 1, myId); } catch (e) {} }
     }
-    return null;
   }
-  function tagVideos() {
+  function _gxTryParseText(text) { try { _gxHarvest(JSON.parse(text), 0, null); } catch (e) {} }
+  // fetch kancasi: yanit KLONLANIR (X'in kendi okumasina dokunmaz), orijinal promise aynen doner.
+  try {
+    var _origFetch = window.fetch;
+    if (_origFetch) {
+      window.fetch = function () {
+        var p = _origFetch.apply(this, arguments);
+        try {
+          p.then(function (res) {
+            try {
+              var u = (res && res.url) || '';
+              if (u.indexOf('/graphql/') >= 0 || u.indexOf('/i/api/') >= 0) { res.clone().text().then(_gxTryParseText).catch(function () {}); }
+            } catch (e) {}
+          }).catch(function () {});
+        } catch (e) {}
+        return p;
+      };
+    }
+  } catch (e) {}
+  // XHR kancasi (yedek: fetch kullanmayan istekler icin)
+  try {
+    var _origOpen = XMLHttpRequest.prototype.open;
+    var _origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) { try { this.__gxUrl = u; } catch (e) {} return _origOpen.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () {
+      try {
+        var xhr = this;
+        this.addEventListener('load', function () {
+          try {
+            var u = xhr.__gxUrl || '';
+            if (u.indexOf('/graphql/') >= 0 || u.indexOf('/i/api/') >= 0) {
+              if (xhr.responseType === 'json' && xhr.response) _gxHarvest(xhr.response, 0, null);
+              else if (xhr.responseType === '' || xhr.responseType === 'text') _gxTryParseText(xhr.responseText);
+            }
+          } catch (e) {}
+        });
+      } catch (e) {}
+      return _origSend.apply(this, arguments);
+    };
+  } catch (e) {}
+  // Makaleleri /status/<id> linkiyle _gxVideoMap'e esle -> data-gx-video (widget.js okur).
+  function _gxTagByMap() {
     try {
       var arts = document.getElementsByTagName('article');
       for (var i = 0; i < arts.length; i++) {
         var a = arts[i];
         try {
-          var td = _gxFiberTweet(a);
-          if (!td) continue;   // fiber hazir degil -> sonraki tick dene
-          var vid = '';
-          try { vid = (td.retweeted_status && td.retweeted_status.id_str) || td.id_str || ''; } catch (e) {}
-          // Ayni makale ayni tweet'e hala bagliysa + islendiyse atla (recycle-guvenli; id degisince yeniden ayikla).
-          if (a.getAttribute('data-gx-vid-id') === vid && a.hasAttribute('data-gx-vid-done')) continue;
-          var r = _gxVideoAra(td);
-          a.setAttribute('data-gx-vid-done', '1');
-          a.setAttribute('data-gx-vid-id', vid);
-          if (r && r.url) {
-            a.setAttribute('data-gx-video', r.url);
-            if (r.user) a.setAttribute('data-gx-video-user', r.user);
-            a.setAttribute('data-gx-video-id', r.id || vid || '');
-          } else {
-            a.removeAttribute('data-gx-video');
-            a.removeAttribute('data-gx-video-user');
+          if (a.getAttribute('data-gx-video')) continue;   // zaten etiketli
+          var links = a.querySelectorAll('a[href*="/status/"]');
+          var url = null, vid = null, user = null;
+          for (var l = 0; l < links.length; l++) {
+            var mm = (links[l].getAttribute('href') || '').match(/\/([^\/]+)\/status\/(\d+)/);
+            if (mm && _gxVideoMap[mm[2]]) { url = _gxVideoMap[mm[2]]; vid = mm[2]; user = mm[1]; break; }
+          }
+          if (url) {
+            a.setAttribute('data-gx-video', url);
+            a.setAttribute('data-gx-video-id', vid);
+            if (user && user !== 'i' && user !== 'web') a.setAttribute('data-gx-video-user', user);
           }
         } catch (e) {}
       }
     } catch (e) {}
   }
-  setInterval(tagVideos, 500);
+  setInterval(_gxTagByMap, 600);
 })();
