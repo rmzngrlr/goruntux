@@ -6709,6 +6709,7 @@
         // [HEMEN YAZ] yakalama -> HEMEN addPool (biriktirme/son-patlama yok -> panel oto-kayıt yarışı azalır,
         // kayıp azalır). _sirali = eklenen {link,dateMs}; sonda TEK reorder ESKİ->YENİ. _profilKartLink = sıra başı.
         var _sirali = [], _profilKartLink = 'https://x.com/' + handle, eklendi = 0, hata = 0, duplicate = 0;
+        var _profilAd = '';   // [RT BANNER] profil sahibinin görünen adı (profil kartı adımında set) -> sentetik RT banner metni
         var _bazLinks = []; try { _bazLinks = await getPoolLinks(); } catch (e) {}   // tarama ÖNCESİ havuz (açık rapor öğeleri korunur)
         var toplamT = toplam + 1;   // [PROFİL KARTI SAYILSIN] profil kartı da bir adım -> toplam = N öğe + 1
         // 1) PROFİL KARTI (en üst) — halkada SAYILAN ilk adım olarak görünür (0/T -> alınınca 1/T)
@@ -6718,6 +6719,7 @@
             var pc = xPrimaryCol();   // [X TESTID GÖÇÜ] testid'siz sütun bulucu
             if (pc) {
                 var _t = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _m = _t.match(/^(.+?)\s*\(@[^)]+\)/); var _ad = (_m && _m[1]) ? _m[1].trim() : '';
+                _profilAd = _ad || '';   // [RT BANNER] sentetik "yeniden gönderdi" için sakla
                 var pb = _ad ? (_ad + ' (@' + handle + ')') : ('@' + handle);
                 pc.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(450);
                 var pss = await zamanAsimi(_cap(pc), YAKALA_TO);
@@ -6802,6 +6804,35 @@
                             // [KOPUK DÜĞÜM refind] RT/tekil (_cap): yakalama aninda detArt koparsa captureArticle taze
                             // düğümü odakArticle(secId) ile yeniden bulur -> tam-ekran cöp yerine dogru kirpma.
                             var _rebul = function () { return odakArticle(secId); };
+                            // [RT BANNER SENTETİK FIX] ONAYLI kök-neden: tweet HEM RT'li HEM yanıtlıysa (kullanıcı:
+                            // Erdoğan tweeti mahajansi tarafından hem RT hem yanıt), detay sayfası YANIT-THREAD
+                            // gösterip "yeniden gönderdi" banner'ını bastırıyor -> RT, raporda kendi-paylaşımı gibi
+                            // görünüyor (diğer sadece-RT'lerde banner var). RT olduğunu (secInfo.tip==='rt') + RT-edeni
+                            // (profil sahibi _profilAd) BİLİYORUZ -> banner yoksa yakalama bölgesinin (padded wrap)
+                            // TEPESİNE sentetik banner ekle. history.back() ile çıkılacağı için kalıcı değil.
+                            // Bayrak x_rt_banner_sentetik='0' -> kapalı. [[profil-tarama-tam-ekran-cop]]
+                            try {
+                                var _rtBannerAcik = true; try { if (localStorage.getItem('x_rt_banner_sentetik') === '0') _rtBannerAcik = false; } catch (e) {}
+                                if (_rtBannerAcik && secInfo && secInfo.tip === 'rt') {
+                                    var _rtWrap = (function () { try { var p = detArt.parentElement; while (p && p !== document.body) { var cs = getComputedStyle(p); if (parseFloat(cs.paddingLeft) > 0 || parseFloat(cs.paddingTop) > 0) return p; p = p.parentElement; } } catch (e) {} return null; })() || detArt;
+                                    var _rtVar = /yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test((_rtWrap.innerText || '').slice(0, 120));
+                                    if (!_rtVar) {
+                                        var _rtAd = _profilAd || ('@' + handle);
+                                        var _rtB = document.createElement('div');
+                                        _rtB.setAttribute('data-gx-rt-banner', '1');
+                                        _rtB.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 16px 2px 44px;color:#536471;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;line-height:16px;box-sizing:border-box;';
+                                        var _rtIc = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                                        _rtIc.setAttribute('viewBox', '0 0 24 24'); _rtIc.setAttribute('width', '15'); _rtIc.setAttribute('height', '15'); _rtIc.setAttribute('fill', '#536471'); _rtIc.style.flex = '0 0 15px';
+                                        var _rtPt = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                                        _rtPt.setAttribute('d', 'M4.75 3.79l4.603 4.3-1.706 1.82L6 8.38v7.37c0 .97.784 1.75 1.75 1.75H13V20H7.75c-2.347 0-4.25-1.9-4.25-4.25V8.38L1.853 9.91.147 8.09l4.603-4.3zm11.5 2.21H11V4h5.25c2.347 0 4.25 1.9 4.25 4.25v7.37l1.647-1.53 1.706 1.82-4.603 4.3-4.603-4.3 1.706-1.82L18 15.62V8.25c0-.97-.784-1.75-1.75-1.75z');
+                                        _rtIc.appendChild(_rtPt);
+                                        var _rtSp = document.createElement('span'); _rtSp.textContent = _rtAd + ' yeniden gönderdi';
+                                        _rtB.appendChild(_rtIc); _rtB.appendChild(_rtSp);
+                                        _rtWrap.insertBefore(_rtB, _rtWrap.firstChild);
+                                        printLog('[GX RT banner] sentetik eklendi: ' + _rtAd + ' yeniden gönderdi (' + secId + ')');
+                                    } else { printLog('[GX RT banner] native banner VAR, sentetik atlandı (' + secId + ')'); }
+                                }
+                            } catch (e) {}
                             var ss = (secInfo.tip === 'yorum' && typeof _capYanit === 'function') ? (await zamanAsimi(_capYanit(detArt, allArts, _rebul), YAKALA_TO)) : (await zamanAsimi(_cap(detArt, { refind: _rebul }), YAKALA_TO));
                             if (ss === '__TO__') { ss = ''; yakalaToKurtar(); printLog('[GX Tıkla] kart ' + secId + ' YAKALAMA ZAMAN AŞIMI'); }
                             // [HEMEN YAZ] SS alınır alınmaz rapora (havuza) yaz — biriktirme yok.
