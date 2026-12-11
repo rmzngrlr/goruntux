@@ -6872,9 +6872,18 @@
                 } catch (e) { printLog('[GX Tıkla] kart ' + secId + ' hata: ' + (e && e.message)); try { if (/\/status\//.test(location.href)) { history.back(); await sleep(1200); } } catch (_) {} }
                 xProfilDockIlerleme(1 + eklendi + duplicate, toplamT, 'Yakalandı + rapora yazıldı…');   // +1 = profil kartı (hemen-yaz)
             } else {
+                // [DERİN SCROLL FIX] ⚠Kullanıcı: dar aralık (yalnız 10 Ara) tararken üstteki çok sayıda 11 Ara
+                // içeriği arasında TAKILDI, 10 Ara'ya inemedi. Kök: X timeline'ı VİRTUALİZE eder -> aşağı kayınca
+                // üstteki DOM düğümlerini geri dönüştürür, scrollHeight SABİT (hatta azalır) kalabilir -> eski
+                // "h<=oncekiH -> bosTur++" daha DİPTE olmadığımız halde boş tur sayıp 6'da PES ediyordu. FIX:
+                // ilerleme = sayfa büyüdü VEYA gerçekten aşağı kaydık (scrollY arttı). İkisi de yoksa (gerçek dip)
+                // boş tur say. Böylece hedefe (10 Ara) inene dek kaydırmaya devam eder.
+                var _bY = window.scrollY || window.pageYOffset || 0;
                 window.scrollBy(0, Math.round(window.innerHeight * 0.85)); await sleep(600);
                 var h = document.documentElement.scrollHeight;
-                if (h <= oncekiH) { bosTur++; if (bosTur >= 6) break; } else { bosTur = 0; oncekiH = h; }
+                var _aY = window.scrollY || window.pageYOffset || 0;
+                if (h > oncekiH || _aY > _bY + 5) { bosTur = 0; if (h > oncekiH) oncekiH = h; }
+                else { bosTur++; if (bosTur >= 8) { printLog('[GX Tıkla] DİP: ' + Object.keys(done).length + '/' + toplam + ' işlendi, daha fazla içerik yok -> dur'); break; } }
             }
         }
         // 3) [HEMEN YAZ] Öğeler zaten yakalandıkça havuza yazıldı (yukarıda). SON: havuzu dateMs'e göre ESKİ->YENİ
