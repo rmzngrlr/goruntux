@@ -2182,7 +2182,6 @@
                         var _canli = function (el) { try { return el && document.contains(el); } catch (e) { return false; } };
                         var _grpLive = _canli(_grpOdak) ? _grpOdak : _engGrubu(element);   // [VİDEO TRIM FIX] fallback de EN ALTTAKİ grup
                         // [TANI] videolu tweette birden çok role=group olabilir -> hangisi seçildi, kaç grup var?
-                        try { var _allG = element.querySelectorAll('[role="group"]'); if (_allG.length > 1) printLog('[GX Trim] role=group x' + _allG.length + ' secilenTop=' + (_grpLive ? Math.round(_grpLive.getBoundingClientRect().top - r.top) : '?') + ' rH=' + Math.round(r.height)); } catch (e) {}
                         var _timeLive = _canli(timeEl) ? timeEl : null;
                         if (!_timeLive) {
                             var _tt2 = element.querySelectorAll('time'); _timeLive = _tt2.length ? _tt2[_tt2.length - 1] : null;
@@ -6866,7 +6865,6 @@
                                     } catch (e) {}
                                 }
                                 if (_unc) await sleep(140);   // reflow payı
-                                printLog('[GX Kalite] oturmaH=' + _settleH + ' clampKaldirilan=' + _unc);
                             } catch (e) {}
                             // [X TESTID GÖÇÜ] çıplak article SAĞ KENAR ÇUBUĞU (Alakalı kişiler/Neler oluyor) +
                             // alıntı-iç article'ları da kapsar -> _capYanit bölgesi TÜM SAYFAYA taşıyordu (hatalı
@@ -6875,24 +6873,6 @@
                             // [KOPUK DÜĞÜM refind] RT/tekil (_cap): yakalama aninda detArt koparsa captureArticle taze
                             // düğümü odakArticle(secId) ile yeniden bulur -> tam-ekran cöp yerine dogru kirpma.
                             var _rebul = function () { return odakArticle(secId); };
-                            // [RT NATIVE BANNER TANI] Kullanıcı kararı: SENTETİK İSTEMİYOR; native "yeniden gönderdi"
-                            // varsa gösterilsin (native olduğundan emin). Bu RT'de native yakalanmadıysa, muhtemelen
-                            // yakalama bölgesinin (padded wrap) ÜSTÜNDE/DIŞINDA kalıyor. Konumunu logla ki yakalamayı
-                            // yukarı genişleten DOĞRU fix'i kurayım (sentetik ekleme YOK). [[profil-tarama-tam-ekran-cop]]
-                            try {
-                                if (secInfo && secInfo.tip === 'rt') {
-                                    var _pw = (function () { try { var p = detArt.parentElement; while (p && p !== document.body) { var cs = getComputedStyle(p); if (parseFloat(cs.paddingLeft) > 0 || parseFloat(cs.paddingTop) > 0) return p; p = p.parentElement; } } catch (e) {} return null; })() || detArt;
-                                    var _bn = null, _cands = document.querySelectorAll('span,div');
-                                    for (var _bi = 0; _bi < _cands.length; _bi++) {
-                                        var _tx = (_cands[_bi].textContent || '');
-                                        if (/yeniden\s+(gönder|yayınla)|reposted|retweeted/i.test(_tx) && _tx.length < 60 && _cands[_bi].querySelectorAll('*').length < 14) { _bn = _cands[_bi]; break; }
-                                    }
-                                    if (_bn) {
-                                        var _bnTop = Math.round(_bn.getBoundingClientRect().top), _pwTop = Math.round(_pw.getBoundingClientRect().top), _daTop = Math.round(detArt.getBoundingClientRect().top);
-                                        printLog('[GX RT native] banner VAR "' + (_bn.textContent || '').replace(/\s+/g, ' ').slice(0, 40) + '" bTop=' + _bnTop + ' padWrapTop=' + _pwTop + ' detArtTop=' + _daTop + ' -> ' + (_bnTop < _pwTop - 2 ? 'YUKARIDA(yakalama DISI)' : 'ICERIDE') + ' | icinde:' + (_pw.contains(_bn) ? 'padWrap' : (detArt.contains(_bn) ? 'detArt' : 'DISARDA')));
-                                    } else { printLog('[GX RT native] banner YOK (detay sayfasinda "yeniden gonderdi" metni bulunamadi) (' + secId + ')'); }
-                                }
-                            } catch (e) {}
                             var ss = (secInfo.tip === 'yorum' && typeof _capYanit === 'function') ? (await zamanAsimi(_capYanit(detArt, allArts, _rebul), YAKALA_TO)) : (await zamanAsimi(_cap(detArt, { refind: _rebul }), YAKALA_TO));
                             if (ss === '__TO__') { ss = ''; yakalaToKurtar(); printLog('[GX Tıkla] kart ' + secId + ' YAKALAMA ZAMAN AŞIMI'); }
                             // [HEMEN YAZ] SS alınır alınmaz rapora (havuza) yaz — biriktirme yok.
@@ -7071,7 +7051,6 @@
                         break;
                     }
                     if (!isReply && _prevAuth && _prevAuth !== handle && !_prevIsRT) isReply = true;
-                    printLog('[GX Hasat tip] ' + id + ' tip=' + (isReply ? 'yorum' : 'paylasim') + ' rAttr=' + (a.getAttribute('data-is-reply') || '-') + ' rTxt=' + (/yanıt olarak|replying to/i.test(a.innerText || '')) + ' prevAuth=' + (_prevAuth || '-') + ' sameLi=' + _prevSameLi + ' prevRT=' + _prevIsRT + ' head="' + (a.innerText || '').replace(/\s+/g, ' ').slice(0, 40) + '"');
                 }
                 // [PROFİL-DIŞI BAĞLAM ATLA] Yorumun cevap verdiği PARENT tweet (başkasının, akışta bağlam olarak
                 // görünen) ayrı öğe sayılmasın. Tut: profilin KENDİ içeriği (author==handle) VEYA RT'si (isRT).
@@ -7177,7 +7156,6 @@
         } catch (e) {}
         // [GX Titreme TANI] gizlenen buton + nav/dock sayısı. (Kök-neden bulundu: nav genel sticky gizlemesine
         // takılıyordu; artık muaf + yalnız bölge içinde gizlenir.)
-        try { printLog('[GX Gizle] url=' + (location.pathname || '') + ' bolge=' + (bolgeRect ? 'var' : 'YOK') + ' btn=' + _gizlenenler.length + '/' + _toplamBtn + ' nav=' + _navGizlendi); } catch (e) {}
         // [SS'TE POPUP OLMASIN] KURŞUN-GEÇİRMEZ: yakalama boyunca <html>'e sınıf ekle; CSS !important ile
         // HER #x-gx-ov (mevcut VEYA yakalama penceresinde geç oluşan) display:none olur. + inline yedek.
         try { document.documentElement.classList.add('x-gx-capturing'); } catch (e) {}
