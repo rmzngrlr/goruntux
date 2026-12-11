@@ -1980,6 +1980,11 @@
                         // Twitter/X: Sadece viewport tepesindeki küçük sticky/fixed elemanları (üst bar vb.) gizle
                         document.querySelectorAll('*').forEach(el => {
                             try {
+                                // [TİTREME FIX] ⚠Kök-neden: nav overlay'imiz (#x-gx-nav-host, body-fixed @ top~10 h~50)
+                                // bu genel koşula (top<=15, h<100) uyup her SS'te display:none olup geri geliyordu
+                                // (mavi logo + yeşil "+"/halka titremesi; yatay konum umursanmıyordu). Kendi UI'mızı
+                                // bu döngüden MUAF tut; gerekiyorsa (kırpma bölgesine girerse) aşağıda ayrıca gizlenir.
+                                if (el.id === 'x-gx-nav-host' || el.id === 'x-downloader-widget' || (el.closest && el.closest('#x-gx-nav-host, #x-downloader-widget'))) return;
                                 const style = window.getComputedStyle(el);
                                 if (style.position === 'fixed' || style.position === 'sticky') {
                                     const rect = el.getBoundingClientRect();
@@ -7151,9 +7156,28 @@
                 try { _gizlenenler.push((_b.className || '').replace(/x-gx-gizli/g, '').replace(/\s+/g, '.').replace(/^\.|\.$/g, '')); } catch (e) {}
             }
         } catch (e) {}
-        // [GX Titreme TANI] SS öncesi HANGİ GörüntüX butonları gizlendi (titremenin kaynağı). bolge=var ise
-        // bölge-kapsamlı; gizlenen=0 ise buton titremiyor (titreme BAŞKA yerden: tik/nav/kapsama-sınıfı).
-        try { printLog('[GX Gizle] url=' + (location.pathname || '') + ' bolge=' + (bolgeRect ? 'var' : 'YOK') + ' gizlenen=' + _gizlenenler.length + '/' + _toplamBtn + (_gizlenenler.length ? (' [' + _gizlenenler.slice(0, 6).join(', ') + ']') : '')); } catch (e) {}
+        // [TİTREME FIX] Kendi nav/dock overlay'imiz (#x-gx-nav-host, #x-downloader-widget) artık genel sticky
+        // gizlemesinden MUAF. Burada YALNIZ kırpma bölgesine (bolgeRect) giriyorsa visibility:hidden ile gizle
+        // (fixed -> reflow yok) -> normalde (bölge dışı) canlı kalır, TİTREMEZ; bölge içindeyse rapora sızmaz.
+        // Restore: xGxButonlariGoster (__xGxGizliOverlay).
+        var _navGizlendi = 0;
+        try {
+            window.__xGxGizliOverlay = [];
+            if (bolgeRect) {
+                ['x-gx-nav-host', 'x-downloader-widget'].forEach(function (id) {
+                    var el = document.getElementById(id); if (!el) return;
+                    var r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0) return;
+                    var disinda = r.bottom < bolgeRect.top || r.top > bolgeRect.bottom || r.right < bolgeRect.left || r.left > bolgeRect.right;
+                    if (disinda) return;   // kırpma dışı -> gizleme (titreme yok)
+                    window.__xGxGizliOverlay.push([el, el.style.visibility]);
+                    el.style.setProperty('visibility', 'hidden', 'important');
+                    _navGizlendi++;
+                });
+            }
+        } catch (e) {}
+        // [GX Titreme TANI] gizlenen buton + nav/dock sayısı. (Kök-neden bulundu: nav genel sticky gizlemesine
+        // takılıyordu; artık muaf + yalnız bölge içinde gizlenir.)
+        try { printLog('[GX Gizle] url=' + (location.pathname || '') + ' bolge=' + (bolgeRect ? 'var' : 'YOK') + ' btn=' + _gizlenenler.length + '/' + _toplamBtn + ' nav=' + _navGizlendi); } catch (e) {}
         // [SS'TE POPUP OLMASIN] KURŞUN-GEÇİRMEZ: yakalama boyunca <html>'e sınıf ekle; CSS !important ile
         // HER #x-gx-ov (mevcut VEYA yakalama penceresinde geç oluşan) display:none olur. + inline yedek.
         try { document.documentElement.classList.add('x-gx-capturing'); } catch (e) {}
@@ -7161,6 +7185,8 @@
     }
     function xGxButonlariGoster() {
         try { document.querySelectorAll('.x-gx-rapor-btn, .x-gx-tw-btn, .x-gx-ig-btn').forEach((b) => b.classList.remove('x-gx-gizli')); } catch (e) {}
+        // [TİTREME FIX] bölge içindeyken gizlenen nav/dock overlay'i geri aç.
+        try { (window.__xGxGizliOverlay || []).forEach(function (p) { try { if (p[1]) p[0].style.visibility = p[1]; else p[0].style.removeProperty('visibility'); } catch (e) {} }); window.__xGxGizliOverlay = []; } catch (e) {}
         try { document.documentElement.classList.remove('x-gx-capturing'); } catch (e) {}
         try { var ov = document.getElementById('x-gx-ov'); if (ov) ov.style.display = ''; } catch (e) {}
         window.__xGxCaptureAktif = false;
