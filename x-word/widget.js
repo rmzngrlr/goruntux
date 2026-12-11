@@ -1735,9 +1735,8 @@
                         var _topR = (opts.rangeTop && opts.rangeTop.getBoundingClientRect) ? opts.rangeTop.getBoundingClientRect() : _elR;
                         var _botY = _elR.bottom;
                         if (!opts.tamYukseklik) {
-                            var _grps = element.querySelectorAll('[role="group"]'), _gTop = null;
-                            for (var _gi = 0; _gi < _grps.length; _gi++) { if (_grps[_gi].closest('article') === element) { var _gt = _grps[_gi].getBoundingClientRect().top; if (_gTop === null || _gt > _gTop) _gTop = _gt; } }
-                            if (_gTop !== null && _gTop > _topR.top) _botY = _gTop;   // etkileşim çubuğunun ÜSTÜ = kırpma sınırı
+                            var _fg = xFooterGrup(element);   // [ORTAK] en-alt non-nested etkileşim grubu
+                            if (_fg) { var _gTop = _fg.getBoundingClientRect().top; if (_gTop > _topR.top) _botY = _gTop; }   // etkileşim çubuğunun ÜSTÜ = kırpma sınırı
                         }
                         _gizleBolge = { top: Math.min(_topR.top, _elR.top), left: Math.min(_topR.left, _elR.left), right: Math.max(_topR.right, _elR.right), bottom: _botY };
                     } catch (e) { _gizleBolge = null; }
@@ -1873,7 +1872,7 @@
                     // çalışır (gate'ten _timeGercek kaldırıldı); böylece etkileşim+yanıt kutusu GİZLENİR ve B
                     // yolunda alt-padding tarihin hemen altına oturur. [[x-testid-kaldirma-gocu]]
                     if (!timeEl) {
-                        var _fidT = (location.href.match(/\/status\/(\d+)/) || [])[1];
+                        var _fidT = xTweetId();   // [ORTAK]
                         if (_fidT) timeEl = element.querySelector('a[href*="/status/' + _fidT + '/analytics"]') || element.querySelector('a[href$="/status/' + _fidT + '"]');
                     }
                     // Testid'siz X tekil tweet (B yolu: GERÇEK kenar boşluğu = article'a geçici content-box padding).
@@ -1919,17 +1918,7 @@
                     // (video+tarih+etkileşim SS'e girmez). Oturma-bekle videoya yüklenme zamanı tanıyınca grup belirir
                     // = "ilk defa" regresyonu. DOĞRU grup = EN ALTTAKİ (etkileşim çubuğu), nested alıntı grubu HARİÇ.
                     // Normal tweette tek grup -> ilk=son -> davranış DEĞİŞMEZ.
-                    var _engGrubu = function (el) {
-                        try {
-                            var gs = el.querySelectorAll('[role="group"]'), best = null, bestTop = -Infinity;
-                            for (var _gi = 0; _gi < gs.length; _gi++) {
-                                if (gs[_gi].closest('article') !== el) continue;   // nested alıntının grubunu ALMA
-                                var _gtp = gs[_gi].getBoundingClientRect().top;
-                                if (_gtp > bestTop) { bestTop = _gtp; best = gs[_gi]; }   // en ALTTAKİ = etkileşim
-                            }
-                            return best || el.querySelector('[role="group"]');
-                        } catch (e) { try { return el.querySelector('[role="group"]'); } catch (_) { return null; } }
-                    };
+                    var _engGrubu = function (el) { return xFooterGrup(el) || el.querySelector('[role="group"]'); };   // [ORTAK] bkz. xFooterGrup (+ bulunmazsa ilk-herhangi grup fallback)
                     var _grpOdak = null;
                     try { _grpOdak = _engGrubu(element); } catch (e) {}
 
@@ -2185,7 +2174,7 @@
                         var _timeLive = _canli(timeEl) ? timeEl : null;
                         if (!_timeLive) {
                             var _tt2 = element.querySelectorAll('time'); _timeLive = _tt2.length ? _tt2[_tt2.length - 1] : null;
-                            if (!_timeLive) { var _fid2 = (location.href.match(/\/status\/(\d+)/) || [])[1]; if (_fid2) _timeLive = element.querySelector('a[href*="/status/' + _fid2 + '/analytics"]') || element.querySelector('a[href$="/status/' + _fid2 + '"]'); }
+                            if (!_timeLive) { var _fid2 = xTweetId(); if (_fid2) _timeLive = element.querySelector('a[href*="/status/' + _fid2 + '/analytics"]') || element.querySelector('a[href$="/status/' + _fid2 + '"]'); }   // [ORTAK]
                         }
                         var _grpBottomDone = false;
                         if (_grpLive) {
@@ -4646,8 +4635,7 @@
     // <time> linkinin id'si = focusId doğru ayrım (parent/yanıt kendi id'leriyle; alıntı da kendi id'si).
     function xGxOdakliArticle() {
         try {
-            var m = location.href.match(/\/status\/(\d+)/); if (!m) return null;
-            var focusId = m[1];
+            var focusId = xTweetId(); if (!focusId) return null;   // [ORTAK]
             // ESKİ YOL (testid + <time> permalink): X geri alırsa / hâlâ varsa çalışır.
             var arts = document.querySelectorAll('article[data-testid="tweet"]');
             for (var q = 0; q < arts.length; q++) {
@@ -4782,6 +4770,26 @@
             for (var j = 0; j < arts.length; j++) { var _s = arts[j].querySelector('a[href*="/status/"]'); if (_s && _s.closest('article') === arts[j]) return arts[j]; }
             return arts[0] || null;
         } catch (e) { return document.querySelector('article') || null; }
+    }
+    // [X TESTID GÖÇÜ — ORTAK] Mevcut (detay) sayfanın tweet id'si: /status/<id>. Yoksa ''. pathname kullanılır
+    // (query karışmaz). TEK KAYNAK — tüm "URL'den odak id" çıkarımları bunu çağırır. (activeUrl gibi BAŞKA bir
+    // URL'nin id'si DEĞİL; o ayrı: activeUrl.match(...).)
+    function xTweetId() {
+        try { var m = (location.pathname || '').match(/\/status\/(\d+)/); return (m && m[1]) ? m[1] : ''; } catch (e) { return ''; }
+    }
+    // [X TESTID GÖÇÜ — ORTAK] el'in KENDİ (non-nested) EN ALTTAKİ role="group"u = etkileşim çubuğu (kırpma sınırı).
+    // role="group" göçte SAĞ KALDI. ⚠EN ALTTAKİ: videolu tweette oynatıcı kontrol grubu (role=group) etkileşim
+    // çubuğundan ÖNCE gelebilir -> ilk grubu almak videonun üstünden keser. Nested alıntı grubu HARİÇ. Bulamazsa null.
+    function xFooterGrup(el) {
+        try {
+            var gs = el.querySelectorAll('[role="group"]'), best = null, bestTop = -Infinity;
+            for (var i = 0; i < gs.length; i++) {
+                if (gs[i].closest('article') !== el) continue;   // nested alıntının grubunu ALMA
+                var t = gs[i].getBoundingClientRect().top;
+                if (t > bestTop) { bestTop = t; best = gs[i]; }   // en ALTTAKİ = etkileşim
+            }
+            return best;
+        } catch (e) { return null; }
     }
     // (Eski ayrı seçim popup'ı xProfilSecimPopupAc KALDIRILDI — seçim artık #x-gx-card 'secim' modunda,
     //  rapor/takvim ile TEK popup; yeşil buton xNavEkleTikla → xProfilPopupAc(handle,{mod:'secim'}).)
@@ -5840,7 +5848,7 @@
     function xVideoTweetDetayMi() { try { return xVideoHostX() && /\/status\/\d+/.test(location.pathname) && !/\/status\/\d+\/(retweets|reposts|likes|quotes)/i.test(location.pathname); } catch (e) { return false; } }
     // [MOD SIZMA FIX] Saf tweet detayının /status/<id> id'si (detay değilse ''). Video modu açıldığı tweet'e bu id + odaklı
     // article öğesiyle bağlanır; başka tweet (id farklı) VEYA aynı tweet yeniden açılınca (yeni article öğesi) xNavYansit sıfırlar.
-    function xVideoStatusId() { try { if (!xVideoTweetDetayMi()) return ''; var m = location.pathname.match(/\/status\/(\d+)/); return (m && m[1]) ? m[1] : ''; } catch (e) { return ''; } }
+    function xVideoStatusId() { try { return xVideoTweetDetayMi() ? xTweetId() : ''; } catch (e) { return ''; } }   // [ORTAK]
     // [BAŞLIK HARİÇ] X'in tepedeki yapışkan "← Gönderi" başlık barının ALT Y'si (yoksa 0). Kadrajın üst klibi
     // olarak kullanılır -> ne introda ne listede bu bar videoya girer.
     function xVideoUstBaslikAlt() {
@@ -6516,7 +6524,7 @@
         // Ad = odaklı tweet ID'li. X kontrolü kapanır.
         try { var _c = ctrl || document.getElementById('x-gx-video-ctrl'); if (_c) _c.remove(); } catch (e) {}
         try {
-            var _oid = ''; try { var _oa = (typeof xGxOdakliArticle === 'function') ? xGxOdakliArticle() : null; var _om = (location.href.match(/\/status\/(\d+)/) || []); _oid = _om[1] || ''; } catch (e) {}
+            var _oid = ''; try { var _oa = (typeof xGxOdakliArticle === 'function') ? xGxOdakliArticle() : null; _oid = xTweetId(); } catch (e) {}   // [ORTAK]
             var fr = new FileReader();
             fr.onload = function () {
                 try {
@@ -6936,7 +6944,7 @@
         // ⚠ALINTILI tweet'te ilk status linki ALINTININ yazarıdır; bu yüzden ÖNCE URL id'li (odaklı)
         // permalink'in yazarını kullan, yoksa ilk status linki. Görünen adı a[href="/<handle>"] (ad metni,
         // @ ile başlamayan) linkinden al. [[x-testid-kaldirma-gocu]]
-        var _fid = (location.href.match(/\/status\/(\d+)/) || [])[1] || '';
+        var _fid = xTweetId();   // [ORTAK]
         if (!username) {
             var _h = '', _sls = card.querySelectorAll('a[href*="/status/"]');
             if (_fid) { for (var _i = 0; _i < _sls.length; _i++) { var _hh = (_sls[_i].getAttribute('href') || '').match(/^\/([^/]+)\/status\/(\d+)/); if (_hh && _hh[2] === _fid) { _h = _hh[1]; break; } } }
