@@ -3012,6 +3012,7 @@ HTML_TEMPLATE = """
                     (function(){ try{
                         var u = window.__gxUser;
                         if (!u || !u.loggedIn || !u.username) return;
+                        window.__gxExtIzin = !!(u.perms && u.perms.extension);   // eklenti izni durumu -> kutu (ext-status-box) ilk poll'de gosterir
                         var ad = document.getElementById("gx-prof-ad");
                         var av = document.getElementById("gx-prof-av");
                         if (ad) ad.textContent = u.username;
@@ -3725,6 +3726,10 @@ HTML_TEMPLATE = """
         // Eklenti durum kutusu: yalnız KIRMIZI/SARI (window.extBoxClickable) iken modal açılır.
         // YEŞİL (hazır) iken tıklanamaz -> indirme butonu/kılavuz gösterilmez.
         function onExtStatusClick() {
+            if (window.__extSonDurum === 'izinyok') {
+                showToast('Eklenti izniniz henüz yok. Yönetici eklenti iznini açınca tarama ve yakalama özellikleri otomatik etkinleşir.', 'info');
+                return;
+            }
             if (window.extBoxClickable) { openExtModal(); }
         }
         // İçerik görünürlüğü (indirme bölümü + güncelleme uyarısı) — KAYDIRMAZ, aç/kapat YAPMAZ.
@@ -8670,6 +8675,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             } catch (e) { location.replace("/login"); }
         }
         function gxAuthProfilDoldur(d) {
+            // [EKLENTI IZNI] Eklenti-bilgi kutusu (ext-status-box) izin durumunu da gostersin: giris var ama
+            // extension izni YOK -> "Eklenti izni yok" uyarisi (bagli olsa bile calismaz). Kutuyu aninda tazele.
+            window.__gxExtIzin = (d && d.loggedIn && d.perms) ? !!d.perms.extension : undefined;
+            try { if (typeof refreshStatus === "function") refreshStatus(); } catch (e) {}
             var p = document.getElementById("gx-profile");
             if (!d || !d.loggedIn || !d.username) { if (p) p.style.display = "none"; return; }
             var ad = document.getElementById("gx-prof-ad");
@@ -9000,7 +9009,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // Modal (indirme + kilavuz) YALNIZ kirmizi/sari'dan acilir (onExtStatusClick).
                 var kutu = document.getElementById('ext-status-box');
                 if (kutu) {
-                    if (!connected) {
+                    if (window.__gxExtIzin === false) {
+                        // [EKLENTI IZNI] Giris var ama eklenti izni YOK -> baglanti durumundan ONCE bunu goster
+                        // (izin olmadan eklenti sosyal sitede calismaz; yonetici onayi gerekir). Tiklanınca aciklama.
+                        kutu.className = 'ext-status-box ext-warn';
+                        kutu.innerHTML = '<svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg> Eklenti izni yok — yönetici onayı gerekli';
+                        window.extBoxClickable = true;
+                        window.extensionReady = false;
+                        window.__extSonDurum = 'izinyok';
+                    } else if (!connected) {
                         kutu.className = 'ext-status-box ext-err';
                         kutu.innerHTML = '<svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg> Eklenti yok — kur';
                         window.extBoxClickable = true;
