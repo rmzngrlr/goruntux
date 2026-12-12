@@ -3984,6 +3984,8 @@
         var s = document.createElement('style'); s.id = 'x-gx-xvid-style';
         s.textContent = [
             '.x-gx-xvid-busy{ opacity:.45 !important; pointer-events:none !important; }',
+            // [YER YARISI FIX] Konum kesinlesene kadar buton GIZLI -> ilk acilista tik ile saliselik yer-degistirme gorunmez.
+            '.x-gx-xvid.x-gx-xvid-pending{ visibility:hidden !important; }',
             // [SS KADRAJ] Rapor'matik yakalamasinda indir butonu ekran goruntusune girmesin (tik ile ayni desen).
             'html.x-gx-capturing .x-gx-xvid{ visibility:hidden !important; }',
             // [BILDIRIM] Video inince X sayfasinin ORTA-UST'unde ~1sn bilgilendirme pili.
@@ -4177,7 +4179,7 @@
                         if (!src) continue;
                         btn = src.cloneNode(true);
                         ['aria-haspopup', 'aria-expanded', 'id', 'data-slot', 'tabindex', 'role', 'aria-describedby', 'aria-controls'].forEach(function (at) { try { btn.removeAttribute(at); } catch (e) {} });
-                        btn.classList.add('x-gx-xvid');
+                        btn.classList.add('x-gx-xvid', 'x-gx-xvid-pending');   // pozisyon kesinlesene dek gizli (yer yarisi gorunmesin)
                         btn.setAttribute('aria-label', 'Videoyu indir');
                         btn.setAttribute('title', 'Videoyu indir');
                         var _sv = btn.querySelector('svg');
@@ -4193,18 +4195,23 @@
                     var _id = a.getAttribute('data-gx-video-id') || mainId || '';
                     btn.setAttribute('data-gx-ad', (_u ? (_u + '_') : '') + (_id || 'x_video'));
                     btn.setAttribute('title', (list.length > 1) ? (list.length + ' videoyu indir') : 'Videoyu indir');
-                    // KONUM: YALNIZCA kesinlesene kadar konumlandir -> steady-state'te DOM MOVE YOK (git-gel biter; tik deseni).
-                    // feed'de tik'in SOLUNA otur = bitti; detayda (tik hic gelmez) kumenin BASINA, ~birkac tick sonra sabitle.
+                    // KONUM: ilk acilista tik ile YER YARISI olmasin -> pozisyon kesinlesene kadar buton GIZLI (pending).
+                    // feed: tik gelince SOLUNA otur; detay (/status/, tik HIC yok): kumenin basina HEMEN sabitle+goster.
                     if (!btn.__gxPos) {
                         var tik = kume.querySelector('.x-gx-tik');
+                        var detay = /\/status\/\d+/.test(location.pathname);
                         if (tik) {
                             if (btn.nextSibling !== tik) kume.insertBefore(btn, tik);
                             btn.__gxPos = 1;
-                        } else {
+                        } else if (detay) {
                             if (kume.firstChild !== btn) kume.insertBefore(btn, kume.firstChild);
+                            btn.__gxPos = 1;   // tik gelmeyecek -> beklemeden sabitle
+                        } else {
+                            if (!btn.parentNode) kume.insertBefore(btn, kume.firstChild);   // DOM'da (gizli) kalsin ki tekrar kurulmasin
                             btn.__gxTry = (btn.__gxTry || 0) + 1;
-                            if (btn.__gxTry >= 6) btn.__gxPos = 1;   // ~4sn tik gelmedi -> detay say, sabitle
+                            if (btn.__gxTry >= 12) btn.__gxPos = 1;   // emniyet: tik hic gelmezse yine de goster (~3sn)
                         }
+                        if (btn.__gxPos) btn.classList.remove('x-gx-xvid-pending');   // yer kesin -> goster
                     }
                 } catch (e) {}
             }
