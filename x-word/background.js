@@ -1364,7 +1364,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!_vurl || !/^https?:\/\//i.test(_vurl)) { sendResponse({ status: "error", message: "gecersiz video url" }); return true; }
     try {
       if (!chrome.downloads || !chrome.downloads.download) { sendResponse({ status: "error", message: "downloads izni yok (manifest/reload gerekli)" }); return true; }
-      chrome.downloads.download({ url: _vurl, filename: "GoruntuX/" + _vad, saveAs: false }, function (downloadId) {
+      chrome.downloads.download({ url: _vurl, filename: "GörüntüX Videolar/" + _vad, saveAs: false }, function (downloadId) {
         if (chrome.runtime.lastError || downloadId == null) {
           sendResponse({ status: "error", message: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "indirme baslatilamadi" });
         } else {
