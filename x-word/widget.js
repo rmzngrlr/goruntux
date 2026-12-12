@@ -1012,20 +1012,30 @@
             // acilmaz (floating dock zaten emekli). Admin izni KAPATINCA nav ~10sn icinde veya sekmeye donunce
             // HEMEN kaldirilir. SW cevap vermezse yuzey KAPALI kalir (eski fail-open KALDIRILDI: "dock asla gorulmesin").
             window.__gxYetkili = null;   // null=bilinmiyor, true/false (nav poller bunu okur -> xNavButonYerlestir)
+            window.__gxPermImza = undefined;   // uygulanan izin imzasi; sonraki anketlerde degisirse sayfa YENILENIR
+            var _gxPermImza = function (a) {   // TUM izinleri tek imzada topla (eklenti+indirme+videox+login+gate)
+                var p = (a && a.perms) || {};
+                return [(a && a.gateAcik === false) ? "G0" : "G1", (a && a.loggedIn) ? "L1" : "L0",
+                        p.extension ? "E1" : "E0", p.download ? "D1" : "D0", p.videox ? "V1" : "V0"].join("|");
+            };
             var _gxYetkiUygula = function (a) {
                 window.__gxAuth = a || null;
                 var gateAcik = !(a && a.gateAcik === false);
                 var izinli = !gateAcik ? true : !!(a && a.loggedIn && a.perms && a.perms.extension);
-                if (izinli === window.__gxYetkili) return;   // durum degismedi -> is yok
-                window.__gxYetkili = izinli;
-                if (izinli) {
-                    if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
-                    // zaten basladiysa: nav poller __gxYetkili=true gorunce navi kendi geri koyar
-                } else {
-                    // Yetki yok/kaldirildi -> nav yuzeyini HEMEN kaldir (poller __gxYetkili=false ile bir daha kurmaz).
-                    try { var _nh = document.getElementById('x-gx-nav-host'); if (_nh) _nh.remove(); } catch (e) {}
-                    try { var _nb = document.getElementById('x-gx-nav-btn'); if (_nb) _nb.remove(); } catch (e) {}
+                var imza = _gxPermImza(a);
+                if (window.__gxPermImza === undefined) {   // ILK uygulama -> temel durumu kur; reload YOK
+                    window.__gxPermImza = imza;
+                    window.__gxYetkili = izinli;
+                    if (izinli && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
+                    return;
                 }
+                if (imza === window.__gxPermImza) return;   // izin degismedi -> is yok
+                // [ANINDA UYGULA] HERHANGI bir izin/oturum degisti (eklenti/indirme/videox/login) -> sayfayi YENILE:
+                // reload sonrasi fail-closed kapilar (xXVideoIndirButonInit/xVideoInit/_gxOzellikleriBaslat) TUM yuzeyleri
+                // (nav + indirme butonu + videox + yakalama "+") yeni izne gore TAM uygular. Her toggle boylece ~anlik yansir.
+                window.__gxPermImza = imza;
+                window.__gxYetkili = izinli;
+                try { location.reload(); } catch (e) {}
             };
             var _gxKapiSor = function (zorla) {
                 try {
