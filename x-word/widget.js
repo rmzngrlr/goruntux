@@ -1034,11 +1034,18 @@
             };
             // [KILIT BILDIRIMI] Hesap kilitliyken sosyal sitede gorunur, kendine-yeten kart (emekli dock'tan BAGIMSIZ).
             // goster=true -> olustur/goster; false -> kaldir. Tum yuzeyler zaten x-gx-yetkisiz ile gizli; bu yalniz bilgi verir.
+            // Sag-ust kose CARPI ile kapatilabilir: kapatinca __gxKilitBannerKapatildi=true -> 10sn monitor TEKRAR ACMAZ;
+            // kilit kalkinca (goster=false) bayrak sifirlanir -> sonraki kilitte yeniden gorunur.
             var _gxKilitBanner = function (goster) {
                 try {
                     var id = "x-gx-kilit-banner";
                     var el = document.getElementById(id);
-                    if (!goster) { if (el) { try { el.remove(); } catch (e) {} } return; }
+                    if (!goster) {
+                        if (el) { try { el.remove(); } catch (e) {} }
+                        window.__gxKilitBannerKapatildi = false;   // kilit kalkti -> sonraki kilitte yeniden goster
+                        return;
+                    }
+                    if (window.__gxKilitBannerKapatildi) return;   // kullanici kapatti -> bu kilit boyunca gosterme
                     if (el) return;   // zaten acik
                     el = document.createElement("div");
                     el.id = id;
@@ -1049,11 +1056,29 @@
                         "box-shadow:0 10px 34px rgba(0,0,0,0.5)", "color:#ffffff",
                         "font:13px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif"
                     ].join(";"));
-                    el.innerHTML = '<div style="display:flex; align-items:center; gap:8px; font-weight:700; color:#ff5a63; margin-bottom:6px;">'
+                    el.innerHTML = '<button type="button" class="x-gx-kilit-kapat" aria-label="Kapat" '
+                        + 'style="position:absolute; top:-9px; right:-9px; width:24px; height:24px; border-radius:50%; '
+                        + 'background:#1c2732; border:1px solid #38444d; color:#c9d4de; cursor:pointer; padding:0; line-height:0; '
+                        + 'display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,0.45);">'
+                        + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>'
+                        + '</button>'
+                        + '<div style="display:flex; align-items:center; gap:8px; font-weight:700; color:#ff5a63; margin-bottom:6px; padding-right:12px;">'
                         + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>'
                         + 'GörüntüX — Hesap kilitli</div>'
                         + '<div style="color:#c9d4de;">Hesabınız yönetici tarafından kilitlendi. Eklenti bu sayfada devre dışı. Kilit kaldırıldığında otomatik etkinleşir.</div>';
                     (document.body || document.documentElement).appendChild(el);
+                    try {
+                        var _kapat = el.querySelector(".x-gx-kilit-kapat");
+                        if (_kapat) {
+                            _kapat.addEventListener("mouseenter", function () { try { _kapat.style.background = "#2a3b49"; _kapat.style.color = "#fff"; } catch (e) {} });
+                            _kapat.addEventListener("mouseleave", function () { try { _kapat.style.background = "#1c2732"; _kapat.style.color = "#c9d4de"; } catch (e) {} });
+                            _kapat.addEventListener("click", function (ev) {
+                                try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+                                window.__gxKilitBannerKapatildi = true;   // kullanici kapatti -> bu kilit boyunca gizli
+                                try { el.remove(); } catch (e) {}
+                            });
+                        }
+                    } catch (e) {}
                 } catch (e) {}
             };
             // [AUTH] SUREKLI MONITOR — fail-CLOSED. Yetki (login + 'extension' izni) dogrulanmadan HICBIR yuzey
