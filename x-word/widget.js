@@ -4031,7 +4031,7 @@
             chrome.runtime.sendMessage({ action: 'videoIndir', url: url, filename: ad }, function (res) {
                 try {
                     var le = chrome.runtime.lastError;
-                    if (!le && res && res.status === 'success') { if (!silent) xXVidNotice('Video indiriliyor'); }
+                    if (!le && res && res.status === 'success') { if (!silent) xXVidNotice('Video indirildi'); }
                     else { xXVidNotice('Video inmedi: ' + ((le && le.message) || (res && res.message) || 'hata'), 'err'); }
                 } catch (e) {}
             });
@@ -4048,7 +4048,7 @@
                             done++; var le = chrome.runtime.lastError;
                             if (!le && res && res.status === 'success') ok++;
                             if (done === n) {
-                                if (ok > 0) xXVidNotice(ok + ' video indiriliyor');
+                                if (ok > 0) xXVidNotice(ok + ' video indirildi');
                                 if (ok < n) xXVidNotice((n - ok) + ' video inmedi', 'err');
                             }
                         } catch (e) {}
@@ -4225,7 +4225,7 @@
                 btn.__busy = false; btn.classList.remove('x-gx-xvid-busy');
                 var ok = !le && res && res.status === 'success';
                 try {
-                    if (ok) xXVidNotice('Video indiriliyor');
+                    if (ok) xXVidNotice('Video indirildi');
                     else xXVidNotice('Video inmedi: ' + ((le && le.message) || (res && res.message) || 'bilinmeyen hata'), 'err');
                 } catch (e) {}
                 try { btn.style.color = ok ? '#00ba7c' : '#f4212e'; setTimeout(function () { try { btn.style.color = ''; } catch (e) {} }, 1600); } catch (e) {}
