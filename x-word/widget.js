@@ -822,6 +822,16 @@
                        (sizma/flash riski de kokten biter). Arayuz: X sol-nav butonu + gonderi-basi "+" + webshot.
                        Durum/tarama/kilit dugumleri DOM'da kalir (uyumluluk) ama HIC gorunmez. */
                     #x-downloader-widget { display: none !important; }
+                    /* [ANINDA IZIN — reload'suz, @git-gel fix] Monitor izin degisince <html>'e sinif koyar;
+                       izin kalkinca ilgili yuzeyler SILINMEDEN CSS ile aninda gizlenir -> SAYFA/TWEETLER YENILENMEZ.
+                       x-gx-yetkisiz: eklenti izni yok -> nav + gonderi-basi "+" + indir + tik-bar hepsi gizli.
+                       x-gx-dl-yok: indirme izni yok -> yalniz indir butonu gizli. (videox sunucu-zorlamali.) */
+                    html.x-gx-yetkisiz #x-gx-nav-host,
+                    html.x-gx-yetkisiz .x-gx-ssbtn,
+                    html.x-gx-yetkisiz .x-gx-xvid,
+                    html.x-gx-yetkisiz .x-gx-rapor-btn,
+                    html.x-gx-yetkisiz #x-gx-tik-bar { display: none !important; }
+                    html.x-gx-dl-yok .x-gx-xvid { display: none !important; }
 
                     /* Etkilesimli tarama diyalogu (limit/atla): dock KENARDA kalir, durum metni
                        acik yone BITISIK bir kart olarak ANLIK acilir; kapaninca dar hale doner. */
@@ -1012,30 +1022,22 @@
             // acilmaz (floating dock zaten emekli). Admin izni KAPATINCA nav ~10sn icinde veya sekmeye donunce
             // HEMEN kaldirilir. SW cevap vermezse yuzey KAPALI kalir (eski fail-open KALDIRILDI: "dock asla gorulmesin").
             window.__gxYetkili = null;   // null=bilinmiyor, true/false (nav poller bunu okur -> xNavButonYerlestir)
-            window.__gxPermImza = undefined;   // uygulanan izin imzasi; sonraki anketlerde degisirse sayfa YENILENIR
-            var _gxPermImza = function (a) {   // TUM izinleri tek imzada topla (eklenti+indirme+videox+login+gate)
-                var p = (a && a.perms) || {};
-                return [(a && a.gateAcik === false) ? "G0" : "G1", (a && a.loggedIn) ? "L1" : "L0",
-                        p.extension ? "E1" : "E0", p.download ? "D1" : "D0", p.videox ? "V1" : "V0"].join("|");
-            };
             var _gxYetkiUygula = function (a) {
-                window.__gxAuth = a || null;
+                window.__gxAuth = a || null;   // per-tik/alt-izin kontrolleri bunu okur
                 var gateAcik = !(a && a.gateAcik === false);
-                var izinli = !gateAcik ? true : !!(a && a.loggedIn && a.perms && a.perms.extension);
-                var imza = _gxPermImza(a);
-                if (window.__gxPermImza === undefined) {   // ILK uygulama -> temel durumu kur; reload YOK
-                    window.__gxPermImza = imza;
-                    window.__gxYetkili = izinli;
-                    if (izinli && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
-                    return;
-                }
-                if (imza === window.__gxPermImza) return;   // izin degismedi -> is yok
-                // [ANINDA UYGULA] HERHANGI bir izin/oturum degisti (eklenti/indirme/videox/login) -> sayfayi YENILE:
-                // reload sonrasi fail-closed kapilar (xXVideoIndirButonInit/xVideoInit/_gxOzellikleriBaslat) TUM yuzeyleri
-                // (nav + indirme butonu + videox + yakalama "+") yeni izne gore TAM uygular. Her toggle boylece ~anlik yansir.
-                window.__gxPermImza = imza;
+                var perms = (a && a.perms) || {};
+                var izinli = !gateAcik ? true : !!(a && a.loggedIn && perms.extension);
                 window.__gxYetkili = izinli;
-                try { location.reload(); } catch (e) {}
+                // [ANINDA IZIN — reload'suz] Yuzeyleri <html> sinifi+CSS ile aninda gizle/goster: SAYFA/TWEETLER YENILENMEZ.
+                // eklenti yoksa her sey gizli; eklenti var+indirme yoksa yalniz indir butonu gizli. (videox: sunucu-zorlamali + panel butonu.)
+                try {
+                    var de = document.documentElement;
+                    de.classList.toggle("x-gx-yetkisiz", !izinli);
+                    de.classList.toggle("x-gx-dl-yok", !!(gateAcik && izinli && !perms.download));
+                } catch (e) {}
+                // Ozellikler ILK izinde bir kez baslar; sonra interval'ler surekli calisir, gorunurluk SADECE CSS ile yonetilir.
+                // Boylece eklenti/indirme toggle'i aninda yansir (buton silinip-eklenmez -> flash/git-gel yok).
+                if (izinli && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
             };
             var _gxKapiSor = function (zorla) {
                 try {
@@ -4327,7 +4329,8 @@
     }
     function xXVideoIndirButonInit() {
         try { if (xPlatform() !== 'x') return; } catch (e) { return; }
-        try { var _gxa = window.__gxAuth; if (_gxa && _gxa.gateAcik !== false && !(_gxa.perms && _gxa.perms.download)) return; } catch (e) {}  // [AUTH] indirme izni yoksa buton basma (SW de ayrica zorlar)
+        // [ANINDA IZIN] indirme perm kontrolu KALDIRILDI: buton (eklenti aciksa) HER ZAMAN olusur; indirme izni yoksa
+        // CSS html.x-gx-dl-yok ile gizlenir -> toggle anlik yansir (buton silinmez -> flash/git-gel yok). SW+sunucu indirmeyi ayrica zorlar.
         try { xXVideoIndirButonKur(); } catch (e) {}
         if (window.__xXVidInitDone) return;   // interval + observer TEK SEFER (re-init'te cogaltma -> perf/yaris onlenir)
         window.__xXVidInitDone = true;
