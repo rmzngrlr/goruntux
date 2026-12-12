@@ -2367,7 +2367,8 @@ HTML_TEMPLATE = """
         .gx-prof-item.gx-videox { color: var(--accent-color); }
         /* [MARKA IKON] VideoX<->GoruntuX gecis butonlari HEDEF panelin marka logosu (renkli mini-logo). */
         .gx-prof-item.gx-goruntux { color: var(--accent-color); }
-        .gx-prof-item.gx-videox svg, .gx-prof-item.gx-goruntux svg { width: 20px; height: 20px; }
+        /* Nav marka ikonu kalkan/cikis ile AYNI boyut (17px, .gx-prof-item svg'den miras). Dolu kare
+           kalkip line-mark olunca ayri buyutme (eski 19/20px) gereksiz -> uc ikon ayni boyut. */
         .gx-prof-item.gx-videox:hover, .gx-prof-item.gx-goruntux:hover { background: rgba(255,255,255,0.1); }
         .gx-prof-item.gx-cikis { color: var(--danger-color); }
         .gx-prof-item.gx-cikis:hover { background: var(--danger-glow); }
