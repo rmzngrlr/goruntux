@@ -211,6 +211,12 @@ def _auth_db_init():
             db.execute("ALTER TABLE users ADD COLUMN locked INTEGER DEFAULT 0")
         except Exception:
             pass
+        # [EKLENTI SURUM] Kullanicinin KULLANDIGI eklenti surumu (panel bildirir) + en son gorulme zamani.
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL"):
+            try:
+                db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
+            except Exception:
+                pass
         db.commit()
 
 def _row_locked(row):
@@ -223,6 +229,14 @@ def _auth_ad_gecerli(u):
     u = (u or "").strip().lower()
     return bool(re.fullmatch(r"[a-z0-9_.-]{3,32}", u)), u
 
+def _row_val(row, key, default=None):
+    # Eski DB satirlarinda yeni sutun (ext_version/ext_seen) olmayabilir -> guvenli oku.
+    try:
+        v = row[key]
+        return default if v is None else v
+    except Exception:
+        return default
+
 def _auth_user_dict(row):
     if not row:
         return None
@@ -230,6 +244,8 @@ def _auth_user_dict(row):
         "username": row["username"], "is_admin": bool(row["is_admin"]),
         "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"])},
         "locked": _row_locked(row),
+        "ext_version": _row_val(row, "ext_version", ""),
+        "ext_seen": _row_val(row, "ext_seen", None),
         "created": row["created"], "last_seen": row["last_seen"],
     }
 
@@ -266,6 +282,16 @@ def _auth_touch(username):
     try:
         with _AUTH_LOCK:
             _auth_db().execute("UPDATE users SET last_seen=? WHERE username=?", (time.time(), username))
+            _auth_db().commit()
+    except Exception:
+        pass
+
+def _auth_set_ext_version(username, version):
+    # Panel, kullanicinin KULLANDIGI eklenti surumunu (data-x-rapor-version "surum·hash") bildirir -> admin gorur.
+    v = (version or "").strip()[:80]
+    try:
+        with _AUTH_LOCK:
+            _auth_db().execute("UPDATE users SET ext_version=?, ext_seen=? WHERE username=?", (v, time.time(), username))
             _auth_db().commit()
     except Exception:
         pass
@@ -2412,6 +2438,8 @@ HTML_TEMPLATE = """
         .gx-sifre-body label { display: block; font-size: 12px; color: var(--text-secondary); margin: 0 0 11px; }
         .gx-sifre-body input { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 9px 11px; font-size: 14px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 9px; color: var(--text-primary); font-family: var(--font-family); }
         .gx-sifre-body input:focus { outline: none; border-color: var(--accent-color); }
+        .gx-sifre-goster { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-secondary); margin: 10px 0 0; cursor: pointer; user-select: none; }
+        .gx-sifre-goster input { display: inline-block; width: auto; margin: 0; padding: 0; cursor: pointer; accent-color: var(--accent-color); flex: none; }
         .gx-sifre-msg { font-size: 12.5px; min-height: 16px; margin: 3px 0 0; line-height: 1.4; }
         .gx-sifre-msg.err { color: var(--danger-color); }
         .gx-sifre-msg.ok { color: var(--success-color); }
@@ -3737,6 +3765,7 @@ HTML_TEMPLATE = """
                 <label>Mevcut parola<input type="password" id="gx-sifre-eski" autocomplete="current-password" spellcheck="false"></label>
                 <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
                 <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
+                <label class="gx-sifre-goster"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)">Şifreleri göster</label>
                 <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
             </div>
             <div class="gx-sifre-ft">
@@ -8797,12 +8826,23 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 else if (e.key === "Escape") { gxSifreModalKapat(); }
             } catch (err) {}
         }
+        function gxSifreGoster(goster) {
+            // [SIFRE GOSTER] 3 parola alanini birden text/password arasinda cevir.
+            var t = goster ? "text" : "password";
+            var idler = ["gx-sifre-eski", "gx-sifre-yeni", "gx-sifre-yeni2"];
+            for (var i = 0; i < idler.length; i++) {
+                try { var el = document.getElementById(idler[i]); if (el) el.type = t; } catch (e) {}
+            }
+        }
         function gxSifreModalAc() {
             var ov = document.getElementById("gx-sifre-ov");
             if (!ov) return;
             try { document.getElementById("gx-sifre-eski").value = ""; } catch (e) {}
             try { document.getElementById("gx-sifre-yeni").value = ""; } catch (e) {}
             try { document.getElementById("gx-sifre-yeni2").value = ""; } catch (e) {}
+            // [SIFRE GOSTER] her acilista toggle KAPALI (parolalar gizli) basla.
+            try { var gcb = document.getElementById("gx-sifre-goster-cb"); if (gcb) gcb.checked = false; } catch (e) {}
+            try { gxSifreGoster(false); } catch (e) {}
             var m = document.getElementById("gx-sifre-msg");
             if (m) { m.textContent = ""; m.className = "gx-sifre-msg"; }
             var btn = document.querySelector(".gx-sifre-ok"); if (btn) btn.disabled = false;
@@ -9203,6 +9243,20 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 window.extensionOutdated = eskiMi;
                 window.extensionInstalledVersion = kuruluSurum;
                 window.extensionLatestVersion = sonSurum;
+
+                // [EKLENTI SURUM BILDIRIMI] Kullanicinin KULLANDIGI eklenti surumunu sunucuya bildir ->
+                // admin panelde "hangi kullanici hangi surum" gorunur. Yalniz DOLU + DEGISTIGINDE (spam yok).
+                try {
+                    if (kuruluSurum && kuruluSurum !== window.__gxSonBildirilenSurum) {
+                        window.__gxSonBildirilenSurum = kuruluSurum;
+                        fetch('/api/auth/ext-report', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({ version: kuruluSurum })
+                        }).catch(function () {});
+                    }
+                } catch (_eSurBildir) {}
 
                 // [STALENESS] Eklenti GUNCEL DEGILSE panele ICERIK AKMASIN (kullanici istegi): ust uyari bandi +
                 // havuz/manuel icerigini RENDER ETME (data alanlarini bosalt -> asagidaki render bos gorur). Bilinen
@@ -23247,6 +23301,10 @@ ADMIN_PAGE = r'''<!doctype html>
   .na{ color:var(--text-secondary); opacity:.5; }
   .adm{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--accent); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   .lk{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--err); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
+  .ev{ font-weight:600; font-variant-numeric:tabular-nums; }
+  .evb{ display:inline-block; margin-left:5px; font-size:10px; font-weight:700; color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
+  .evb.ok{ background:var(--ok); }
+  .evb.eski{ background:#f59e0b; color:#15202b; }
   tr.lkd td{ opacity:.5; }
   tr.lkd td:last-child{ opacity:1; }   /* ayar(cark) kolonu tam gorunur kalir -> kilidi acabilmek icin */
   .sw input.lock:checked + .sl{ background:var(--err); }   /* kilit toggle KIRMIZI */
@@ -23320,15 +23378,15 @@ ADMIN_PAGE = r'''<!doctype html>
         </div>
       </div>
     </div>
-    <p class="sub">Kullanıcıların GörüntüX eklentisi, indirme ve VideoX izinlerini buradan yönetirsin. İndirme ve VideoX eklentiye bağlıdır; eklenti kapalıyken görünmez. Sunucu yalnızca kimlik ve izin tutar; rapor/içerik tutulmaz.</p>
+    <p class="sub">Kullanıcıların GörüntüX eklentisi, video indirme ve VideoX izinlerini buradan yönetirsin. Video İndirme ve VideoX eklentiye bağlıdır; eklenti kapalıyken görünmez. Sunucu yalnızca kimlik ve izin tutar; rapor/içerik tutulmaz.</p>
     <div id="msg"></div>
     <div class="card">
       <table id="tbl">
         <thead><tr>
-          <th>Kullanıcı</th><th>Son görülme</th>
-          <th class="c">Eklenti</th><th class="c">İndirme</th><th class="c">VideoX</th><th class="c"></th>
+          <th>Kullanıcı</th><th>Son görülme</th><th class="c">Kullandığı sürüm</th>
+          <th class="c">Eklenti</th><th class="c">Video İndirme</th><th class="c">VideoX</th><th class="c"></th>
         </tr></thead>
-        <tbody id="rows"><tr><td colspan="6" class="empty">Yükleniyor...</td></tr></tbody>
+        <tbody id="rows"><tr><td colspan="7" class="empty">Yükleniyor...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -23408,7 +23466,8 @@ ADMIN_PAGE = r'''<!doctype html>
       .then(function(d){
         if(!d || !d.ok){ throw new Error("veri yok"); }
         NOW = d.now || (Date.now()/1000);
-        if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"6\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
+        if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
+        var sonSurum = d.ext_latest_version || "";   // sunucudaki EN GUNCEL eklenti damgasi (surum·hash)
         var html = "";
         d.users.forEach(function(u){
           var adm = u.is_admin;
@@ -23418,6 +23477,7 @@ ADMIN_PAGE = r'''<!doctype html>
           html += "<tr" + (kilitli?" class=\"lkd\"":"") + ">"
             + "<td class=\"u\">" + esc(u.username) + (adm?"<span class=\"adm\">ADMIN</span>":"") + (kilitli?"<span class=\"lk\">KİLİTLİ</span>":"") + "</td>"
             + "<td>" + sonGorulme(u.last_seen) + "</td>"
+            + "<td class=\"c\">" + eklentiSurum(u, sonSurum) + "</td>"
             + "<td class=\"c\">" + toggleHtml(u.username,"extension", u.perms.extension, permDis) + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"download", u.perms.download, permDis) : "<span class=\"na\">—</span>") + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"videox", u.perms.videox, permDis) : "<span class=\"na\">—</span>") + "</td>"
@@ -23427,8 +23487,19 @@ ADMIN_PAGE = r'''<!doctype html>
         rows.innerHTML = html;
       })
       .catch(function(e){
-        rows.innerHTML = "<tr><td colspan=\"6\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
+        rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
       });
+  }
+  // [EKLENTI SURUM] Admin satirinda kullanicinin KULLANDIGI eklenti surumu: "surum·hash" -> yalniz surum numarasi
+  // gosterilir + guncel/eski rozeti (tam-string sunucu damgasiyla kiyas). Hic bildirilmedi -> "yok".
+  function eklentiSurum(u, sonSurum){
+    var v = (u.ext_version || "").trim();
+    if(!v){ return "<span class=\"na\" title=\"Bu kullanıcı panelinde eklentisini henüz göstermedi\">yok</span>"; }
+    var man = v.split("·")[0];   // "11.2·abc" -> "11.2"
+    var guncel = !!(sonSurum && v === sonSurum);
+    var ttl = "Eklenti en son görülme: " + sonGorulme(u.ext_seen);
+    return "<span class=\"ev\" title=\"" + esc(ttl) + "\">" + esc(man) + "</span>"
+      + " <span class=\"evb " + (guncel?"ok":"eski") + "\">" + (guncel?"güncel":"eski") + "</span>";
   }
   function perm(user, yenidenCiz){
     function v(k){ var el = document.getElementById("sw_"+user+"_"+k); return el ? el.checked : false; }
@@ -23646,12 +23717,22 @@ def api_auth_change_password():
     _auth_touch(u)
     return jsonify({"ok": True})
 
+@app.route('/api/auth/ext-report', methods=['POST'])
+def api_auth_ext_report():
+    # Panel, kullanicinin KURULU eklenti surumunu bildirir (login sart -> kapidan gecer). Admin panelde gorunur.
+    r = _auth_current()
+    if not r:
+        return jsonify({"ok": False}), 401
+    d = request.get_json(silent=True) or {}
+    _auth_set_ext_version(r["username"], str(d.get('version') or ''))
+    return jsonify({"ok": True})
+
 @app.route('/api/admin/users', methods=['GET'])
 def api_admin_users():
     u = _auth_current()
     if not u or not u["is_admin"]:
         return jsonify({"ok": False}), 403
-    return jsonify({"ok": True, "users": _auth_list_users(), "now": time.time()})
+    return jsonify({"ok": True, "users": _auth_list_users(), "now": time.time(), "ext_latest_version": EKLENTI_SURUMU})
 
 @app.route('/api/admin/users/perms', methods=['POST'])
 def api_admin_perms():
