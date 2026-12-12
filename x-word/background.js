@@ -699,7 +699,13 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
             // sayfalarında widget enjekte et (foto/medya alt-sayfası hariç; orada sol-nav zaten yok). Nav butonu her
             // yerde çıkar; tik/yakalama gibi diğer özellikler sayfa-İÇİNDE kendi koşullarıyla gating'li kalır.
             const xHostMu = /(?:^|\.)(?:x|twitter)\.com$/i.test(urlObj.hostname);
-            const _gecerliWidgetSayfasi = (((xHostMu || isInstagramGenel || isFacebookGenel) && !fotografMi));
+            // [YT/TT IDLE ENJEKSIYON FIX @bddf4d7-regresyonu] bddf4d7 ("nav X'in HER sayfasinda") bu kosuldaki
+            // tivitMi'yi xHostMu ile degistirince YouTube+TikTok idle enjeksiyonu DUSTU: tivitMi
+            // (isYoutubePost || isTiktokPost)'u da kapsiyordu; X -> xHostMu, IG/FB -> kendi *Genel bayraklarina
+            // tasindi ama YT/TT tasinMADI -> /watch'ta "Rapora Ekle" butonu HIC gelmiyordu (widget hic enjekte
+            // edilmiyor). isYoutubePost/isTiktokPost ZATEN hesapli (ustte); whitelist'e geri eklemek bddf4d7
+            // oncesi (calisan) davranisi aynen geri getirir. Buton zaten /watch'ta (xYtButonKur) gate'li.
+            const _gecerliWidgetSayfasi = (((xHostMu || isInstagramGenel || isFacebookGenel || isYoutubePost || isTiktokPost) && !fotografMi));
             if (_gecerliWidgetSayfasi) {
               chrome.storage.local.get({ otoWidgetAc: true }, (res) => {
                 if (res.otoWidgetAc) {
