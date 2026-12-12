@@ -252,11 +252,11 @@ def _auth_set_password(username, new_password):
         _auth_db().commit()
 
 def _auth_verify(username, password):
+    # NOT: kilit kontrolu BURADA YOK -> kilitli hesap giris YAPABILIR (parolasi dogruysa). Panel erisimi
+    # before_request gate'inde kilit sayfasiyla engellenir; API uclari 403 doner. [KILIT yeni davranis]
     r = _auth_get_user(username)
     if not r:
         return False
-    if _row_locked(r):
-        return False   # [KILIT] kilitli hesap giris yapamaz
     try:
         return check_password_hash(r["pass_hash"], password)
     except Exception:
@@ -293,10 +293,11 @@ def _auth_delete_user(username):
         _auth_db().commit()
 
 def _auth_set_locked(username, locked):
+    # [KILIT yeni davranis] Yalnizca locked bayragini yaz; OTURUM SILME. Kilitli kullanici girisli kalir,
+    # panel yerine kilit sayfasi gorur; kilit acilinca ayni oturumla panele doner. Enforcement her istekte
+    # gate + istemci /api/auth/me yoklamasi (panel: locked->reload; kilit sayfasi: !locked->reload) ile CANLI.
     with _AUTH_LOCK:
         _auth_db().execute("UPDATE users SET locked=? WHERE username=?", (1 if locked else 0, username))
-        if locked:
-            _auth_db().execute("DELETE FROM sessions WHERE username=?", (username,))   # [KILIT] acik oturumlari ANINDA dusur
         _auth_db().commit()
 
 def _auth_new_session(username, ua=""):
@@ -316,8 +317,8 @@ def _auth_session_user(token):
         if not s:
             return None
         u = _auth_db().execute("SELECT * FROM users WHERE username=?", (s["username"],)).fetchone()
-    if u is not None and _row_locked(u):
-        return None   # [KILIT] kilitli hesabin oturumu gecersiz -> her cihazda duser
+    # [KILIT yeni davranis] Kilitli hesabin oturumu DUSMEZ -> girisli kalir, gate kilit sayfasi gosterir;
+    # kilit acilinca ayni oturumla panele doner (hemen kalkar). Kilit durumu her istekte canli okunur.
     return u
 
 def _auth_delete_session(token):
@@ -386,7 +387,7 @@ def _auth_bootstrap_admin():
 # Kapi atlayan (public) yollar: login/kayit sayfasi+uclari, /api/auth/me (login probe),
 # x-video (token), gizlilik, teshis (kendi sifresi), statik asset'ler.
 _AUTH_PUBLIC_TAM = {
-    "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/exists",
+    "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/exists", "/api/auth/logout",
     "/api/x-video", "/gizlilik", "/teshis",
     "/api/teshis/log", "/api/teshis/data", "/api/teshis/clear",
     "/sw.js", "/manifest.webmanifest", "/icon-512.png", "/favicon.ico",
@@ -422,14 +423,21 @@ def _auth_gate():
     if _auth_public_path(p):
         return None
     user = _auth_current()
-    # Admin sayfasi + admin uclari -> admin SART.
+    # Admin sayfasi + admin uclari -> admin SART (kilitli ise de reddet).
     if p == "/admin" or p.startswith("/api/admin/"):
         if not user:
             return _auth_login_redirect() if p == "/admin" else (jsonify({"error": "giris gerekli"}), 401)
-        if not user["is_admin"]:
+        if _row_locked(user) or not user["is_admin"]:
             return ("Yetkisiz", 403)
         return None
     if user:
+        # [KILIT] Kilitli hesap girisli kalir ama panele/SPA'ya GIREMEZ: sayfa istegi -> tam-ekran kilit
+        # bildirimi (LOCKED_PAGE); API istegi -> 403. Kilit her istekte canli okunur (admin kilitleyince hemen,
+        # acinca hemen kalkar; istemci /api/auth/me yoklamasi reload tetikler).
+        if _row_locked(user):
+            if p.startswith("/api/"):
+                return jsonify({"error": "Hesabınız kilitli.", "locked": True, "loggedIn": True}), 403
+            return Response(LOCKED_PAGE, mimetype="text/html")
         return None
     # Oturum yok:
     if p.startswith("/api/"):
@@ -8810,6 +8818,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             });
         }
         function gxAuthProfilDoldur(d) {
+            // [KILIT] Panel aciktayken hesap kilitlendiyse -> reload; gate tam-ekran kilit sayfasini (LOCKED_PAGE) servis eder.
+            if (d && d.loggedIn && d.locked) { try { location.reload(); } catch (e) {} return; }
             // [EKLENTI IZNI] Eklenti-bilgi kutusu (ext-status-box) izin durumunu da gostersin: giris var ama
             // extension izni YOK -> "Eklenti izni yok" uyarisi (bagli olsa bile calismaz). Kutuyu aninda tazele.
             window.__gxExtIzin = (d && d.loggedIn && d.perms) ? !!d.perms.extension : undefined;
@@ -8848,6 +8858,21 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (p && p.classList.contains("open") && !p.contains(e.target)) p.classList.remove("open");
         });
         try { if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", gxAuthProfilYukle); } else { gxAuthProfilYukle(); } } catch (e) {}
+        // [KILIT] Panel CANLI kilit izleme: ~4sn /api/auth/me. Admin kilitleyince (locked:true) panel HEMEN
+        // reload -> gate kilit sayfasini gosterir. Bayrak x_kilit_izle='0' -> kapali (geri-donus).
+        try {
+            var _kilitIzleAcik = true; try { if (localStorage.getItem("x_kilit_izle") === "0") _kilitIzleAcik = false; } catch (e) {}
+            if (_kilitIzleAcik) {
+                setInterval(function () {
+                    try {
+                        fetch("/api/auth/me", { credentials: "same-origin" })
+                            .then(function (r) { return r.json(); })
+                            .then(function (d) { if (d && d.loggedIn && d.locked) { try { location.reload(); } catch (e) {} } })
+                            .catch(function () {});
+                    } catch (e) {}
+                }, 4000);
+            }
+        } catch (e) {}
 
         function startAutomation() {
             // [PROFIL RAPOR ADI] Bekleyen profil-adı BAYATSA (profil taramasıyla birlikte set edilmedi -> manuel
@@ -23017,7 +23042,7 @@ LOGIN_PAGE = r'''<!doctype html>
     fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u, password:p})})
       .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
       .then(function(res){
-        if(res.ok && res.j && res.j.ok){ try{var _o=document.getElementById("gx-acil");if(_o)_o.style.display="flex";}catch(e){} location.replace("/"); return; }
+        if(res.ok && res.j && res.j.ok){ if(res.j.locked){ location.replace("/"); return; } try{var _o=document.getElementById("gx-acil");if(_o)_o.style.display="flex";}catch(e){} location.replace("/"); return; }
         busy = false; sbtn.textContent = eski;
         hata((res.j && res.j.error) ? res.j.error : "İşlem başarısız.");
       })
@@ -23032,6 +23057,64 @@ LOGIN_PAGE = r'''<!doctype html>
   <div style="width:42px;height:42px;border:3px solid rgba(29,155,240,0.22);border-top-color:#1d9bf0;border-radius:50%;animation:gxspin 0.8s linear infinite;"></div>
   <div style="color:#8899a6;">Panel açılıyor…</div>
 </div>
+</body>
+</html>
+'''
+
+# [KILIT] Kilitli hesabin PANEL yerine gordugu tam-ekran bildirim sayfasi (before_request gate servis eder).
+# Giris yapabilir ama panele giremez. ~4sn /api/auth/me yoklar: kilit kalkinca (veya oturum dususe) reload ->
+# gate panele/login'e yonlendirir. Ham r''' (apostrof serbest, '''  KULLANMA; JS cift-tirnak).
+LOCKED_PAGE = r'''<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GörüntüX — Hesap kilitli</title>
+<style>
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:22px; text-align:center; color:#ffffff;
+    padding:28px max(18px, env(safe-area-inset-left)) 28px max(18px, env(safe-area-inset-right));
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background-color:#15202b;
+    background-image:
+      radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.12) 0%, transparent 60%),
+      radial-gradient(900px 640px at 100% 0%, rgba(243,33,46,0.08) 0%, transparent 55%),
+      linear-gradient(180deg, #15202b 0%, #0e1621 100%);
+    background-attachment:fixed; background-repeat:no-repeat;
+  }
+  .logo{ width:76px; height:76px; display:block; filter:drop-shadow(0 8px 24px rgba(29,155,240,0.35)); }
+  h1{ margin:0; font-size:clamp(2rem, 8vw, 2.6rem); font-weight:800; letter-spacing:-0.025em; }
+  .lock{ display:flex; flex-direction:column; align-items:center; gap:14px; max-width:460px; }
+  .badge{ display:inline-flex; align-items:center; gap:9px; padding:9px 16px; border-radius:99px;
+          background:rgba(243,33,46,0.14); border:1px solid rgba(243,33,46,0.42); color:#ff5a63;
+          font-weight:700; font-size:14px; letter-spacing:.01em; }
+  .badge svg{ width:17px; height:17px; }
+  .info{ margin:0; font-size:17px; font-weight:700; color:#ffffff; }
+  .sub{ margin:0; font-size:14px; color:#8899a6; }
+  .cikis{ margin-top:6px; padding:12px 24px; border-radius:12px; border:1px solid #38444d;
+          background:rgba(255,255,255,0.05); color:#ffffff; font-weight:600; font-size:14px;
+          font-family:inherit; cursor:pointer; transition:background .15s ease; }
+  .cikis:hover{ background:rgba(255,255,255,0.1); }
+</style>
+</head>
+<body>
+  <svg class="logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 12V9.5H12"/><path d="M20 9.5h2.5V12"/><path d="M22.5 20v2.5H20"/><path d="M12 22.5H9.5V20"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>
+  <h1>GörüntüX</h1>
+  <div class="lock">
+    <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Hesap kilitli</div>
+    <p class="info">Hesabınız yönetici tarafından kilitlendi.</p>
+    <p class="sub">Panel erişiminiz geçici olarak durduruldu. Erişiminiz yeniden açıldığında bu sayfa kendiliğinden panele dönecektir. Sorularınız için yöneticinizle iletişime geçebilirsiniz.</p>
+    <button type="button" class="cikis" onclick="_cikisYap()">Çıkış yap</button>
+  </div>
+<script>
+  function _cikisYap(){ fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"}).then(function(){ location.replace("/login"); }).catch(function(){ location.replace("/login"); }); }
+  // Kilit CANLI: ~4sn /api/auth/me yokla. Kilit kalkinca (veya oturum dususe) reload -> gate panele/login'e atar.
+  function _kilitYokla(){ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){ return r.json(); }).then(function(d){ if(!(d && d.loggedIn && d.locked)){ location.reload(); } }).catch(function(){}); }
+  setInterval(_kilitYokla, 4000);
+</script>
 </body>
 </html>
 '''
@@ -23440,7 +23523,8 @@ def api_auth_login():
         return jsonify({"ok": False, "error": "Kullanıcı adı veya parola hatalı."}), 401
     tok = _auth_new_session(u, request.headers.get('User-Agent', ''))
     _auth_touch(u)
-    return _auth_set_cookie(jsonify({"ok": True, "username": u}), tok)
+    _kilitli = _row_locked(_auth_get_user(u))   # [KILIT] giris basarili ama kilitli -> login sayfasi dogrudan /'e (overlay yok)
+    return _auth_set_cookie(jsonify({"ok": True, "username": u, "locked": _kilitli}), tok)
 
 @app.route('/api/auth/exists', methods=['GET'])
 def api_auth_exists():
@@ -23476,6 +23560,7 @@ def api_auth_me():
         "loggedIn": True,
         "username": r["username"],
         "isAdmin": bool(r["is_admin"]),
+        "locked": _row_locked(r),   # [KILIT] istemci yoklamasi: panel locked->reload, kilit sayfasi !locked->reload
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"])},
     })
     return jsonify(out)
