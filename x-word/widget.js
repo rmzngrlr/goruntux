@@ -4032,6 +4032,7 @@
                     var le = chrome.runtime.lastError;
                     window.__xXVidPending[id] = false;
                     window.__xXVidResolved[id] = (!le && res && res.status === 'success' && res.url) ? res.url : '';   // '' = cozulemedi, tekrar isteme
+                    if (window.__xXVidResolved[id]) { try { xXVideoIndirButonKur(); } catch (e) {} }   // ANINDA buton kur (700ms tick bekleme)
                 } catch (e) {}
             });
         } catch (e) {}
@@ -4129,6 +4130,10 @@
         if (window.__xXVidInitDone) return;   // interval + observer TEK SEFER (re-init'te cogaltma -> perf/yaris onlenir)
         window.__xXVidInitDone = true;
         setInterval(function () { try { xXVideoIndirButonKur(); } catch (e) {} }, 700);
+        // [GECIKME FIX] Ilk yuklemede (tweet-detay) makaleyi+syndication cozumunu HIZLI yakala: ~6sn boyunca
+        // 250ms'de bir, sonra 700ms steady interval'e birak. Boylece buton gec gelmez; surekli yuk binmez.
+        var _xvFast = 0;
+        var _xvFi = setInterval(function () { _xvFast++; try { xXVideoIndirButonKur(); } catch (e) {} if (_xvFast >= 24) clearInterval(_xvFi); }, 250);
         // [GIT-GEL FIX] X caret kumesini (Grok/⋯) hover'da React YENIDEN YAZIYOR -> butonumuz (veya onu saran kap)
         // DOM'dan silinir; 700ms interval geri koyana kadar gorsel bosluk = git-gel. Cozum: butonumuz silinince
         // ANINDA (rAF, bir sonraki frame) yeniden kur -> silinme ile geri gelme arasinda goz boslugu kalmaz.
