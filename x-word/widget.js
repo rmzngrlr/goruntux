@@ -824,12 +824,14 @@
                     #x-downloader-widget { display: none !important; }
                     /* [ANINDA IZIN — reload'suz, @git-gel fix] Monitor izin degisince <html>'e sinif koyar;
                        izin kalkinca ilgili yuzeyler SILINMEDEN CSS ile aninda gizlenir -> SAYFA/TWEETLER YENILENMEZ.
-                       x-gx-yetkisiz: eklenti izni yok -> nav + gonderi-basi "+" + indir + tik-bar hepsi gizli.
+                       x-gx-yetkisiz: eklenti izni yok VEYA hesap KILITLI -> nav + gonderi-basi "+" + indir
+                       + X tweet tik ikonu (.x-gx-tik) + alttaki secim cubugu (#x-gx-tik-bar) hepsi gizli.
                        x-gx-dl-yok: indirme izni yok -> yalniz indir butonu gizli. (videox sunucu-zorlamali.) */
                     html.x-gx-yetkisiz #x-gx-nav-host,
                     html.x-gx-yetkisiz .x-gx-ssbtn,
                     html.x-gx-yetkisiz .x-gx-xvid,
                     html.x-gx-yetkisiz .x-gx-rapor-btn,
+                    html.x-gx-yetkisiz .x-gx-tik,
                     html.x-gx-yetkisiz #x-gx-tik-bar { display: none !important; }
                     html.x-gx-dl-yok .x-gx-xvid { display: none !important; }
                     /* [ANINDA FOTO KAPISI — flash fix 12 Ara] X foto/video/media/analytics alt-sayfasi (lightbox)
