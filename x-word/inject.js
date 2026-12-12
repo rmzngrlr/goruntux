@@ -122,7 +122,12 @@
     try {
       if (obj.video_info && obj.video_info.variants) {
         var u = _gxBestMp4(obj.video_info.variants);
-        if (u && myId) _gxVideoMap[myId] = u;
+        if (u && myId) {
+          if (!_gxVideoMap[myId]) _gxVideoMap[myId] = [];   // TEK tweette >1 video (karisik medya) -> LISTE
+          var _pk = u.split('?')[0], _dup = false;
+          for (var _di = 0; _di < _gxVideoMap[myId].length; _di++) { if (_gxVideoMap[myId][_di].split('?')[0] === _pk) { _dup = true; break; } }
+          if (!_dup) _gxVideoMap[myId].push(u);   // medya sirasinda; sorgu-haric dedupe
+        }
       }
     } catch (e) {}
     if (Array.isArray(obj)) {
@@ -210,13 +215,16 @@
         var a = arts[i];
         try {
           var bil = _gxArticleMainId(a);
-          var url = (bil && _gxVideoMap[bil.id]) ? _gxVideoMap[bil.id] : null;
-          if (url) {
-            if (a.getAttribute('data-gx-video') !== url) a.setAttribute('data-gx-video', url);
+          var vids = (bil && _gxVideoMap[bil.id] && _gxVideoMap[bil.id].length) ? _gxVideoMap[bil.id] : null;
+          if (vids) {
+            var joined = vids.join('\n');   // TEK tweette >1 video -> liste (widget split'ler)
+            if (a.getAttribute('data-gx-vlist') !== joined) a.setAttribute('data-gx-vlist', joined);
+            if (a.getAttribute('data-gx-video') !== vids[0]) a.setAttribute('data-gx-video', vids[0]);   // birincil (back-compat)
             if (a.getAttribute('data-gx-video-id') !== bil.id) a.setAttribute('data-gx-video-id', bil.id);
             var _u = (bil.user && bil.user !== 'i' && bil.user !== 'web') ? bil.user : '';
             if (_u && a.getAttribute('data-gx-video-user') !== _u) a.setAttribute('data-gx-video-user', _u);
-          } else if (a.hasAttribute('data-gx-video')) {   // artik ana tweet videosu yok -> etiketi kaldir
+          } else if (a.hasAttribute('data-gx-video') || a.hasAttribute('data-gx-vlist')) {   // artik ana tweet videosu yok -> etiketi kaldir
+            a.removeAttribute('data-gx-vlist');
             a.removeAttribute('data-gx-video');
             a.removeAttribute('data-gx-video-id');
             a.removeAttribute('data-gx-video-user');
