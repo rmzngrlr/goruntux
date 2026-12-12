@@ -22964,6 +22964,25 @@ ADMIN_PAGE = r'''<!doctype html>
   .gmenu .sep{ height:1px; background:var(--border); margin:5px 4px; }
   .empty{ color:var(--text-secondary); text-align:center; padding:34px; }
   #msg{ margin:0 0 14px; font-size:13px; min-height:16px; font-weight:600; }
+  /* [UI ONAY MODAL] native confirm() yerine panel-UI onay modali (ana paneldeki xDialog gorunumu, admin temasiyla). */
+  .axov{ position:fixed; inset:0; z-index:4000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(6,10,15,0.62); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .18s ease, visibility .18s ease; }
+  .axov.acik{ opacity:1; visibility:visible; pointer-events:auto; }
+  .axbox{ width:100%; max-width:430px; background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,0.6); overflow:hidden; transform:translateY(10px) scale(.985); transition:transform .2s ease; }
+  .axov.acik .axbox{ transform:none; }
+  .axhd{ display:flex; align-items:center; gap:10px; padding:18px 20px 0; }
+  .axhd .axico{ flex:none; width:22px; height:22px; color:var(--accent); display:inline-flex; align-items:center; justify-content:center; }
+  .axhd .axico svg{ width:22px; height:22px; }
+  .axhd.danger .axico{ color:var(--err); }
+  .axhd h3{ margin:0; font-size:17px; font-weight:700; color:var(--text-primary); }
+  .axmsg{ padding:11px 20px 4px; color:var(--text-primary); font-size:14px; line-height:1.55; white-space:pre-wrap; }
+  .axft{ display:flex; gap:10px; justify-content:flex-end; padding:16px 20px 18px; }
+  .axft button{ height:38px; padding:0 18px; border-radius:10px; font:600 13.5px 'Outfit',sans-serif; cursor:pointer; border:1px solid var(--border); transition:background .15s, box-shadow .15s; }
+  .axft .axno{ background:rgba(255,255,255,0.05); color:var(--text-primary); }
+  .axft .axno:hover{ background:rgba(255,255,255,0.1); }
+  .axft .axok{ background:var(--accent); color:#fff; border-color:transparent; }
+  .axft .axok:hover{ box-shadow:0 0 16px rgba(29,155,240,0.35); }
+  .axft .axok.danger{ background:var(--err); }
+  .axft .axok.danger:hover{ box-shadow:0 0 16px rgba(244,33,46,0.4); }
 </style>
 </head>
 <body>
@@ -22991,6 +23010,13 @@ ADMIN_PAGE = r'''<!doctype html>
     </div>
   </div>
   <div id="gmenu" class="gmenu" hidden></div>
+  <div id="axov" class="axov" role="dialog" aria-modal="true">
+    <div class="axbox">
+      <div class="axhd" id="axhd"><span class="axico" id="axico"></span><h3 id="axttl">Onay</h3></div>
+      <div class="axmsg" id="axmsg"></div>
+      <div class="axft"><button type="button" class="axno" id="axno">Vazgeç</button><button type="button" class="axok" id="axok">Tamam</button></div>
+    </div>
+  </div>
 <script>
 (function(){
   var rows = document.getElementById("rows");
@@ -23000,6 +23026,34 @@ ADMIN_PAGE = r'''<!doctype html>
   var IK_KILIT = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 6 0V9\"/></svg>";
   var IK_ACIK = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 5.7-1.3\"/></svg>";
   var IK_SIL = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6\"/></svg>";
+  var IK_SIL_BUYUK = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 6h11\"/><path d=\"M8 6V4.5h4V6\"/><path d=\"M6 6l.7 10h6.6L14 6\"/><path d=\"M8.6 9v4M11.4 9v4\"/></svg>";
+  // [UI ONAY MODAL] native confirm() yerine panel-UI onay modali (admin temasiyla). axOnay(opts)->Promise<bool>.
+  var _axov=document.getElementById("axov"), _axhd=document.getElementById("axhd"), _axico=document.getElementById("axico"),
+      _axttl=document.getElementById("axttl"), _axmsg=document.getElementById("axmsg"),
+      _axno=document.getElementById("axno"), _axok=document.getElementById("axok"), _axResolve=null;
+  function axKapat(sonuc){ if(!_axResolve){ return; } var r=_axResolve; _axResolve=null; if(_axov){ _axov.classList.remove("acik"); } r(sonuc); }
+  function axOnay(opts){
+    opts=opts||{};
+    return new Promise(function(resolve){
+      if(!_axov){ resolve(window.confirm(opts.message||"")); return; }
+      if(_axResolve){ var r0=_axResolve; _axResolve=null; r0(false); }
+      _axResolve=resolve;
+      var danger=!!opts.danger;
+      _axttl.textContent=opts.title||"Onay";
+      _axmsg.textContent=opts.message||"";
+      _axok.textContent=opts.okText||"Tamam";
+      _axno.textContent=opts.cancelText||"Vazgeç";
+      _axhd.className="axhd"+(danger?" danger":"");
+      _axok.className="axok"+(danger?" danger":"");
+      if(opts.icon){ _axico.innerHTML=opts.icon; _axico.style.display="inline-flex"; } else { _axico.innerHTML=""; _axico.style.display="none"; }
+      _axov.classList.add("acik");
+      setTimeout(function(){ try{ _axok.focus(); }catch(e){} },40);
+    });
+  }
+  if(_axok){ _axok.addEventListener("click", function(){ axKapat(true); }); }
+  if(_axno){ _axno.addEventListener("click", function(){ axKapat(false); }); }
+  if(_axov){ _axov.addEventListener("click", function(ev){ if(ev.target===_axov){ axKapat(false); } }); }
+  document.addEventListener("keydown", function(ev){ if(!_axResolve){ return; } if(ev.key==="Escape"){ axKapat(false); } else if(ev.key==="Enter"){ ev.preventDefault(); axKapat(true); } });
   var NOW = 0;
   function esc(s){ s=String(s==null?"":s); return s.replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
   function sonGorulme(ts){
@@ -23102,11 +23156,13 @@ ADMIN_PAGE = r'''<!doctype html>
     gmenuKapat();
     if(act==="lock"){ kilitle(user, !locked); return; }
     if(act==="del"){
-      if(!confirm(user + " kullanıcısı silinsin mi?")){ return; }
-      fetch("/api/admin/users/delete",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user})})
-        .then(function(r){ return r.json(); })
-        .then(function(j){ msg.style.color=(j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent=(j&&j.ok)?("Silindi: "+user):((j&&j.error)||"Hata"); cek(); setTimeout(function(){ msg.textContent=""; },2500); })
-        .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+      axOnay({ title:"Kullanıcıyı sil", message:user + " kullanıcısı silinsin mi?\nBu işlem geri alınamaz; kullanıcının oturumu da kapanır.", okText:"Sil", cancelText:"Vazgeç", danger:true, icon:IK_SIL_BUYUK }).then(function(ok){
+        if(!ok){ return; }
+        fetch("/api/admin/users/delete",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user})})
+          .then(function(r){ return r.json(); })
+          .then(function(j){ msg.style.color=(j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent=(j&&j.ok)?("Silindi: "+user):((j&&j.error)||"Hata"); cek(); setTimeout(function(){ msg.textContent=""; },2500); })
+          .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+      });
     }
   });
   document.addEventListener("click", function(ev){ if(gmenu.hidden){ return; } if(gmenu.contains(ev.target)){ return; } gmenuKapat(); });
