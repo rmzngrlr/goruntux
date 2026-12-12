@@ -22896,7 +22896,7 @@ ADMIN_PAGE = r'''<!doctype html>
   .adm{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--accent); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   .lk{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--err); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   tr.lkd td{ opacity:.5; }
-  tr.lkd td:nth-child(6), tr.lkd td:last-child{ opacity:1; }   /* kilit + sil kolonlari tam gorunur kalir */
+  tr.lkd td:last-child{ opacity:1; }   /* ayar(cark) kolonu tam gorunur kalir -> kilidi acabilmek icin */
   .sw input.lock:checked + .sl{ background:var(--err); }   /* kilit toggle KIRMIZI */
   .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--text-secondary); }
   .dot.on{ background:var(--ok); box-shadow:0 0 0 3px rgba(0,186,124,0.18); }
@@ -22909,6 +22909,16 @@ ADMIN_PAGE = r'''<!doctype html>
   .sw input:disabled + .sl{ opacity:.45; cursor:default; }
   .del{ border:1px solid var(--border); background:transparent; color:var(--err); border-radius:8px; padding:6px 11px; cursor:pointer; font:600 12px 'Outfit',sans-serif; transition:background .15s; }
   .del:hover{ background:rgba(244,33,46,0.1); }
+  /* [AYAR MENUSU] Kilit + Sil -> tek ayar(cark) butonu altinda acilir menu */
+  .gear{ display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; border:1px solid var(--border); background:transparent; color:var(--text-secondary); cursor:pointer; transition:background .15s,color .15s; }
+  .gear:hover, .gear.acik{ background:rgba(255,255,255,0.08); color:var(--text-primary); }
+  .gmenu{ position:fixed; z-index:1000; min-width:174px; background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:12px; padding:6px; box-shadow:0 14px 34px rgba(0,0,0,0.5); }
+  .gmenu button{ display:flex; align-items:center; gap:9px; width:100%; text-align:left; border:0; background:transparent; color:var(--text-primary); font:600 13px 'Outfit',sans-serif; padding:9px 10px; border-radius:8px; cursor:pointer; }
+  .gmenu button svg{ flex:none; opacity:.85; }
+  .gmenu button:hover{ background:rgba(255,255,255,0.08); }
+  .gmenu button.sil{ color:var(--err); }
+  .gmenu button.sil:hover{ background:rgba(244,33,46,0.12); }
+  .gmenu .sep{ height:1px; background:var(--border); margin:5px 4px; }
   .empty{ color:var(--text-secondary); text-align:center; padding:34px; }
   #msg{ margin:0 0 14px; font-size:13px; min-height:16px; font-weight:600; }
 </style>
@@ -22931,16 +22941,22 @@ ADMIN_PAGE = r'''<!doctype html>
       <table id="tbl">
         <thead><tr>
           <th>Kullanıcı</th><th>Son görülme</th>
-          <th class="c">Eklenti</th><th class="c">İndirme</th><th class="c">VideoX</th><th class="c">Kilit</th><th class="c"></th>
+          <th class="c">Eklenti</th><th class="c">İndirme</th><th class="c">VideoX</th><th class="c"></th>
         </tr></thead>
-        <tbody id="rows"><tr><td colspan="7" class="empty">Yükleniyor...</td></tr></tbody>
+        <tbody id="rows"><tr><td colspan="6" class="empty">Yükleniyor...</td></tr></tbody>
       </table>
     </div>
   </div>
+  <div id="gmenu" class="gmenu" hidden></div>
 <script>
 (function(){
   var rows = document.getElementById("rows");
   var msg = document.getElementById("msg");
+  var gmenu = document.getElementById("gmenu");
+  var GEAR = "<svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"10\" cy=\"10\" r=\"2.6\"/><path d=\"M10 1.8v2.3M10 15.9v2.3M3.6 10H1.3M18.7 10h-2.3M5.2 5.2 3.6 3.6M16.4 16.4l-1.6-1.6M14.8 5.2l1.6-1.6M3.6 16.4l1.6-1.6\"/></svg>";
+  var IK_KILIT = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 6 0V9\"/></svg>";
+  var IK_ACIK = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 5.7-1.3\"/></svg>";
+  var IK_SIL = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6\"/></svg>";
   var NOW = 0;
   function esc(s){ s=String(s==null?"":s); return s.replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
   function sonGorulme(ts){
@@ -22956,16 +22972,13 @@ ADMIN_PAGE = r'''<!doctype html>
     var id = "sw_" + user + "_" + key;
     return "<label class=\"sw\"><input type=\"checkbox\" id=\"" + esc(id) + "\" data-u=\"" + esc(user) + "\" data-k=\"" + esc(key) + "\"" + (val?" checked":"") + (disabled?" disabled":"") + "><span class=\"sl\"></span></label>";
   }
-  function lockToggleHtml(user, locked, disabled){
-    return "<label class=\"sw\"><input type=\"checkbox\" class=\"lock\" data-lock=\"" + esc(user) + "\"" + (locked?" checked":"") + (disabled?" disabled":"") + "><span class=\"sl\"></span></label>";
-  }
   function cek(){
     fetch("/api/admin/users",{credentials:"same-origin"})
       .then(function(r){ if(r.status===403){ throw new Error("yetkisiz"); } return r.json(); })
       .then(function(d){
         if(!d || !d.ok){ throw new Error("veri yok"); }
         NOW = d.now || (Date.now()/1000);
-        if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
+        if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"6\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
         var html = "";
         d.users.forEach(function(u){
           var adm = u.is_admin;
@@ -22978,14 +22991,13 @@ ADMIN_PAGE = r'''<!doctype html>
             + "<td class=\"c\">" + toggleHtml(u.username,"extension", u.perms.extension, permDis) + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"download", u.perms.download, permDis) : "<span class=\"na\">—</span>") + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"videox", u.perms.videox, permDis) : "<span class=\"na\">—</span>") + "</td>"
-            + "<td class=\"c\">" + lockToggleHtml(u.username, kilitli, adm) + "</td>"
-            + "<td class=\"c\">" + (adm?"":("<button class=\"del\" data-del=\"" + esc(u.username) + "\">Sil</button>")) + "</td>"
+            + "<td class=\"c\">" + (adm ? "<span class=\"na\">—</span>" : ("<button class=\"gear\" data-gear=\"" + esc(u.username) + "\" data-locked=\"" + (kilitli?"1":"0") + "\" title=\"İşlemler\" aria-label=\"İşlemler\">" + GEAR + "</button>")) + "</td>"
             + "</tr>";
         });
         rows.innerHTML = html;
       })
       .catch(function(e){
-        rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
+        rows.innerHTML = "<tr><td colspan=\"6\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
       });
   }
   function perm(user, yenidenCiz){
@@ -23004,14 +23016,60 @@ ADMIN_PAGE = r'''<!doctype html>
       .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
   }
   rows.addEventListener("change", function(ev){ var t=ev.target; if(!t||!t.dataset){ return; }
-    if(t.dataset.lock){ kilitle(t.dataset.lock, t.checked); return; }
     if(t.dataset.u){ perm(t.dataset.u, t.dataset.k === "extension"); }   // [BAGIMLILIK] eklenti degisince tabloyu yeniden ciz (indirme/videox goster/gizle)
   });
-  rows.addEventListener("click", function(ev){ var t=ev.target; if(t && t.dataset && t.dataset.del){
-    if(!confirm(t.dataset.del + " kullanıcısı silinsin mi?")){ return; }
-    fetch("/api/admin/users/delete",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:t.dataset.del})})
-      .then(function(r){ return r.json(); }).then(function(){ cek(); }).catch(function(){});
-  }});
+  // [AYAR MENUSU] Kilit + Sil tek cark butonu altinda. Menu fixed konumlu, body'ye bagli (karttaki overflow kirpamaz).
+  function gmenuKapat(){
+    if(gmenu.hidden){ return; }
+    gmenu.hidden = true;
+    var g = document.querySelector(".gear.acik"); if(g){ g.classList.remove("acik"); }
+  }
+  function gmenuAc(btn){
+    var user = btn.getAttribute("data-gear");
+    var locked = btn.getAttribute("data-locked")==="1";
+    gmenu.setAttribute("data-user", user);
+    gmenu.setAttribute("data-locked", locked?"1":"0");
+    gmenu.innerHTML =
+        "<button type=\"button\" data-mact=\"lock\">" + (locked?IK_ACIK:IK_KILIT) + (locked?"Kilidi aç":"Kilitle") + "</button>"
+      + "<div class=\"sep\"></div>"
+      + "<button type=\"button\" class=\"sil\" data-mact=\"del\">" + IK_SIL + "Sil</button>";
+    gmenu.hidden = false;
+    var r = btn.getBoundingClientRect();
+    var mw = gmenu.offsetWidth || 174, mh = gmenu.offsetHeight || 90;
+    var left = Math.round(r.right - mw); if(left < 8){ left = 8; }
+    var top = Math.round(r.bottom + 6);
+    if(top + mh > window.innerHeight - 8){ top = Math.round(r.top - mh - 6); }
+    if(top < 8){ top = 8; }
+    gmenu.style.left = left + "px"; gmenu.style.top = top + "px";
+    var prev = document.querySelector(".gear.acik"); if(prev){ prev.classList.remove("acik"); }
+    btn.classList.add("acik");
+  }
+  rows.addEventListener("click", function(ev){
+    var g = ev.target && ev.target.closest ? ev.target.closest("[data-gear]") : null;
+    if(!g){ return; }
+    ev.stopPropagation();
+    if(g.classList.contains("acik")){ gmenuKapat(); } else { gmenuAc(g); }
+  });
+  gmenu.addEventListener("click", function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest("[data-mact]") : null;
+    if(!b){ return; }
+    var user = gmenu.getAttribute("data-user");
+    var locked = gmenu.getAttribute("data-locked")==="1";
+    var act = b.getAttribute("data-mact");
+    gmenuKapat();
+    if(act==="lock"){ kilitle(user, !locked); return; }
+    if(act==="del"){
+      if(!confirm(user + " kullanıcısı silinsin mi?")){ return; }
+      fetch("/api/admin/users/delete",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user})})
+        .then(function(r){ return r.json(); })
+        .then(function(j){ msg.style.color=(j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent=(j&&j.ok)?("Silindi: "+user):((j&&j.error)||"Hata"); cek(); setTimeout(function(){ msg.textContent=""; },2500); })
+        .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+    }
+  });
+  document.addEventListener("click", function(ev){ if(gmenu.hidden){ return; } if(gmenu.contains(ev.target)){ return; } gmenuKapat(); });
+  document.addEventListener("keydown", function(ev){ if(ev.key==="Escape"){ gmenuKapat(); } });
+  window.addEventListener("resize", gmenuKapat);
+  window.addEventListener("scroll", gmenuKapat, true);
   document.getElementById("cik").addEventListener("click", function(ev){ ev.preventDefault();
     fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"}).then(function(){ location.replace("/login"); }).catch(function(){ location.replace("/login"); });
   });
