@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir requests python-docx Pillow Flask
+RUN pip install --no-cache-dir requests python-docx Pillow Flask gunicorn
 
 COPY app.py /app/app.py
 COPY api_server.py /app/api_server.py
@@ -17,4 +17,9 @@ COPY pdfjs /app/pdfjs
 
 EXPOSE 3011
 
-ENTRYPOINT ["python", "app.py"]
+# Uretim sunucusu: gunicorn (Werkzeug dev sunucusu yerine, production-grade).
+# ONEMLI: client_pools/client_jobs MODUL-DUZEYI BELLEKTE tutulur -> birden fazla worker (ayri
+# surec) bunlari PAYLASMAZ, rapor hatti/status bozulur. Bu yuzden -w 1 (tek surec) ZORUNLU;
+# eszamanlilik --threads ile saglanir (is I/O-bound: tweet cozme, status polling -> GIL serbest).
+# Yerel hata ayiklama hala mumkun: `docker compose run goruntux python app.py`.
+CMD ["gunicorn", "-w", "1", "--threads", "16", "-k", "gthread", "--timeout", "120", "--graceful-timeout", "30", "-b", "0.0.0.0:3011", "app:app"]
