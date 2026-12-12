@@ -12734,7 +12734,7 @@ VIDEOX_TRANSFORM_JS = r'''
 
 @app.route('/videox', methods=['GET'])
 def videox_sayfa():
-    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=True)
+    return _main_page(True)
 
 @app.route('/videox-transform.js', methods=['GET'])
 def videox_transform_js():
@@ -22217,9 +22217,22 @@ def x_sweetalert2_js():
     return send_file(p, mimetype='application/javascript')
 
 # ----------------- FLASK FRONTEND ROUTES -----------------
+# [PERF] HTML_TEMPLATE ~864 KB; render_template_string Jinja'yi HER istekte YENIDEN DERLER (~2 sn CPU).
+# Tek surecte bu render sururken diger istekler (status polling vb.) de bekler -> genel yavaslik.
+# Cikti YALNIZ video_mode'a (True/False) + sabitlere (app_build, fonts; istek-ozel veri YOK) bagli ->
+# varyant basina BIR kez render edip onbellege al. Deploy'da surec yeniden baslar -> cache taze.
+_MAIN_PAGE_CACHE = {}
+def _main_page(video_mode=False):
+    k = bool(video_mode)
+    html = _MAIN_PAGE_CACHE.get(k)
+    if html is None:
+        html = render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=k)
+        _MAIN_PAGE_CACHE[k] = html
+    return html
+
 @app.route('/', methods=['GET'])
 def index():
-    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
+    return _main_page(False)
 
 # Faz 3: rapor URL'leri /<slug> -> SPA'yı sun; istemci router pathname slug'ından raporu açar.
 # TEK segment (slug / içermez) -> /api/... (çok segment) ve /x-*.js (exact route) buraya DÜŞMEZ.
@@ -22228,14 +22241,14 @@ def index():
 def spa_slug(slug):
     if '.' in slug:
         return ('', 404)
-    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
+    return _main_page(False)
 
 # [HİYERARŞİK URL] kök rapor /r/<slug> -> SPA. Statik 'r' öneki genel /<a>/<b>'den daha özel -> önce eşleşir.
 @app.route('/r/<slug>', methods=['GET'])
 def spa_rapor(slug):
     if '.' in slug:
         return ('', 404)
-    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
+    return _main_page(False)
 
 # [HİYERARŞİK URL] klasördeki rapor /<klasör>/<rapor> -> SPA (genel iki-segment). İstemci router çözümler.
 # /api, /pdfjs, /vendor, /r/<slug> gibi STATİK-önekli route'lar daha özeldir -> bunlar GÖLGELENMEZ.
@@ -22244,7 +22257,7 @@ def spa_rapor(slug):
 def spa_klasor_rapor(seg1, seg2):
     if '.' in seg1 or '.' in seg2:
         return ('', 404)
-    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
+    return _main_page(False)
 
 # [IC-ICE] 3+ segmentlik klasor zinciri /<a>/<b>/<c>[/<rapor>] -> SPA (istemci xUrlCoz cozumler).
 # Daha ozel route'lar (/api, /pdfjs, /vendor, /r/<slug>, /<slug>, /<seg1>/<seg2>) GOLGELENMEZ.
@@ -22253,7 +22266,7 @@ def spa_klasor_rapor(seg1, seg2):
 def spa_zincir(subpath):
     if '.' in subpath:
         return ('', 404)
-    return render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=False)
+    return _main_page(False)
 
 @app.route('/api/tweet/oembed', methods=['GET'])
 def get_tweet_oembed():
