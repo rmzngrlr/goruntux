@@ -23059,7 +23059,9 @@ ADMIN_PAGE = r'''<!doctype html>
   .brand h1{ margin:0 0 8px; font-size:30px; font-weight:700; display:flex; align-items:center; gap:12px; color:var(--text-primary); }
   .brand h1 .logo{ width:30px; height:30px; display:block; flex:none; }
   .brand p{ margin:0; color:var(--text-secondary); font-size:14px; }
-  .acts{ display:flex; gap:8px; align-items:center; flex:none; }
+  /* [SAĞ-ÜST PROFİL] Ana panel .header-controls ile BİREBİR: viewport top:40px/right:40px absolute.
+     Eskiden .topbar akışında flex-start ile büyük H1 tepesine hizalıydı (daha yukarı+sağda). */
+  .acts{ position:absolute; top:40px; right:40px; z-index:10; display:flex; gap:12px; align-items:center; }
   /* [PROFIL PILL] Admin sag-ust: ana paneldeki avatar'li acilir pill (gx-profile) birebir. */
   .gx-profile{ display:inline-flex; align-items:center; background:rgba(255,255,255,0.05); border:1px solid var(--border); border-radius:99px; padding:3px; position:relative; }
   .gx-prof-menu{ display:flex; align-items:center; overflow:hidden; max-width:0; opacity:0; transition:max-width .3s ease, opacity .25s ease; }
