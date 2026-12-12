@@ -4195,21 +4195,30 @@
                     var _id = a.getAttribute('data-gx-video-id') || mainId || '';
                     btn.setAttribute('data-gx-ad', (_u ? (_u + '_') : '') + (_id || 'x_video'));
                     btn.setAttribute('title', (list.length > 1) ? (list.length + ' videoyu indir') : 'Videoyu indir');
-                    // KONUM: ilk acilista tik ile YER YARISI olmasin -> pozisyon kesinlesene kadar buton GIZLI (pending).
-                    // feed: tik gelince SOLUNA otur; detay (/status/, tik HIC yok): kumenin basina HEMEN sabitle+goster.
+                    // KONUM: kume FLEX ise gorsel sirayi CSS 'order' belirler (DOM sirasi onemsiz) -> order:-1 =>
+                    // buton DAIMA en solda (tik/grok/⋯ default order 0). Yer yarisi YOK + gecikme YOK (HEMEN goster).
+                    // Flex degilse (nadir): eski guvenli yol -> pozisyon kesinlesene kadar GIZLI bekle (yer yarisi gorunmesin).
                     if (!btn.__gxPos) {
-                        var tik = kume.querySelector('.x-gx-tik');
-                        var detay = /\/status\/\d+/.test(location.pathname);
-                        if (tik) {
-                            if (btn.nextSibling !== tik) kume.insertBefore(btn, tik);
-                            btn.__gxPos = 1;
-                        } else if (detay) {
-                            if (kume.firstChild !== btn) kume.insertBefore(btn, kume.firstChild);
-                            btn.__gxPos = 1;   // tik gelmeyecek -> beklemeden sabitle
+                        var flex = false;
+                        try { var _d = getComputedStyle(kume).display; flex = (_d === 'flex' || _d === 'inline-flex'); } catch (e) {}
+                        if (flex) {
+                            btn.style.order = '-1';
+                            if (!btn.parentNode) kume.insertBefore(btn, kume.firstChild);
+                            btn.__gxPos = 1;   // order daima solda tutar -> hemen sabit
                         } else {
-                            if (!btn.parentNode) kume.insertBefore(btn, kume.firstChild);   // DOM'da (gizli) kalsin ki tekrar kurulmasin
-                            btn.__gxTry = (btn.__gxTry || 0) + 1;
-                            if (btn.__gxTry >= 12) btn.__gxPos = 1;   // emniyet: tik hic gelmezse yine de goster (~3sn)
+                            var tik = kume.querySelector('.x-gx-tik');
+                            var detay = /\/status\/\d+/.test(location.pathname);
+                            if (tik) {
+                                if (btn.nextSibling !== tik) kume.insertBefore(btn, tik);
+                                btn.__gxPos = 1;
+                            } else if (detay) {
+                                if (kume.firstChild !== btn) kume.insertBefore(btn, kume.firstChild);
+                                btn.__gxPos = 1;   // tik gelmeyecek -> beklemeden sabitle
+                            } else {
+                                if (!btn.parentNode) kume.insertBefore(btn, kume.firstChild);   // DOM'da (gizli) kalsin ki tekrar kurulmasin
+                                btn.__gxTry = (btn.__gxTry || 0) + 1;
+                                if (btn.__gxTry >= 12) btn.__gxPos = 1;   // emniyet: tik hic gelmezse yine de goster
+                            }
                         }
                         if (btn.__gxPos) btn.classList.remove('x-gx-xvid-pending');   // yer kesin -> goster
                     }
