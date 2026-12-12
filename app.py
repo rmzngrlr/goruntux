@@ -365,8 +365,14 @@ def _auth_clear_cookie(resp):
     return resp
 
 def _auth_bootstrap_admin():
-    # rgurler admin hesabi: ADMIN_SIFRE env'inden tohumla/tazele. Yoksa dokunma.
+    # rgurler admin hesabi:
+    #  - ILK kurulum (hesap yok): ADMIN_SIFRE ile olustur.
+    #  - SONRAKI acilislar: admin bayragi + izinler DAIMA garanti (idempotent), ama PAROLAYA DOKUNMA
+    #    -> admin panelden kendi parolasini degistirebilir ve degisiklik deploy/restart'a RAGMEN kalici olur.
+    #  - Acil sifirlama: .env'de ADMIN_SIFRE_RESET=1 (ADMIN_SIFRE ile) -> parola ZORLA env'e cekilir.
+    #    Kullanildiktan sonra bayragi kaldir (yoksa her acilista yine ezer). [kullanici-auth]
     sifre = os.environ.get("ADMIN_SIFRE")
+    sifirla = str(os.environ.get("ADMIN_SIFRE_RESET", "")).strip().lower() in ("1", "true", "yes", "evet", "on", "zorla")
     try:
         r = _auth_get_user(GX_ADMIN_KULLANICI)
         if not r:
@@ -377,9 +383,11 @@ def _auth_bootstrap_admin():
                 print("[auth] UYARI: rgurler yok ve ADMIN_SIFRE tanimli degil -> admin kurulamadi.", flush=True)
         else:
             with _AUTH_LOCK:
+                # admin + izinler her acilista garanti; PAROLA KORUNUR (panelden degistirilebilir, kalici).
                 _auth_db().execute("UPDATE users SET is_admin=1, p_ext=1, p_dl=1, p_vx=1 WHERE username=?", (GX_ADMIN_KULLANICI,))
-                if sifre:
+                if sifre and sifirla:
                     _auth_db().execute("UPDATE users SET pass_hash=? WHERE username=?", (generate_password_hash(sifre), GX_ADMIN_KULLANICI))
+                    print("[auth] admin parolasi ADMIN_SIFRE_RESET ile SIFIRLANDI (bayragi .env'den kaldirin).", flush=True)
                 _auth_db().commit()
     except Exception as e:
         print(f"[auth] admin bootstrap hatasi: {e}", flush=True)
