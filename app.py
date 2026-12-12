@@ -22958,7 +22958,7 @@ LOGIN_PAGE = r'''<!doctype html>
   }
 
   // Zaten girişliyse panele gönder.
-  try{ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){ if(d && d.loggedIn){ location.replace("/"); } }).catch(function(){}); }catch(e){}
+  try{ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){ if(d && d.loggedIn){ try{var _o=document.getElementById("gx-acil");if(_o)_o.style.display="flex";}catch(e){} location.replace("/"); } }).catch(function(){}); }catch(e){}
 
   var s1busy = false;
   step1.addEventListener("submit", function(ev){
@@ -23009,7 +23009,7 @@ LOGIN_PAGE = r'''<!doctype html>
     fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u, password:p})})
       .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
       .then(function(res){
-        if(res.ok && res.j && res.j.ok){ location.replace("/"); return; }
+        if(res.ok && res.j && res.j.ok){ try{var _o=document.getElementById("gx-acil");if(_o)_o.style.display="flex";}catch(e){} location.replace("/"); return; }
         busy = false; sbtn.textContent = eski;
         hata((res.j && res.j.error) ? res.j.error : "İşlem başarısız.");
       })
@@ -23019,6 +23019,11 @@ LOGIN_PAGE = r'''<!doctype html>
   el("toggle").onclick = function(){ modDegis(mode === "login" ? "register" : "login"); };
 })();
 </script>
+<style>@keyframes gxspin{to{transform:rotate(360deg)}}</style>
+<div id="gx-acil" style="position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:#15202b;color:#fff;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <div style="width:42px;height:42px;border:3px solid rgba(29,155,240,0.22);border-top-color:#1d9bf0;border-radius:50%;animation:gxspin 0.8s linear infinite;"></div>
+  <div style="color:#8899a6;">Panel açılıyor…</div>
+</div>
 </body>
 </html>
 '''
