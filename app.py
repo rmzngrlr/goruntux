@@ -23609,7 +23609,17 @@ ADMIN_PAGE = r'''<!doctype html>
     if(ov){ ov.addEventListener("click", function(ev){ if(ev.target===ov) kapat(); }); ov.addEventListener("keydown", function(ev){ if(ev.key==="Enter"){ ev.preventDefault(); kaydet(); } else if(ev.key==="Escape"){ kapat(); } }); }
   })();
   cek();
-  setInterval(cek, 30000);
+  // [CANLI] Admin tablo ~5sn'de otomatik tazelenir (F5 YOK): kullanici kaydi, izin/kilit, eklenti SURUMU + son
+  // gorulme anlik yansir. Etkilesim sirasinda (gear menu / sifre modali / onay diyalogu acik) re-render ATLANIR
+  // -> acik menu/secim bozulmaz.
+  setInterval(function(){
+    try {
+      var gm = document.getElementById("gmenu"); if(gm && !gm.hidden){ return; }
+      var sov = document.getElementById("apSifreOv"); if(sov && sov.classList.contains("acik")){ return; }
+      if(document.querySelector(".axov.acik")){ return; }
+      cek();
+    } catch(e){}
+  }, 5000);
 })();
 </script>
 </body>
