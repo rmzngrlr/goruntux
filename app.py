@@ -2801,42 +2801,6 @@ HTML_TEMPLATE = """
 <body>
     <!-- [FLASH ONLE 2] Tam-reload geri-yukleme OPAK ortusu. CSS yalniz html.x-ed-restore-alt iken gosterir (alt-editor restore); normalde display:none. -->
     <div id="x-ed-cover"></div>
-    {% if video_mode %}
-    <!-- [VIDEOX GÜNLÜK ŞİFRE KAPISI] Bu PC'de GÜNDE İLK açılışta şifre sorar; doğruysa o gün bir daha sormaz
-         (localStorage vx_gate_gun = YYYY-MM-DD). Senkron kontrol -> zaten açıldıysa kapı hiç boyanmaz (flaş yok).
-         NOT: istemci-tarafı konfor kapısıdır (ofis içi, PC başına günlük); gerçek sunucu kimlik doğrulaması değildir. -->
-    <div id="vx-gate" style="position:fixed; inset:0; z-index:2147483600; background:#0b1118; display:flex; align-items:center; justify-content:center; padding:24px;">
-      <div style="width:100%; max-width:360px; background:#15202b; border:1px solid #2f3b47; border-radius:16px; padding:30px 24px; box-shadow:0 24px 70px rgba(0,0,0,0.55); text-align:center;">
-        <div style="margin:0 auto 14px; width:48px; height:48px;"><svg width="48" height="48" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#f4212e"/><g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#ffffff"/></svg></div>
-        <h2 style="margin:0 0 4px; font-size:20px; font-weight:800; color:#e7e9ea;">VideoX</h2>
-        <p style="margin:0 0 18px; font-size:13px; color:#8899a6;">Devam etmek için günlük şifreyi gir.</p>
-        <input id="vx-gate-inp" type="password" autocomplete="off" placeholder="Şifre" style="width:100%; box-sizing:border-box; padding:11px 13px; border-radius:10px; border:1px solid #2f3b47; background:#1c2430; color:#e7e9ea; font-size:14px; outline:none;" />
-        <div id="vx-gate-err" style="height:16px; margin:7px 0 0; font-size:12px; color:#f4212e;"></div>
-        <button id="vx-gate-btn" type="button" style="margin-top:12px; width:100%; padding:11px; border:0; border-radius:10px; background:#f4212e; color:#fff; font-size:14px; font-weight:700; cursor:pointer;">Gir</button>
-      </div>
-    </div>
-    <script>
-    (function(){
-      try{
-        var g=document.getElementById('vx-gate'); if(!g) return;
-        var GUN=new Date().toISOString().slice(0,10);
-        try{ if(localStorage.getItem('vx_gate_gun')===GUN){ g.style.display='none'; return; } }catch(e){}
-        var HASH='86fce169c9134b1c91767ca5778a95feef63793b0117c305a1569eaa13166c02';
-        function hexSha(s){ var enc=new TextEncoder().encode(s); return crypto.subtle.digest('SHA-256', enc).then(function(buf){ var a=Array.prototype.slice.call(new Uint8Array(buf)); return a.map(function(b){ return ('00'+b.toString(16)).slice(-2); }).join(''); }); }
-        function basar(){ try{ localStorage.setItem('vx_gate_gun', GUN); }catch(e){} g.style.display='none'; }
-        function hata(){ var err=document.getElementById('vx-gate-err'); var inp=document.getElementById('vx-gate-inp'); if(err) err.textContent='Hatalı şifre.'; if(inp){ inp.value=''; inp.focus(); } }
-        function dene(){
-          var inp=document.getElementById('vx-gate-inp'); var v=(inp&&inp.value)||'';
-          if(window.crypto && crypto.subtle && typeof TextEncoder!=='undefined'){
-            hexSha(v).then(function(h){ if(h===HASH) basar(); else hata(); }).catch(function(){ hata(); });
-          } else { var e2=document.getElementById('vx-gate-err'); if(e2) e2.textContent='Tarayıcı şifre kontrolünü desteklemiyor (güvenli bağlantı gerekir).'; }
-        }
-        function kur(){ var btn=document.getElementById('vx-gate-btn'); var inp=document.getElementById('vx-gate-inp'); if(btn) btn.addEventListener('click', dene); if(inp){ inp.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); dene(); } }); setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 60); } }
-        if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', kur); else kur();
-      }catch(e){}
-    })();
-    </script>
-    {% endif %}
     <!-- Mobil tespiti: <html>'e x-mobile sınıfı ekle (UA; iPadOS 'masaüstü' UA -> dokunmatik+Mac kalıbı).
          Body'den ÖNCE çalışır -> CSS anında uygular, FLASH olmaz. YALNIZ Otomatik(eklenti) sekmesini etkiler. -->
     <script>(function(){try{var ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile|BlackBerry|webOS/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints&&navigator.maxTouchPoints>1)){document.documentElement.classList.add('x-mobile');}}catch(e){}})();</script>
@@ -8674,24 +8638,27 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     .catch(function () { location.replace("/login"); });
             } catch (e) { location.replace("/login"); }
         }
+        function gxAuthProfilDoldur(d) {
+            var p = document.getElementById("gx-profile");
+            if (!d || !d.loggedIn || !d.username) { if (p) p.style.display = "none"; return; }
+            var ad = document.getElementById("gx-prof-ad");
+            var av = document.getElementById("gx-prof-av");
+            if (ad) ad.textContent = d.username;
+            if (av) av.textContent = (String(d.username).charAt(0) || "?").toUpperCase();
+            var vx = document.getElementById("gx-prof-videox");
+            var sep = document.getElementById("gx-prof-sep");
+            var vxVar = !!(d.perms && d.perms.videox);
+            if (vx) vx.style.display = vxVar ? "inline-flex" : "none";
+            if (sep) sep.style.display = vxVar ? "block" : "none";
+            if (p) p.style.display = "inline-flex";
+        }
         function gxAuthProfilYukle() {
+            // Once sunucu-enjekte window.__gxUser ile ANINDA doldur (gecikme yok); sonra /api/auth/me ile tazele (izin degisebilir).
+            try { if (window.__gxUser) gxAuthProfilDoldur(window.__gxUser); } catch (e) {}
             try {
                 fetch("/api/auth/me", { credentials: "same-origin" })
                     .then(function (r) { return r.json(); })
-                    .then(function (d) {
-                        var p = document.getElementById("gx-profile");
-                        if (!d || !d.loggedIn || !d.username) { if (p) p.style.display = "none"; return; }
-                        var ad = document.getElementById("gx-prof-ad");
-                        var av = document.getElementById("gx-prof-av");
-                        if (ad) ad.textContent = d.username;
-                        if (av) av.textContent = (String(d.username).charAt(0) || "?").toUpperCase();
-                        var vx = document.getElementById("gx-prof-videox");
-                        var sep = document.getElementById("gx-prof-sep");
-                        var vxVar = !!(d.perms && d.perms.videox);
-                        if (vx) vx.style.display = vxVar ? "inline-flex" : "none";
-                        if (sep) sep.style.display = vxVar ? "block" : "none";
-                        if (p) p.style.display = "inline-flex";
-                    })
+                    .then(function (d) { gxAuthProfilDoldur(d); })
                     .catch(function () {});
             } catch (e) {}
         }
@@ -22626,6 +22593,19 @@ def _main_page(video_mode=False):
     if html is None:
         html = render_template_string(HTML_TEMPLATE, fonts=WORD_POPULER_FONTLAR, app_build=UYGULAMA_SURUMU, video_mode=k)
         _MAIN_PAGE_CACHE[k] = html
+    # [PROFIL] Istek-ozel kullanici bilgisini window.__gxUser'a enjekte et -> sag-ust profil hapi
+    # FETCH beklemeden ANINDA dolar (gecikme yok). Onbellek (_MAIN_PAGE_CACHE) user-agnostik KALIR:
+    # enjeksiyon onbellekten okunan string'in BIR KOPYASINA yapilir, cache sozlugune yazilmaz.
+    try:
+        row = _auth_current()
+        ud = _auth_user_dict(row) if row else None
+        if ud:
+            veri = json.dumps({"loggedIn": True, "username": ud["username"], "isAdmin": ud["is_admin"], "perms": ud["perms"]})
+        else:
+            veri = '{"loggedIn":false}'
+        html = html.replace("</head>", "<script>window.__gxUser=" + veri + ";</script></head>", 1)
+    except Exception:
+        pass
     return html
 
 # ===================== /login + /admin SAYFALARI (ham sunulur; Jinja DEGIL) =====================
