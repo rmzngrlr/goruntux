@@ -4005,7 +4005,10 @@
                     if (!kume) continue;
                     var url = a.getAttribute('data-gx-video') || '';
                     var mevcut = kume.querySelector('.x-gx-xvid');
-                    if (!url) { if (mevcut && mevcut.parentNode) mevcut.parentNode.removeChild(mevcut); continue; }   // video yok -> varsa kaldir
+                    if (!url) {   // video yok -> TRANSIENT (React re-render) olabilir; HEMEN silme, birkac tick teyit et (git-gel onleme)
+                        if (mevcut) { mevcut.__gxMiss = (mevcut.__gxMiss || 0) + 1; if (mevcut.__gxMiss >= 4 && mevcut.parentNode) mevcut.parentNode.removeChild(mevcut); }
+                        continue;
+                    }
                     var btn = mevcut;
                     if (!btn) {
                         // [KLON] Native ⋯ butonunu klonla -> boyut/hiza/hover X'in kendi siniflari (tik ile ayni silik gorunum).
@@ -4022,15 +4025,25 @@
                         else { var _slot = btn.firstElementChild || btn; _slot.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + _ikon + '</svg>'; }
                         btn.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); try { xXVideoIndirTikla(this); } catch (e) {} }, true);
                     }
+                    btn.__gxMiss = 0;   // url var -> silme-teyit sayacini sifirla
                     // Guncel indirme verisi butonda (article React ile yenilense de buton tasir).
                     btn.setAttribute('data-gx-url', url);
                     var _u = a.getAttribute('data-gx-video-user') || '';
                     var _id = a.getAttribute('data-gx-video-id') || '';
                     btn.setAttribute('data-gx-ad', (_u ? (_u + '_') : '') + (_id || 'x_video'));
-                    // KONUM: feed'de tik'in SOLUNA; detayda (tik yok) kumenin BASINA (Grok'un yeri).
-                    var tik = kume.querySelector('.x-gx-tik');
-                    if (tik) { if (btn.nextSibling !== tik) kume.insertBefore(btn, tik); }
-                    else { if (kume.firstChild !== btn) kume.insertBefore(btn, kume.firstChild); }
+                    // KONUM: YALNIZCA kesinlesene kadar konumlandir -> steady-state'te DOM MOVE YOK (git-gel biter; tik deseni).
+                    // feed'de tik'in SOLUNA otur = bitti; detayda (tik hic gelmez) kumenin BASINA, ~birkac tick sonra sabitle.
+                    if (!btn.__gxPos) {
+                        var tik = kume.querySelector('.x-gx-tik');
+                        if (tik) {
+                            if (btn.nextSibling !== tik) kume.insertBefore(btn, tik);
+                            btn.__gxPos = 1;
+                        } else {
+                            if (kume.firstChild !== btn) kume.insertBefore(btn, kume.firstChild);
+                            btn.__gxTry = (btn.__gxTry || 0) + 1;
+                            if (btn.__gxTry >= 6) btn.__gxPos = 1;   // ~4sn tik gelmedi -> detay say, sabitle
+                        }
+                    }
                 } catch (e) {}
             }
         } catch (e) {}
