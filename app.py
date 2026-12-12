@@ -245,6 +245,12 @@ def _auth_create_user(username, password, is_admin=False, perms=(0, 0, 0)):
             (username, generate_password_hash(password), 1 if is_admin else 0, perms[0], perms[1], perms[2], now, now))
         _auth_db().commit()
 
+def _auth_set_password(username, new_password):
+    # Kullanici kendi parolasini degistirir (self-service). Oturumlar DUSMEZ (ayni tarayici acik kalir).
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET pass_hash=? WHERE username=?", (generate_password_hash(new_password), username))
+        _auth_db().commit()
+
 def _auth_verify(username, password):
     r = _auth_get_user(username)
     if not r:
@@ -2359,7 +2365,7 @@ HTML_TEMPLATE = """
         /* [PROFIL] Sag-ust hesap hapi (Hesabini Bil yapisi): avatar+ad; tiklaninca VideoX + Cikis sola acilir. */
         .gx-profile { display: inline-flex; align-items: center; background: var(--bg-btn-secondary); border: 1px solid var(--border-color); border-radius: 99px; padding: 3px; position: relative; }
         .gx-prof-menu { display: flex; align-items: center; overflow: hidden; max-width: 0; opacity: 0; transition: max-width 0.3s ease, opacity 0.25s ease; }
-        .gx-profile.open .gx-prof-menu { max-width: 140px; opacity: 1; }
+        .gx-profile.open .gx-prof-menu { max-width: 180px; opacity: 1; }
         .gx-prof-item { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 50%; text-decoration: none; transition: background 0.15s ease; }
         .gx-prof-item svg { width: 17px; height: 17px; flex: none; }
         .gx-prof-item.gx-admin { color: #e3b341; }
@@ -2372,6 +2378,27 @@ HTML_TEMPLATE = """
         .gx-prof-item.gx-videox:hover, .gx-prof-item.gx-goruntux:hover { background: rgba(255,255,255,0.1); }
         .gx-prof-item.gx-cikis { color: var(--danger-color); }
         .gx-prof-item.gx-cikis:hover { background: var(--danger-glow); }
+        .gx-prof-item.gx-sifre { color: var(--text-secondary); }
+        .gx-prof-item.gx-sifre:hover { background: var(--bg-btn-secondary); color: var(--text-primary); }
+        /* [SIFRE MODAL] Kullanici kendi parolasini degistirir (profil hapi anahtar ikonu). */
+        .gx-sifre-ov { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.18s ease; padding: 20px; }
+        .gx-sifre-ov.acik { opacity: 1; visibility: visible; pointer-events: auto; }
+        .gx-sifre-box { width: 100%; max-width: 360px; background: var(--bg-modal); border: 1px solid var(--border-color); border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.4); transform: translateY(8px); transition: transform 0.18s ease; }
+        .gx-sifre-ov.acik .gx-sifre-box { transform: translateY(0); }
+        .gx-sifre-hd { display: flex; align-items: center; gap: 9px; margin: 0 0 15px; color: var(--accent-color); }
+        .gx-sifre-hd h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-primary); }
+        .gx-sifre-hd svg { width: 20px; height: 20px; flex: none; }
+        .gx-sifre-body label { display: block; font-size: 12px; color: var(--text-secondary); margin: 0 0 11px; }
+        .gx-sifre-body input { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 9px 11px; font-size: 14px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 9px; color: var(--text-primary); font-family: var(--font-family); }
+        .gx-sifre-body input:focus { outline: none; border-color: var(--accent-color); }
+        .gx-sifre-msg { font-size: 12.5px; min-height: 16px; margin: 3px 0 0; line-height: 1.4; }
+        .gx-sifre-msg.err { color: var(--danger-color); }
+        .gx-sifre-msg.ok { color: var(--success-color); }
+        .gx-sifre-ft { display: flex; gap: 10px; justify-content: flex-end; margin-top: 17px; }
+        .gx-sifre-ft button { padding: 8px 16px; font-size: 13px; font-weight: 600; border-radius: 9px; cursor: pointer; border: 1px solid var(--border-color); font-family: var(--font-family); }
+        .gx-sifre-no { background: var(--bg-btn-secondary); color: var(--text-primary); }
+        .gx-sifre-ok { background: var(--accent-color); color: #fff; border-color: var(--accent-color); }
+        .gx-sifre-ok:disabled { opacity: 0.6; cursor: default; }
         .gx-prof-sep { width: 1px; height: 18px; background: var(--border-color); margin: 0 2px; flex: none; }
         .gx-prof-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 3px 0 12px; border: 0; background: transparent; cursor: pointer; color: var(--text-primary); }
         .gx-prof-ad { font-size: 13px; font-weight: 600; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
@@ -2379,7 +2406,7 @@ HTML_TEMPLATE = """
         /* Mobilde header dar: profil = yalniz avatar (ad metni gizli); menu yine dokununca acilir. */
         html.x-mobile .gx-prof-ad { display: none; }
         html.x-mobile .gx-prof-btn { padding: 0 2px; }
-        html.x-mobile .gx-profile.open .gx-prof-menu { max-width: 140px; }
+        html.x-mobile .gx-profile.open .gx-prof-menu { max-width: 180px; }
 
         /* Word Document Preview Modal Styles */
         .preview-modal-content {
@@ -3003,6 +3030,7 @@ HTML_TEMPLATE = """
                         <div class="gx-prof-menu">
                             <a class="gx-prof-item gx-admin" id="gx-prof-admin" href="/admin" style="display:none;" title="Yönetim"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l6 2.2v4.3c0 3.8-2.6 6.4-6 7.5-3.4-1.1-6-3.7-6-7.5V4.7z"/><path d="M7.4 10l1.8 1.8L12.9 8"/></svg></a><div class="gx-prof-sep" id="gx-prof-admin-sep" style="display:none;"></div>
                             {% if video_mode %}<a class="gx-prof-item gx-goruntux" id="gx-prof-goruntux" href="/" title="GörüntüX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#1d9bf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg></a><div class="gx-prof-sep"></div>{% else %}<a class="gx-prof-item gx-videox" id="gx-prof-videox" href="/videox" style="display:none;" title="VideoX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#f4212e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#f4212e"/></svg></a><div class="gx-prof-sep" id="gx-prof-sep" style="display:none;"></div>{% endif %}
+                            <button class="gx-prof-item gx-sifre" onclick="gxSifreModalAc()" title="Şifre değiştir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg></button><div class="gx-prof-sep"></div>
                             <button class="gx-prof-item gx-cikis" onclick="gxLogout()" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
                         </div>
                         <button class="gx-prof-btn" id="gx-prof-btn" onclick="gxProfileToggle(event)" aria-label="Profil menüsü">
@@ -3601,7 +3629,7 @@ HTML_TEMPLATE = """
                 <h3 class="x-shead" id="x-kilavuz-h3" style="margin: 0 0 10px;"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5.5S8.5 4 4 4v11c4.5 0 6 1.5 6 1.5S11.5 15 16 15V4c-4.5 0-6 1.5-6 1.5z"/><path d="M10 5.5v11"/></svg>Kurulum ve Kullanım Kılavuzu</h3>
                 <div id="x-kilavuz-icerik" style="font-size: 13px; line-height: 1.7; color: var(--text-secondary);">
 
-                    <div style="font-weight: 800; color: #1d9bf0; margin: 4px 0 6px; font-size: 12.5px; letter-spacing: .02em;">1 · KURULUM (ilk kez)</div>
+                    <div style="font-weight: 800; color: #1d9bf0; margin: 4px 0 6px; font-size: 12.5px; letter-spacing: .02em;">1 · Kurulum (ilk kez)</div>
                     <ol style="padding-left: 20px; margin: 0 0 6px;">
                         <li><b>İndir ve çıkar:</b> <b>Eklentiyi İndir</b> ile <code>x-word.zip</code> iner. <b>Sabit bir klasöre</b> çıkar (ör. Masaüstü/GörüntüX). Bu klasörü sonradan <b>taşıma ya da silme</b> — Chrome eklentiyi bu yoldan tanır.</li>
                         <li><b>Geliştirici modu:</b> Chrome'da <code>chrome://extensions</code> adresini aç → sağ üstten <b>Geliştirici modu</b>'nu <b>açık</b> konuma getir.</li>
@@ -3610,7 +3638,7 @@ HTML_TEMPLATE = """
                         <li><b>Hazır:</b> Bu paneldeki sağ-üst kutu <b>yeşil “Eklenti bağlandı (Hazır)”</b> olunca kurulum tamamdır.</li>
                     </ol>
 
-                    <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">2 · GÜNCELLEME (yeni sürüm çıkınca)</div>
+                    <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">2 · Güncelleme (yeni sürüm çıkınca)</div>
                     <ol style="padding-left: 20px; margin: 0 0 6px;">
                         <li>Sağ-üst kutu <b>turuncu</b> olduğunda <b>Eklentiyi İndir</b> ile yeni <code>.zip</code>'i al.</li>
                         <li>Yeni dosyaları <b>aynı klasörün üzerine</b> çıkar (klasör yolu <b>değişmesin</b>; “hepsini değiştir” de).</li>
@@ -3618,7 +3646,7 @@ HTML_TEMPLATE = """
                         <li>Açık sosyal medya sekmelerini <b>F5</b> ile yenile — düğmeler yeni sürümle gelir.</li>
                     </ol>
 
-                    <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">3 · SOSYAL MEDYADAN YAKALAMA</div>
+                    <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">3 · Sosyal medyadan yakalama</div>
                     <div style="margin: 0 0 4px;">X (Twitter), Instagram, Facebook, TikTok ve YouTube'da:</div>
                     <ul style="padding-left: 20px; margin: 0 0 6px;">
                         <li><b>Tek gönderi:</b> Gönderinin üzerinde beliren <b>yeşil “+”</b> düğmesi (veya dock'taki <b>Rapora Ekle</b>) ile doğrudan havuza ekle.</li>
@@ -3626,7 +3654,16 @@ HTML_TEMPLATE = """
                         <li><b>Seçerek:</b> Akışta tweet'lerin yanındaki <b>tik</b> ikonuyla birden çok gönderi seç → <b>Rapor'matik'e Git</b>.</li>
                     </ul>
 
-                    <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">4 · DİĞER WEB SİTELERİNDEN YAKALAMA (sağ tık)</div>
+                    <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">4 · Video indirme (X)</div>
+                    <ul style="padding-left: 20px; margin: 0 0 6px;">
+                        <li><b>X (Twitter)</b> üzerinde videolu bir gönderide, aksiyon satırındaki <b>indirme (↓)</b> düğmesine bas; video <b>mp4</b> olarak cihazına iner.</li>
+                        <li>İnen videolar İndirilenler içindeki <b>“GörüntüX - Videolar”</b> klasörüne toplanır (eklenti klasörüyle karışmaz).</li>
+                        <li>Bir gönderide <b>birden çok video</b> varsa düğme hepsini listeler; istediğini seçip indirirsin.</li>
+                        <li>Masaüstünde video <b>doğrudan</b> iner; mobilde (iOS) indirme <b>Kestirme</b> ile tamamlanır.</li>
+                        <li>Bu özellik <b>indirme izni</b> ister; düğme görünmüyorsa yöneticiden indirme iznini açmasını iste.</li>
+                    </ul>
+
+                    <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">5 · Diğer web sitelerinden yakalama (sağ tık)</div>
                     <ul style="padding-left: 20px; margin: 0 0 6px;">
                         <li>Sosyal medya <b>dışındaki herhangi bir sayfada</b> (ör. <b>google.com</b>, haber siteleri) sayfada boş bir yere <b>sağ tıkla</b> → menüden <b>“GörüntüX: Ekran Görüntüsü Al”</b>. <i>(Sosyal medyada bu seçenek <b>çıkmaz</b> — orada yeşil “+” / tik akışını kullan.)</i></li>
                         <li>Sayfanın üstünde <b>kırpma aracı</b> açılır: köşe/kenar tutamaçlarıyla alanı seç (kutuyu kenara dayayınca aşağı/yukarı uzar). <b>Enter</b> = ekle, <b>Esc</b> = iptal.</li>
@@ -3635,13 +3672,30 @@ HTML_TEMPLATE = """
                         <li>Chrome araç çubuğundaki <b>GörüntüX düğmesi</b> artık <b>her sayfada doğrudan bu panele</b> getirir.</li>
                     </ul>
 
-                    <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">5 · RAPOR OLUŞTURMA (panel)</div>
+                    <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">6 · Rapor oluşturma (panel)</div>
                     <ul style="padding-left: 20px; margin: 0;">
                         <li>Yakaladıkların <b>havuzda</b> toplanır. <b>Önizle</b> ile editörü aç: metin/başlık ekle, öğeleri sırala, görselleri <b>kırp</b> ve işaretle (ok/kutu/kalem).</li>
                         <li><b>Paylaş</b> ile <b>Word</b> veya <b>PDF</b> indir. Kaydettiğin raporlar <b>Raporlarım</b>'da 1 hafta saklanır; tekrar açıp düzenleyebilirsin.</li>
                     </ul>
 
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- [SIFRE MODAL] Kullanici kendi parolasini degistirir. gxSifreModalAc() profil hapi anahtar ikonundan acar. -->
+    <div id="gx-sifre-ov" class="gx-sifre-ov" role="dialog" aria-modal="true" onclick="if(event.target===this)gxSifreModalKapat()">
+        <div class="gx-sifre-box" onkeydown="gxSifreKey(event)">
+            <div class="gx-sifre-hd"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg><h3>Şifre değiştir</h3></div>
+            <div class="gx-sifre-body">
+                <label>Mevcut parola<input type="password" id="gx-sifre-eski" autocomplete="current-password" spellcheck="false"></label>
+                <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
+                <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
+                <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
+            </div>
+            <div class="gx-sifre-ft">
+                <button type="button" class="gx-sifre-no" onclick="gxSifreModalKapat()">Vazgeç</button>
+                <button type="button" class="gx-sifre-ok" onclick="gxSifreKaydet()">Değiştir</button>
             </div>
         </div>
     </div>
@@ -8677,6 +8731,65 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     .then(function () { location.replace("/login"); })
                     .catch(function () { location.replace("/login"); });
             } catch (e) { location.replace("/login"); }
+        }
+        function gxSifreKey(e) {
+            try {
+                if (e.key === "Enter") { e.preventDefault(); gxSifreKaydet(); }
+                else if (e.key === "Escape") { gxSifreModalKapat(); }
+            } catch (err) {}
+        }
+        function gxSifreModalAc() {
+            var ov = document.getElementById("gx-sifre-ov");
+            if (!ov) return;
+            try { document.getElementById("gx-sifre-eski").value = ""; } catch (e) {}
+            try { document.getElementById("gx-sifre-yeni").value = ""; } catch (e) {}
+            try { document.getElementById("gx-sifre-yeni2").value = ""; } catch (e) {}
+            var m = document.getElementById("gx-sifre-msg");
+            if (m) { m.textContent = ""; m.className = "gx-sifre-msg"; }
+            var btn = document.querySelector(".gx-sifre-ok"); if (btn) btn.disabled = false;
+            ov.classList.add("acik");
+            try { var p = document.getElementById("gx-profile"); if (p) p.classList.remove("open"); } catch (e) {}
+            setTimeout(function () { try { document.getElementById("gx-sifre-eski").focus(); } catch (e) {} }, 60);
+        }
+        function gxSifreModalKapat() {
+            var ov = document.getElementById("gx-sifre-ov");
+            if (ov) ov.classList.remove("acik");
+        }
+        function gxSifreKaydet() {
+            var eski = "", yeni = "", yeni2 = "";
+            try { eski = document.getElementById("gx-sifre-eski").value || ""; } catch (e) {}
+            try { yeni = document.getElementById("gx-sifre-yeni").value || ""; } catch (e) {}
+            try { yeni2 = document.getElementById("gx-sifre-yeni2").value || ""; } catch (e) {}
+            var m = document.getElementById("gx-sifre-msg");
+            function hata(t) { if (m) { m.textContent = t; m.className = "gx-sifre-msg err"; } }
+            if (!eski || !yeni || !yeni2) { hata("Lütfen tüm alanları doldurun."); return; }
+            if (yeni.length < 6) { hata("Yeni parola en az 6 karakter olmalı."); return; }
+            if (yeni !== yeni2) { hata("Yeni parolalar eşleşmiyor."); return; }
+            if (yeni === eski) { hata("Yeni parola eskisinden farklı olmalı."); return; }
+            var btn = document.querySelector(".gx-sifre-ok"); if (btn) btn.disabled = true;
+            if (m) { m.textContent = "Güncelleniyor..."; m.className = "gx-sifre-msg"; }
+            fetch("/api/auth/change-password", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ old_password: eski, new_password: yeni })
+            }).then(function (res) {
+                return res.json().then(function (data) { return { ok: res.ok, data: data }; }).catch(function () { return { ok: res.ok, data: {} }; });
+            }).then(function (r) {
+                if (r.ok && r.data && r.data.ok) {
+                    if (m) { m.textContent = "Şifreniz güncellendi."; m.className = "gx-sifre-msg ok"; }
+                    setTimeout(function () {
+                        gxSifreModalKapat();
+                        try { showToast("Şifreniz başarıyla değiştirildi.", "success"); } catch (e) {}
+                    }, 750);
+                } else {
+                    hata((r.data && r.data.error) ? r.data.error : "Parola değiştirilemedi.");
+                    if (btn) btn.disabled = false;
+                }
+            }).catch(function () {
+                hata("Bağlantı hatası. Lütfen tekrar deneyin.");
+                if (btn) btn.disabled = false;
+            });
         }
         function gxAuthProfilDoldur(d) {
             // [EKLENTI IZNI] Eklenti-bilgi kutusu (ext-status-box) izin durumunu da gostersin: giris var ama
@@ -23259,6 +23372,29 @@ def api_auth_me():
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"])},
     })
     return jsonify(out)
+
+@app.route('/api/auth/change-password', methods=['POST'])
+def api_auth_change_password():
+    # Giris yapmis kullanici KENDI parolasini degistirir: mevcut parola dogrulanir, yeni parola >=6.
+    r = _auth_current()
+    if not r:
+        return jsonify({"ok": False, "error": "Oturum bulunamadı, lütfen tekrar giriş yapın."}), 401
+    d = request.get_json(silent=True) or {}
+    eski = str(d.get('old_password') or '')
+    yeni = str(d.get('new_password') or '')
+    u = r["username"]
+    if not _auth_verify(u, eski):
+        return jsonify({"ok": False, "error": "Mevcut parola hatalı."}), 403
+    if len(yeni) < 6:
+        return jsonify({"ok": False, "error": "Yeni parola en az 6 karakter olmalı."}), 400
+    if yeni == eski:
+        return jsonify({"ok": False, "error": "Yeni parola eskisinden farklı olmalı."}), 400
+    try:
+        _auth_set_password(u, yeni)
+    except Exception:
+        return jsonify({"ok": False, "error": "Parola güncellenemedi, tekrar deneyin."}), 500
+    _auth_touch(u)
+    return jsonify({"ok": True})
 
 @app.route('/api/admin/users', methods=['GET'])
 def api_admin_users():
