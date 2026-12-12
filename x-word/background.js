@@ -2075,7 +2075,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     _gxGateAcik((gateAcik) => {
       _gxAuthState((a) => {
         var base = a || { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, stamp: "" };
-        try { sendResponse(Object.assign({ gateAcik: gateAcik }, base)); } catch (e) {}
+        // [GUNCEL] Kurulu damga (yerel) sunucunun en guncel'inden (base.stamp = ext_latest_version) FARKLIYSA
+        // -> ESKI (yesil yuzeyler gizlenir, mavi "Guncelle" karti cikar). Biri bos/hesaplanamaz -> eski=false
+        // (fail-open; panel refreshStatus mantigiyla ayni STRING-ESITSIZLIGI).
+        _eklentiSurumDamga().then((yerel) => {
+          var sunucu = base.stamp || "";
+          var eski = !!(yerel && sunucu && yerel !== sunucu);
+          try { sendResponse(Object.assign({ gateAcik: gateAcik, outdated: eski, localVersion: yerel }, base)); } catch (e) {}
+        }).catch(() => {
+          try { sendResponse(Object.assign({ gateAcik: gateAcik, outdated: false }, base)); } catch (e) {}
+        });
       }, !!(message && message.force));
     });
     return true;   // async

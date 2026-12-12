@@ -833,6 +833,13 @@
                     html.x-gx-yetkisiz .x-gx-rapor-btn,
                     html.x-gx-yetkisiz .x-gx-tik,
                     html.x-gx-yetkisiz #x-gx-tik-bar { display: none !important; }
+                    /* x-gx-eski: eklenti GUNCEL DEGIL -> yesil yuzeyleri gizle (mavi "Guncelle" karti cikar). Yetkisiz ile ayni liste. */
+                    html.x-gx-eski #x-gx-nav-host,
+                    html.x-gx-eski .x-gx-ssbtn,
+                    html.x-gx-eski .x-gx-xvid,
+                    html.x-gx-eski .x-gx-rapor-btn,
+                    html.x-gx-eski .x-gx-tik,
+                    html.x-gx-eski #x-gx-tik-bar { display: none !important; }
                     html.x-gx-dl-yok .x-gx-xvid { display: none !important; }
                     /* [ANINDA FOTO KAPISI — flash fix 12 Ara] X foto/video/media/analytics alt-sayfasi (lightbox)
                        acilinca yuzen butonlarimiz (body-fixed nav overlay + tik-bar) lightbox'in USTUNDE bir an
@@ -1081,6 +1088,63 @@
                     } catch (e) {}
                 } catch (e) {}
             };
+            // [GUNCELLEME BILDIRIMI] Eklenti GUNCEL DEGIL -> yesil yuzeyler gizli (x-gx-eski) + bu MAVI "Guncelle"
+            // karti. Buton xNavGuncellemeAc ile guncelleme rehberini (server_origin/#eklenti-guncelle) acar. Sag-ust
+            // × ile kapatilir (window flag; guncellenince -> goster=false ile reset). Kilit karti ONCELIKLI.
+            var _gxEskiBanner = function (goster) {
+                try {
+                    var id = "x-gx-eski-banner";
+                    var el = document.getElementById(id);
+                    if (!goster) {
+                        if (el) { try { el.remove(); } catch (e) {} }
+                        window.__gxEskiBannerKapatildi = false;   // guncellendi -> sonraki eski durumunda yeniden goster
+                        return;
+                    }
+                    if (window.__gxEskiBannerKapatildi) return;   // kullanici kapatti -> bu sayfa oturumu boyunca gizli
+                    if (el) return;   // zaten acik
+                    el = document.createElement("div");
+                    el.id = id;
+                    el.setAttribute("style", [
+                        "position:fixed", "right:16px", "bottom:16px", "z-index:2147483646",
+                        "max-width:300px", "padding:14px 16px", "border-radius:14px",
+                        "background:#15202b", "border:1px solid rgba(29,155,240,0.55)",
+                        "box-shadow:0 10px 34px rgba(0,0,0,0.5)", "color:#ffffff",
+                        "font:13px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif"
+                    ].join(";"));
+                    el.innerHTML = '<button type="button" class="x-gx-eski-kapat" aria-label="Kapat" '
+                        + 'style="position:absolute; top:-9px; right:-9px; width:24px; height:24px; border-radius:50%; '
+                        + 'background:#1c2732; border:1px solid #38444d; color:#c9d4de; cursor:pointer; padding:0; line-height:0; '
+                        + 'display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,0.45);">'
+                        + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>'
+                        + '</button>'
+                        + '<div style="display:flex; align-items:center; gap:8px; font-weight:700; color:#1d9bf0; margin-bottom:6px; padding-right:12px;">'
+                        + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v5h-5"></path></svg>'
+                        + 'GörüntüX — Güncelleme gerekli</div>'
+                        + '<div style="color:#c9d4de; margin-bottom:11px;">Eklentiniz güncel değil. Butonlar, güncelleyene kadar bu sayfada gizlendi.</div>'
+                        + '<button type="button" class="x-gx-eski-git" '
+                        + 'style="display:inline-flex; align-items:center; gap:7px; background:#1d9bf0; color:#fff; border:none; '
+                        + 'border-radius:999px; padding:8px 16px; font-weight:700; font-size:13px; cursor:pointer;">'
+                        + '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v5h-5"></path></svg>Güncelle</button>';
+                    (document.body || document.documentElement).appendChild(el);
+                    try {
+                        var _git = el.querySelector(".x-gx-eski-git");
+                        if (_git) _git.addEventListener("click", function (ev) {
+                            try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+                            try { xNavGuncellemeAc(); } catch (e) {}
+                        });
+                        var _kapat = el.querySelector(".x-gx-eski-kapat");
+                        if (_kapat) {
+                            _kapat.addEventListener("mouseenter", function () { try { _kapat.style.background = "#2a3b49"; _kapat.style.color = "#fff"; } catch (e) {} });
+                            _kapat.addEventListener("mouseleave", function () { try { _kapat.style.background = "#1c2732"; _kapat.style.color = "#c9d4de"; } catch (e) {} });
+                            _kapat.addEventListener("click", function (ev) {
+                                try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+                                window.__gxEskiBannerKapatildi = true;   // bu sayfa oturumu boyunca gizle
+                                try { el.remove(); } catch (e) {}
+                            });
+                        }
+                    } catch (e) {}
+                } catch (e) {}
+            };
             // [AUTH] SUREKLI MONITOR — fail-CLOSED. Yetki (login + 'extension' izni) dogrulanmadan HICBIR yuzey
             // acilmaz (floating dock zaten emekli). Admin izni KAPATINCA nav ~10sn icinde veya sekmeye donunce
             // HEMEN kaldirilir. SW cevap vermezse yuzey KAPALI kalir (eski fail-open KALDIRILDI: "dock asla gorulmesin").
@@ -1091,20 +1155,27 @@
                 var perms = (a && a.perms) || {};
                 var kilitli = !!(a && a.loggedIn && a.locked);   // [KILIT] giris VAR ama hesap admin tarafindan kilitli
                 var izinli = !gateAcik ? true : !!(a && a.loggedIn && perms.extension && !kilitli);
+                // [GUNCEL] Eklenti GUNCEL DEGIL (SW: yerel damga != sunucu ext_latest_version). Yalniz girisli+kilitsiz
+                // kullanicida anlam tasir (yoksa zaten yuzey yok); yesil yuzeyleri gizle + mavi "Guncelle" karti goster.
+                var eski = !!(gateAcik && a && a.loggedIn && !kilitli && a.outdated);
                 window.__gxYetkili = izinli;
                 window.__gxKilitli = kilitli;   // diger kontroller okuyabilir
+                window.__gxEski = eski;
                 // [ANINDA IZIN — reload'suz] Yuzeyleri <html> sinifi+CSS ile aninda gizle/goster: SAYFA/TWEETLER YENILENMEZ.
                 // eklenti yoksa her sey gizli; eklenti var+indirme yoksa yalniz indir butonu gizli. (videox: sunucu-zorlamali + panel butonu.)
-                // KILIT -> izinli=false (tum yuzeyler gizli) + gorunur "Hesap kilitli" bildirimi.
+                // KILIT -> izinli=false (tum yuzeyler gizli) + gorunur "Hesap kilitli" bildirimi. ESKI -> yesiller gizli + mavi "Guncelle".
                 try {
                     var de = document.documentElement;
                     de.classList.toggle("x-gx-yetkisiz", !izinli);
-                    de.classList.toggle("x-gx-dl-yok", !!(gateAcik && izinli && !perms.download));
+                    de.classList.toggle("x-gx-dl-yok", !!(gateAcik && izinli && !eski && !perms.download));
                     de.classList.toggle("x-gx-kilitli", kilitli);
+                    de.classList.toggle("x-gx-eski", eski);
                 } catch (e) {}
                 // [KILIT BILDIRIMI] gate acik + giris + kilit -> kendine-yeten kart (bottom-right). Kilit kalkinca kaldir.
                 // (login-yok / izin-yok durumlari SESSIZ: panel zaten yonlendiriyor, sosyal sitede gurultu olmasin.)
                 try { _gxKilitBanner(!!(gateAcik && kilitli)); } catch (e) {}
+                // [GUNCELLEME BILDIRIMI] eski + kilit-degil -> mavi "Guncelle" karti (kilit ONCELIKLI; ikisi bir arada cikmaz).
+                try { _gxEskiBanner(!!(eski && !kilitli)); } catch (e) {}
                 // Ozellikler ILK izinde bir kez baslar; sonra interval'ler surekli calisir, gorunurluk SADECE CSS ile yonetilir.
                 // Boylece eklenti/indirme toggle'i aninda yansir (buton silinip-eklenmez -> flash/git-gel yok).
                 if (izinli && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
