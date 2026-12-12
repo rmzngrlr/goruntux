@@ -98,6 +98,7 @@
   // ==========================================================================
   var _gxVideoMap = {};   // tweetId -> en iyi mp4 url
   try { window.__gxVideoMap = _gxVideoMap; } catch (e) {}   // teshis: konsoldan Object.keys(__gxVideoMap).length
+  try { window.__gxStats = { fetchHit: 0, urlMatch: 0, gqlParsed: 0, sampleUrls: [] }; } catch (e) {}   // teshis sayaci
   function _gxBestMp4(variants) {
     var best = null, bb = -1;
     try {
@@ -130,7 +131,7 @@
       for (var k in obj) { try { var v = obj[k]; if (v && typeof v === 'object') _gxHarvest(v, depth + 1, myId); } catch (e) {} }
     }
   }
-  function _gxTryParseText(text) { try { _gxHarvest(JSON.parse(text), 0, null); } catch (e) {} }
+  function _gxTryParseText(text) { try { var j = JSON.parse(text); try { if (window.__gxStats) window.__gxStats.gqlParsed++; } catch (e2) {} _gxHarvest(j, 0, null); } catch (e) {} }
   // fetch kancasi: yanit KLONLANIR (X'in kendi okumasina dokunmaz), orijinal promise aynen doner.
   try {
     var _origFetch = window.fetch;
@@ -141,7 +142,8 @@
           p.then(function (res) {
             try {
               var u = (res && res.url) || '';
-              if (u.indexOf('/graphql/') >= 0 || u.indexOf('/i/api/') >= 0) { res.clone().text().then(_gxTryParseText).catch(function () {}); }
+              try { if (window.__gxStats) { window.__gxStats.fetchHit++; if (window.__gxStats.sampleUrls.length < 10) window.__gxStats.sampleUrls.push(u.slice(0, 70)); } } catch (e2) {}
+              if (u.indexOf('/graphql/') >= 0 || u.indexOf('/i/api/') >= 0) { try { if (window.__gxStats) window.__gxStats.urlMatch++; } catch (e3) {} res.clone().text().then(_gxTryParseText).catch(function () {}); }
             } catch (e) {}
           }).catch(function () {});
         } catch (e) {}
