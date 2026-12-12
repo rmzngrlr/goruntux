@@ -1030,6 +1030,30 @@
                 try { durumText.classList.remove('xdock-dialog'); durumText.innerHTML = ''; durumText.style.color = ''; } catch (e) {}
                 try { if (!X_GX_DOCK_ESKI) widget.classList.add('x-gx-dock-yedek'); } catch (e) {}
             };
+            // [KILIT BILDIRIMI] Hesap kilitliyken sosyal sitede gorunur, kendine-yeten kart (emekli dock'tan BAGIMSIZ).
+            // goster=true -> olustur/goster; false -> kaldir. Tum yuzeyler zaten x-gx-yetkisiz ile gizli; bu yalniz bilgi verir.
+            var _gxKilitBanner = function (goster) {
+                try {
+                    var id = "x-gx-kilit-banner";
+                    var el = document.getElementById(id);
+                    if (!goster) { if (el) { try { el.remove(); } catch (e) {} } return; }
+                    if (el) return;   // zaten acik
+                    el = document.createElement("div");
+                    el.id = id;
+                    el.setAttribute("style", [
+                        "position:fixed", "right:16px", "bottom:16px", "z-index:2147483646",
+                        "max-width:300px", "padding:14px 16px", "border-radius:14px",
+                        "background:#15202b", "border:1px solid rgba(243,33,46,0.45)",
+                        "box-shadow:0 10px 34px rgba(0,0,0,0.5)", "color:#ffffff",
+                        "font:13px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif"
+                    ].join(";"));
+                    el.innerHTML = '<div style="display:flex; align-items:center; gap:8px; font-weight:700; color:#ff5a63; margin-bottom:6px;">'
+                        + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>'
+                        + 'GörüntüX — Hesap kilitli</div>'
+                        + '<div style="color:#c9d4de;">Hesabınız yönetici tarafından kilitlendi. Eklenti bu sayfada devre dışı. Kilit kaldırıldığında otomatik etkinleşir.</div>';
+                    (document.body || document.documentElement).appendChild(el);
+                } catch (e) {}
+            };
             // [AUTH] SUREKLI MONITOR — fail-CLOSED. Yetki (login + 'extension' izni) dogrulanmadan HICBIR yuzey
             // acilmaz (floating dock zaten emekli). Admin izni KAPATINCA nav ~10sn icinde veya sekmeye donunce
             // HEMEN kaldirilir. SW cevap vermezse yuzey KAPALI kalir (eski fail-open KALDIRILDI: "dock asla gorulmesin").
@@ -1038,15 +1062,22 @@
                 window.__gxAuth = a || null;   // per-tik/alt-izin kontrolleri bunu okur
                 var gateAcik = !(a && a.gateAcik === false);
                 var perms = (a && a.perms) || {};
-                var izinli = !gateAcik ? true : !!(a && a.loggedIn && perms.extension);
+                var kilitli = !!(a && a.loggedIn && a.locked);   // [KILIT] giris VAR ama hesap admin tarafindan kilitli
+                var izinli = !gateAcik ? true : !!(a && a.loggedIn && perms.extension && !kilitli);
                 window.__gxYetkili = izinli;
+                window.__gxKilitli = kilitli;   // diger kontroller okuyabilir
                 // [ANINDA IZIN — reload'suz] Yuzeyleri <html> sinifi+CSS ile aninda gizle/goster: SAYFA/TWEETLER YENILENMEZ.
                 // eklenti yoksa her sey gizli; eklenti var+indirme yoksa yalniz indir butonu gizli. (videox: sunucu-zorlamali + panel butonu.)
+                // KILIT -> izinli=false (tum yuzeyler gizli) + gorunur "Hesap kilitli" bildirimi.
                 try {
                     var de = document.documentElement;
                     de.classList.toggle("x-gx-yetkisiz", !izinli);
                     de.classList.toggle("x-gx-dl-yok", !!(gateAcik && izinli && !perms.download));
+                    de.classList.toggle("x-gx-kilitli", kilitli);
                 } catch (e) {}
+                // [KILIT BILDIRIMI] gate acik + giris + kilit -> kendine-yeten kart (bottom-right). Kilit kalkinca kaldir.
+                // (login-yok / izin-yok durumlari SESSIZ: panel zaten yonlendiriyor, sosyal sitede gurultu olmasin.)
+                try { _gxKilitBanner(!!(gateAcik && kilitli)); } catch (e) {}
                 // Ozellikler ILK izinde bir kez baslar; sonra interval'ler surekli calisir, gorunurluk SADECE CSS ile yonetilir.
                 // Boylece eklenti/indirme toggle'i aninda yansir (buton silinip-eklenmez -> flash/git-gel yok).
                 if (izinli && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }

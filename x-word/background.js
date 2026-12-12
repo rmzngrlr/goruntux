@@ -1123,19 +1123,20 @@ function _gxAuthCek(cb) {
         if (d && typeof d.loggedIn !== "undefined") {
           _gxAuth = {
             loggedIn: !!d.loggedIn,
+            locked: !!d.locked,   // [KILIT] hesap admin tarafindan kilitli mi -> tum eklenti yuzeyleri kapanir
             perms: (d.perms || { extension: false, download: false, videox: false }),
             stamp: d.ext_latest_version || "",
             ts: Date.now()
           };
           try { chrome.storage.local.set({ gx_auth: _gxAuth }); } catch (e) {}
         } else if (!_gxAuth) {
-          _gxAuth = { loggedIn: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
+          _gxAuth = { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
         }
         if (cb) cb(_gxAuth);
       })
       .catch(() => {
         // Sunucuya ulasilamadi: onceki cache'i KORU (yoksa guvenli varsayilan = kilitli).
-        if (!_gxAuth) _gxAuth = { loggedIn: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
+        if (!_gxAuth) _gxAuth = { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
         if (cb) cb(_gxAuth);
       });
   });
@@ -1165,6 +1166,7 @@ function _gxIzin(ozellik, cb) {
     if (!acik) { cb(true); return; }
     _gxAuthState((a) => {
       if (!a || !a.loggedIn) { cb(false); return; }
+      if (a.locked) { cb(false); return; }   // [KILIT] hesap kilitli -> hicbir ozellik calismaz (sunucu da 403'ler)
       const p = a.perms || {};
       if (ozellik === "extension") { cb(!!p.extension); return; }
       cb(!!(p.extension && p[ozellik]));   // download/videox
@@ -2072,7 +2074,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "getAuthState") {
     _gxGateAcik((gateAcik) => {
       _gxAuthState((a) => {
-        var base = a || { loggedIn: false, perms: { extension: false, download: false, videox: false }, stamp: "" };
+        var base = a || { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, stamp: "" };
         try { sendResponse(Object.assign({ gateAcik: gateAcik }, base)); } catch (e) {}
       }, !!(message && message.force));
     });
