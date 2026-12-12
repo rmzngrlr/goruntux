@@ -23,6 +23,30 @@ import sqlite3
 from werkzeug.security import generate_password_hash, check_password_hash
 from urllib.parse import urlparse, parse_qs
 
+# ----------------- .env YUKLEYICI -----------------
+# app.py'yi DOGRUDAN (python app.py) calistirinca da .env okunsun diye (docker-compose
+# env_file ile ayni sonuc). Yalniz TANIMSIZ anahtarlari set eder -> mevcut ortam/docker KAZANIR.
+# ADMIN_SIFRE, X_VIDEO_TOKEN, GX_AUTH_ZORUNLU vb. dogrudan calismada da devreye girer.
+def _gx_env_dosyasi_yukle():
+    try:
+        yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        if not os.path.exists(yol):
+            return
+        with open(yol, "r", encoding="utf-8") as f:
+            for satir in f:
+                satir = satir.strip()
+                if not satir or satir.startswith("#") or "=" not in satir:
+                    continue
+                k, v = satir.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except Exception:
+        pass
+
+_gx_env_dosyasi_yukle()
+
 # ----------------- GLOBALS & DATA STORAGE -----------------
 client_pools = {}
 client_jobs = {}
@@ -351,7 +375,7 @@ def _auth_bootstrap_admin():
 # Kapi atlayan (public) yollar: login/kayit sayfasi+uclari, /api/auth/me (login probe),
 # x-video (token), gizlilik, teshis (kendi sifresi), statik asset'ler.
 _AUTH_PUBLIC_TAM = {
-    "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me",
+    "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/exists",
     "/api/x-video", "/gizlilik", "/teshis",
     "/api/teshis/log", "/api/teshis/data", "/api/teshis/clear",
     "/sw.js", "/manifest.webmanifest", "/icon-512.png", "/favicon.ico",
@@ -22700,11 +22724,28 @@ LOGIN_PAGE = r'''<!doctype html>
   // Zaten girişliyse panele gönder.
   try{ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){ if(d && d.loggedIn){ location.replace("/"); } }).catch(function(){}); }catch(e){}
 
+  var s1busy = false;
   step1.addEventListener("submit", function(ev){
     ev.preventDefault();
+    if(s1busy){ return; }
     var u = uInput.value.trim();
     if(!u){ hata("Kullanıcı adı gerekli."); return; }
-    adim(2);
+    s1busy = true; hata("");
+    var btn = el("s1btn"); var eski = btn.textContent; btn.textContent = "Kontrol...";
+    fetch("/api/auth/exists?username=" + encodeURIComponent(u), {credentials:"same-origin"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        s1busy = false; btn.textContent = eski;
+        if(d && d.valid === false){ hata("Kullanıcı adı 3-32 karakter olmalı (harf, rakam, . _ -)."); return; }
+        if(mode === "login"){
+          if(d && d.exists){ adim(2); }
+          else { hata("Bu kullanıcı adı bulunamadı. Hesabınız yoksa Kayıt Ol."); }
+        } else {
+          if(d && (d.exists || d.reserved)){ hata("Bu kullanıcı adı zaten alınmış."); }
+          else { adim(2); }
+        }
+      })
+      .catch(function(){ s1busy = false; btn.textContent = eski; hata("Bağlantı hatası."); });
   });
 
   el("back").onclick = function(){ adim(1); };
@@ -22927,6 +22968,19 @@ def api_auth_login():
     tok = _auth_new_session(u, request.headers.get('User-Agent', ''))
     _auth_touch(u)
     return _auth_set_cookie(jsonify({"ok": True, "username": u}), tok)
+
+@app.route('/api/auth/exists', methods=['GET'])
+def api_auth_exists():
+    # Login sayfasi 1. adim: kullanici adi gercekten VAR mi? Yoksa parola adimina GECME.
+    ok, u = _auth_ad_gecerli(request.args.get('username'))
+    var = False
+    if ok:
+        try:
+            var = _auth_get_user(u) is not None
+        except Exception:
+            var = False
+    rezerve = (u == GX_ADMIN_KULLANICI)   # rgurler: kayitta "alinmis" gorunur (girise DB durumu karar verir)
+    return jsonify({"ok": True, "valid": ok, "exists": var, "reserved": rezerve})
 
 @app.route('/api/auth/logout', methods=['POST'])
 def api_auth_logout():
