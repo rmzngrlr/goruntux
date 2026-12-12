@@ -2365,7 +2365,7 @@ HTML_TEMPLATE = """
         /* [PROFIL] Sag-ust hesap hapi (Hesabini Bil yapisi): avatar+ad; tiklaninca VideoX + Cikis sola acilir. */
         .gx-profile { display: inline-flex; align-items: center; background: var(--bg-btn-secondary); border: 1px solid var(--border-color); border-radius: 99px; padding: 3px; position: relative; }
         .gx-prof-menu { display: flex; align-items: center; overflow: hidden; max-width: 0; opacity: 0; transition: max-width 0.3s ease, opacity 0.25s ease; }
-        .gx-profile.open .gx-prof-menu { max-width: 140px; opacity: 1; }
+        .gx-profile.open .gx-prof-menu { max-width: 190px; opacity: 1; }
         .gx-prof-item { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 50%; text-decoration: none; transition: background 0.15s ease; }
         .gx-prof-item svg { width: 17px; height: 17px; flex: none; }
         .gx-prof-item.gx-admin { color: #e3b341; }
@@ -2404,7 +2404,7 @@ HTML_TEMPLATE = """
         /* Mobilde header dar: profil = yalniz avatar (ad metni gizli); menu yine dokununca acilir. */
         html.x-mobile .gx-prof-ad { display: none; }
         html.x-mobile .gx-prof-btn { padding: 0 2px; }
-        html.x-mobile .gx-profile.open .gx-prof-menu { max-width: 140px; }
+        html.x-mobile .gx-profile.open .gx-prof-menu { max-width: 190px; }
 
         /* Word Document Preview Modal Styles */
         .preview-modal-content {
@@ -3012,7 +3012,11 @@ HTML_TEMPLATE = """
             <div class="header">
                 <div class="header-controls">
                     <!-- [VIDEOX] GörüntüX'teki video-depo butonu KALDIRILDI; videolar artık VideoX (/videox) Videolarım'da. -->
-                    <div class="ayar-wrap">
+                    <div class="ext-status-box ext-err" id="ext-status-box" onclick="onExtStatusClick()"><svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg>Eklenti yok</div>
+                    <!-- [PROFIL] Hesap hapi: /api/auth/me ile doldurulup gosterilir (giris yoksa gizli). -->
+                    <div class="gx-profile" id="gx-profile" style="display:none;">
+                        <div class="gx-prof-menu">
+                    <div class="ayar-wrap" style="position:static;">
                         <!-- [MOBİL PWA] Standalone'da dişli+menü yerine DOĞRUDAN tema ikonu (Ana-ekrana-ekle gereksiz, tek seçenek tema kalıyor). Yalnız html.x-pwa-tektema'da görünür. -->
                         <button class="theme-toggle-btn js-pwa-tema" onclick="toggleTheme()" title="Temayı değiştir" style="display:none;"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg></button>
                         <button class="theme-toggle-btn js-ayar-gear" onclick="toggleAyarMenu(this)" title="Ayarlar"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7M14 6h3"/><path d="M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
@@ -3023,10 +3027,7 @@ HTML_TEMPLATE = """
                             <button class="theme-toggle-btn js-sifre-btn" onclick="gxSifreModalAc()" title="Şifre değiştir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg></button>
                         </div>
                     </div>
-                    <div class="ext-status-box ext-err" id="ext-status-box" onclick="onExtStatusClick()"><svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg>Eklenti yok</div>
-                    <!-- [PROFIL] Hesap hapi: /api/auth/me ile doldurulup gosterilir (giris yoksa gizli). -->
-                    <div class="gx-profile" id="gx-profile" style="display:none;">
-                        <div class="gx-prof-menu">
+                            <div class="gx-prof-sep"></div>
                             <a class="gx-prof-item gx-admin" id="gx-prof-admin" href="/admin" style="display:none;" title="Yönetim"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l6 2.2v4.3c0 3.8-2.6 6.4-6 7.5-3.4-1.1-6-3.7-6-7.5V4.7z"/><path d="M7.4 10l1.8 1.8L12.9 8"/></svg></a><div class="gx-prof-sep" id="gx-prof-admin-sep" style="display:none;"></div>
                             {% if video_mode %}<a class="gx-prof-item gx-goruntux" id="gx-prof-goruntux" href="/" title="GörüntüX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#1d9bf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg></a><div class="gx-prof-sep"></div>{% else %}<a class="gx-prof-item gx-videox" id="gx-prof-videox" href="/videox" style="display:none;" title="VideoX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#f4212e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#f4212e"/></svg></a><div class="gx-prof-sep" id="gx-prof-sep" style="display:none;"></div>{% endif %}
                             <button class="gx-prof-item gx-cikis" onclick="gxLogout()" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
