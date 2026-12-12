@@ -22304,24 +22304,32 @@ def _x_syn_best_mp4(variants):
             best = uu
     return best
 
-def _x_syn_video_list(j):
-    # ANA tweet (ust-seviye mediaDetails; quoted_tweet HARIC) her videosunun en yuksek bitrate mp4'u.
+def _x_syn_media_urls(j):
+    # Tek bir tweet-sozlugundeki (ana VEYA quoted) her videonun en yuksek bitrate mp4'u.
     out = []
-    md = (j.get("mediaDetails") if isinstance(j, dict) else None) or []
-    if not md and isinstance(j, dict):
-        md = (j.get("extended_entities") or {}).get("media") or []
+    if not isinstance(j, dict):
+        return out
+    md = j.get("mediaDetails") or (j.get("extended_entities") or {}).get("media") or []
     for m in md:
         vi = m.get("video_info") if isinstance(m, dict) else None
         if vi and vi.get("variants"):
             b = _x_syn_best_mp4(vi["variants"])
             if b and b not in out:
                 out.append(b)
-    if not out and isinstance(j, dict):
+    if not out:
         vid = j.get("video") or {}
         if vid.get("variants"):
             b = _x_syn_best_mp4(vid["variants"])
             if b:
                 out.append(b)
+    return out
+
+def _x_syn_video_list(j):
+    # ANA tweet videosu ONCELIKLI. Ana tweet'te video yoksa ALINTI (quoted) tweet'in videosuna
+    # dus -> mobil paylasimda cogu zaman alinti videosu indirilmek istenir (ornek: alinti-RT).
+    out = _x_syn_media_urls(j)
+    if not out and isinstance(j, dict):
+        out = _x_syn_media_urls(j.get("quoted_tweet") or {})
     return out
 
 @app.route('/api/x-video', methods=['GET'])
