@@ -2828,6 +2828,7 @@
             // kenarı), widget çakışıyorsa gizle, tek-kare (+ taşarsa 2 dilim). Yazar=kanal adı (DOM). {shot,author}|hata.
             async function xYtIdleYakala() {
                 var _ytGorunur = [], _ytGizli = [], _ytBtnGizli = [];
+                var _ytOrigY = window.scrollY || document.documentElement.scrollTop || 0;   // [TEPEDEN BASLA] kullanici scroll'u -> finally'de geri alinir
                 try {
                     if (location.pathname.toLowerCase() !== '/watch') {
                         throw new Error("yalniz normal video (/watch) destekleniyor — Shorts/topluluk henuz yok");
@@ -2866,6 +2867,20 @@
                     // (satir reflow -> kadrajda bosluk birakmaz; poller display:none'i yine querySelector'la bulup
                     // yeniden enjekte etmez). finally'de geri alinir.
                     try { document.querySelectorAll('.x-gx-yt-btn').forEach(function (b) { _ytBtnGizli.push([b, b.style.display]); b.style.setProperty('display', 'none', 'important'); }); } catch (e) {}
+                    // [TEPEDEN BASLA — flash/orta-yakalama fix 12 Ara] Kullanici asagi kaydirmissa (yorum okurken vb.)
+                    // oynatici viewport USTUNDE kalir -> T=max(0,negatif)=0 ile kadraj icerigin ORTASINDAN baslardi
+                    // ("gorunen yerden aliyor"). Yakalamadan ONCE oynaticinin TEPESINI viewport ustune getir; masthead
+                    // zaten gizli -> ustu kapatmaz. Orijinal scroll finally'de _ytOrigY ile geri alinir. 250ms settle.
+                    try {
+                        var _ytAbsTop = ply.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0);
+                        var _ytHedefY = Math.max(0, Math.round(_ytAbsTop - 8));
+                        if (Math.abs((window.scrollY || document.documentElement.scrollTop || 0) - _ytHedefY) > 2) {
+                            var _ytDav = document.documentElement.style.scrollBehavior;
+                            document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+                            window.scrollTo(0, _ytHedefY);
+                            document.documentElement.style.scrollBehavior = _ytDav || '';
+                        }
+                    } catch (e) {}
                     await new Promise(function (r) { setTimeout(r, 250); });
                     var parcalar = [];
                     var ekle = function (sel) { var hepsi = document.querySelectorAll(sel); for (var qi = 0; qi < hepsi.length; qi++) { var r = hepsi[qi].getBoundingClientRect(); if (r.width > 1 && r.height > 1) { parcalar.push(r); return; } } };
@@ -2930,6 +2945,7 @@
                     try { _ytGizli.forEach(function (p) { try { p[0].style.display = p[1] || ''; } catch (e) {} }); } catch (e) {}
                     try { _ytBtnGizli.forEach(function (p) { try { p[0].style.display = p[1] || ''; } catch (e) {} }); } catch (e) {}
                     try { _ytGorunur.forEach(function (p) { try { p[0].style.visibility = p[1] || ''; } catch (e) {} }); } catch (e) {}
+                    try { window.scrollTo(0, _ytOrigY); } catch (e) {}   // [TEPEDEN BASLA] kullanici scroll'unu geri yukle
                 }
             }
 
