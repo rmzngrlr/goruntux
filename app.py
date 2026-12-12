@@ -8858,7 +8858,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         }
         function gxAuthProfilDoldur(d) {
             // [KILIT] Hesap kilit durumunu overlay ile yansit (reload YOK; toggle gibi). loggedIn degilse dokunma.
-            try { if (d && d.loggedIn) gxKilitUygula(!!d.locked); } catch (e) {}
+            try { if (d && d.loggedIn) { window.__gxGirisVardi = true; gxKilitUygula(!!d.locked); } } catch (e) {}
             // [EKLENTI IZNI] Eklenti-bilgi kutusu (ext-status-box) izin durumunu da gostersin: giris var ama
             // extension izni YOK -> "Eklenti izni yok" uyarisi (bagli olsa bile calismaz). Kutuyu aninda tazele.
             window.__gxExtIzin = (d && d.loggedIn && d.perms) ? !!d.perms.extension : undefined;
@@ -8897,8 +8897,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (p && p.classList.contains("open") && !p.contains(e.target)) p.classList.remove("open");
         });
         try { if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", gxAuthProfilYukle); } else { gxAuthProfilYukle(); } } catch (e) {}
-        // [KILIT] Panel CANLI kilit izleme: ~4sn /api/auth/me. Admin kilitleyince (locked:true) panel ici
-        // tam-ekran kilit overlay'i ANINDA acilir, kilit kalkinca kapanir -> SAYFA YENILENMEZ (toggle gibi).
+        // [AUTH CANLI] Panel ~4sn /api/auth/me yoklar. Admin kilit VEYA izin (extension/videox) VEYA admin
+        // degisikligi -> SAYFA YENILENMEDEN yansir: kilit overlay (gxKilitUygula) + eklenti izin kutusu
+        // (__gxExtIzin -> refreshStatus "Eklenti izni yok") + profil pill (videox/admin butonlari).
+        // Imza ayni kaldikca gxAuthProfilDoldur (ve onun refreshStatus /api/status fetch'i) TETIKLENMEZ -> fazladan poll yok.
         // Bayrak x_kilit_izle='0' -> kapali (geri-donus).
         try {
             var _kilitIzleAcik = true; try { if (localStorage.getItem("x_kilit_izle") === "0") _kilitIzleAcik = false; } catch (e) {}
@@ -8907,7 +8909,23 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     try {
                         fetch("/api/auth/me", { credentials: "same-origin" })
                             .then(function (r) { return r.json(); })
-                            .then(function (d) { if (d && d.loggedIn) { gxKilitUygula(!!d.locked); } })
+                            .then(function (d) {
+                                if (!d) return;   // bozuk/bos yanit -> dokunma
+                                if (d.loggedIn === false) {
+                                    // [SILME/CIKIS] Oturum artik gecersiz (admin kullaniciyi SILDI veya baska yerde cikis).
+                                    // Daha once girisliyse ANINDA /login'e (auth-off modunu bozmamak icin __gxGirisVardi sart).
+                                    if (window.__gxGirisVardi) { try { location.replace("/login"); } catch (e) {} }
+                                    return;
+                                }
+                                if (!d.loggedIn) return;   // beklenmedik (loggedIn yok) -> dokunma
+                                gxKilitUygula(!!d.locked);   // kilit her poll'de (ucuz DOM toggle)
+                                var _imza = "";
+                                try { _imza = JSON.stringify([!!d.locked, !!d.isAdmin, d.perms || {}]); } catch (e) {}
+                                if (_imza !== window.__gxAuthImza) {
+                                    window.__gxAuthImza = _imza;   // DEGISTI -> pill + eklenti izin kutusu + videox/admin butonlari + kilit canli tazele
+                                    try { gxAuthProfilDoldur(d); } catch (e) {}
+                                }
+                            })
                             .catch(function () {});
                     } catch (e) {}
                 }, 4000);
