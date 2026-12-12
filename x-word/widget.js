@@ -4019,6 +4019,19 @@
             btn.setAttribute('aria-label', 'GörüntüX Raporu\'na ekle');
             var ikonSar = document.createElement('span'); ikonSar.className = 'x-gx-yt-ic'; ikonSar.appendChild(_xGxSsIkon('ekle'));
             btn.appendChild(ikonSar);
+            // [BOYUT ESLE — kullanici 12 Ara] Buton SAGINDAKI native aksiyon butonlariyla (Begeni/Paylas) AYNI
+            // boyutta olsun. YouTube duzeni degisebilir (klasik 40px / compact ~36px) -> CSS'teki SABIT 40/44px
+            // kullanicinin duzeninde buyuk/kucuk kalabiliyordu. Komsu satirin (#top-level-buttons-computed) GERCEK
+            // yuksekligini olc: kutu=H, yesil daire .c=(22/24)*ssico oldugundan ssico=H*24/22 -> daire tam H = native
+            // buton capi. Olcum basarisizsa CSS varsayilani (40/44) gecerli kalir.
+            try {
+                var _ytNh = Math.round((hedef.host.getBoundingClientRect().height) || 0);
+                if (_ytNh >= 24 && _ytNh <= 60) {
+                    btn.style.width = _ytNh + 'px'; btn.style.height = _ytNh + 'px';
+                    var _ytSs = ikonSar.querySelector('.x-gx-ssico');
+                    if (_ytSs) { var _ytSz = Math.round(_ytNh * 24 / 22); _ytSs.style.width = _ytSz + 'px'; _ytSs.style.height = _ytSz + 'px'; }
+                }
+            } catch (e) {}
             // ⚠ Tooltip KOKE (documentElement): YouTube'da ytd-menu-renderer overflow-y:hidden ->
             // buton-ici absolute tooltip KIRPILIYOR (gorunmez). Koke tasinip position:fixed + JS-hover
             // ile konumlanir (X-nav tooltip deseni). INLINE literal (var timing -> bos tooltip).
