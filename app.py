@@ -22274,6 +22274,93 @@ def get_tweet_oembed():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+# ---- [MOBIL VIDEO INDIR] X video cozumleyici (iPhone Kisayolu + mobil web icin) --------------------
+# Masaustu eklentisi sunucusuz calisir; ancak iOS'ta eklenti/chrome.downloads yok. Mobil icin ayni
+# syndication beynini sunucu-tarafinda kullaniyoruz (sunucu-sunucu => CORS yok). TOKEN: cdn.syndication
+# ANY bos-olmayan token'i kabul ediyor (garbage test: HTTP 200), bu yuzden V8 base36 taklidi GEREKMEZ.
+# Gizlilik: yalniz PUBLIC tweet id'si Twitter CDN'ine gider; kullanici kimligi/cerezi GONDERILMEZ.
+def _x_syn_token(tweet_id):
+    # Plausible/deterministik, bos-olmayan token (id tabanli base36). Gecerlilik icin dogru olmasi sart degil.
+    try:
+        x = (int(tweet_id) // 1000) + 1
+    except Exception:
+        return "a"
+    D = "0123456789abcdefghijklmnopqrstuvwxyz"
+    s = ""
+    while x > 0:
+        s = D[x % 36] + s
+        x //= 36
+    return s or "a"
+
+def _x_syn_best_mp4(variants):
+    best, bb = None, -1
+    for v in (variants or []):
+        if not isinstance(v, dict):
+            continue
+        ct = v.get("content_type") or v.get("type")
+        uu = v.get("url") or v.get("src")
+        if ct == "video/mp4" and uu and (v.get("bitrate") or 0) > bb:
+            bb = v.get("bitrate") or 0
+            best = uu
+    return best
+
+def _x_syn_video_list(j):
+    # ANA tweet (ust-seviye mediaDetails; quoted_tweet HARIC) her videosunun en yuksek bitrate mp4'u.
+    out = []
+    md = (j.get("mediaDetails") if isinstance(j, dict) else None) or []
+    if not md and isinstance(j, dict):
+        md = (j.get("extended_entities") or {}).get("media") or []
+    for m in md:
+        vi = m.get("video_info") if isinstance(m, dict) else None
+        if vi and vi.get("variants"):
+            b = _x_syn_best_mp4(vi["variants"])
+            if b and b not in out:
+                out.append(b)
+    if not out and isinstance(j, dict):
+        vid = j.get("video") or {}
+        if vid.get("variants"):
+            b = _x_syn_best_mp4(vid["variants"])
+            if b:
+                out.append(b)
+    return out
+
+@app.route('/api/x-video', methods=['GET'])
+def api_x_video():
+    tid = (request.args.get('id') or '').strip()
+    if not tid:
+        m = re.search(r'/status/(\d+)', request.args.get('url') or '')
+        if m:
+            tid = m.group(1)
+    if not re.fullmatch(r'\d+', tid or ''):
+        return jsonify({"error": "gecersiz id (id veya url parametresi gerekli)"}), 400
+    try:
+        token = _x_syn_token(tid)
+        r = requests.get(
+            f"https://cdn.syndication.twimg.com/tweet-result?id={tid}&token={token}&lang=en",
+            headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"},
+            timeout=6
+        )
+        if r.status_code != 200:
+            return jsonify({"error": f"syndication {r.status_code}"}), 502
+        try:
+            j = r.json()
+        except Exception:
+            return jsonify({"error": "yanit cozulemedi"}), 502
+        if not isinstance(j, dict) or not j.get("__typename"):
+            return jsonify({"error": "tweet bulunamadi (korumali/silinmis olabilir)"}), 404
+        urls = _x_syn_video_list(j)
+        if not urls:
+            return jsonify({"error": "videolu tweet degil"}), 404
+        try:
+            user = (j.get("user") or {}).get("screen_name") or ""
+        except Exception:
+            user = ""
+        resp = jsonify({"id": tid, "user": user, "count": len(urls), "url": urls[0], "urls": urls})
+        resp.headers["Access-Control-Allow-Origin"] = "*"   # ileride mobil web sayfasi da cagirabilsin
+        return resp
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 @app.route('/api/status', methods=['GET'])
 def get_status():
     job = get_client_job()
