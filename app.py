@@ -2343,6 +2343,32 @@ HTML_TEMPLATE = """
             transform: translateY(-2px);
             box-shadow: 0 0 15px rgba(29, 155, 240, 0.25);
         }
+        /* [STALENESS] eskiMi durumda eklenti bari KIRMIZI (tam-genislik band KALDIRILDI; uyari artik yalniz burada). */
+        .ext-status-box.gx-stale {
+            background: rgba(185, 28, 28, 0.16);
+            color: #fff;
+            border: 1px solid #b91c1c;
+            box-shadow: 0 0 16px rgba(185, 28, 28, 0.3);
+        }
+
+        /* [PROFIL] Sag-ust hesap hapi (Hesabini Bil yapisi): avatar+ad; tiklaninca VideoX + Cikis sola acilir. */
+        .gx-profile { display: inline-flex; align-items: center; background: var(--bg-btn-secondary); border: 1px solid var(--border-color); border-radius: 99px; padding: 3px; position: relative; }
+        .gx-prof-menu { display: flex; align-items: center; overflow: hidden; max-width: 0; opacity: 0; transition: max-width 0.3s ease, opacity 0.25s ease; }
+        .gx-profile.open .gx-prof-menu { max-width: 140px; opacity: 1; }
+        .gx-prof-item { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 50%; text-decoration: none; transition: background 0.15s ease; }
+        .gx-prof-item svg { width: 17px; height: 17px; flex: none; }
+        .gx-prof-item.gx-videox { color: var(--accent-color); }
+        .gx-prof-item.gx-videox:hover { background: var(--accent-glow); }
+        .gx-prof-item.gx-cikis { color: var(--danger-color); }
+        .gx-prof-item.gx-cikis:hover { background: var(--danger-glow); }
+        .gx-prof-sep { width: 1px; height: 18px; background: var(--border-color); margin: 0 2px; flex: none; }
+        .gx-prof-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 3px 0 12px; border: 0; background: transparent; cursor: pointer; color: var(--text-primary); }
+        .gx-prof-ad { font-size: 13px; font-weight: 600; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+        .gx-prof-av { width: 30px; height: 30px; border-radius: 50%; background: var(--accent-color); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex: none; }
+        /* Mobilde header dar: profil = yalniz avatar (ad metni gizli); menu yine dokununca acilir. */
+        html.x-mobile .gx-prof-ad { display: none; }
+        html.x-mobile .gx-prof-btn { padding: 0 2px; }
+        html.x-mobile .gx-profile.open .gx-prof-menu { max-width: 140px; }
 
         /* Word Document Preview Modal Styles */
         .preview-modal-content {
@@ -2997,6 +3023,17 @@ HTML_TEMPLATE = """
                         </div>
                     </div>
                     <div class="ext-status-box ext-err" id="ext-status-box" onclick="onExtStatusClick()"><svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg>Eklenti yok</div>
+                    <!-- [PROFIL] Hesap hapi: /api/auth/me ile doldurulup gosterilir (giris yoksa gizli). -->
+                    <div class="gx-profile" id="gx-profile" style="display:none;">
+                        <div class="gx-prof-menu">
+                            {% if not video_mode %}<a class="gx-prof-item gx-videox" id="gx-prof-videox" href="/videox" style="display:none;" title="VideoX"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.8" width="11" height="10.4" rx="2"/><path d="M13.5 8l4-2v8l-4-2z"/></svg></a><div class="gx-prof-sep" id="gx-prof-sep" style="display:none;"></div>{% endif %}
+                            <button class="gx-prof-item gx-cikis" onclick="gxLogout()" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
+                        </div>
+                        <button class="gx-prof-btn" id="gx-prof-btn" onclick="gxProfileToggle(event)" aria-label="Profil menüsü">
+                            <span class="gx-prof-ad" id="gx-prof-ad"></span>
+                            <span class="gx-prof-av" id="gx-prof-av">?</span>
+                        </button>
+                    </div>
                 </div>
                 <h1><span class="emoji">{% if video_mode %}<svg width="30" height="30" viewBox="0 0 32 32" style="display:block" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#f4212e"/><g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#ffffff"/></svg>{% else %}<svg width="30" height="30" viewBox="0 0 32 32" style="display:block" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>{% endif %}</span><span class="title-text">{% if video_mode %}VideoX{% else %}GörüntüX{% endif %}</span></h1>
                 <p>{% if video_mode %}Çoklu tweet RT listesi videosu üret ve sakla{% else %}Gönderi tarama, Word çıktısı üretme ve rapor biçimlendirme arayüzü{% endif %}</p>
@@ -8624,6 +8661,47 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             } catch (e) {}
         }
 
+        // [PROFIL] Sag-ust hesap hapi: toggle + cikis + /api/auth/me ile doldur.
+        function gxProfileToggle(ev) {
+            try { if (ev) ev.stopPropagation(); } catch (e) {}
+            var p = document.getElementById("gx-profile");
+            if (p) p.classList.toggle("open");
+        }
+        function gxLogout() {
+            try {
+                fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" })
+                    .then(function () { location.replace("/login"); })
+                    .catch(function () { location.replace("/login"); });
+            } catch (e) { location.replace("/login"); }
+        }
+        function gxAuthProfilYukle() {
+            try {
+                fetch("/api/auth/me", { credentials: "same-origin" })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        var p = document.getElementById("gx-profile");
+                        if (!d || !d.loggedIn || !d.username) { if (p) p.style.display = "none"; return; }
+                        var ad = document.getElementById("gx-prof-ad");
+                        var av = document.getElementById("gx-prof-av");
+                        if (ad) ad.textContent = d.username;
+                        if (av) av.textContent = (String(d.username).charAt(0) || "?").toUpperCase();
+                        var vx = document.getElementById("gx-prof-videox");
+                        var sep = document.getElementById("gx-prof-sep");
+                        var vxVar = !!(d.perms && d.perms.videox);
+                        if (vx) vx.style.display = vxVar ? "inline-flex" : "none";
+                        if (sep) sep.style.display = vxVar ? "block" : "none";
+                        if (p) p.style.display = "inline-flex";
+                    })
+                    .catch(function () {});
+            } catch (e) {}
+        }
+        // Disariya dokununca profil menusu kapanir.
+        document.addEventListener("click", function (e) {
+            var p = document.getElementById("gx-profile");
+            if (p && p.classList.contains("open") && !p.contains(e.target)) p.classList.remove("open");
+        });
+        try { if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", gxAuthProfilYukle); } else { gxAuthProfilYukle(); } } catch (e) {}
+
         function startAutomation() {
             // [PROFIL RAPOR ADI] Bekleyen profil-adı BAYATSA (profil taramasıyla birlikte set edilmedi -> manuel
             // Başlat) temizle; böylece eski bir profil adı manuel taramanın oto-oluşan raporuna SIZMAZ. Profil
@@ -8902,12 +8980,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // ile kapatilabilir (gelistirme valfi).
                 try {
                     var _staleBlokAcik = (localStorage.getItem('gx_stale_block') !== '0');
+                    _gxStaleBandGoster(false);   // [DEGISIKLIK] tam-genislik ust band KALDIRILDI; uyari artik yalniz eklenti barinda (ext-status-box.gx-stale).
                     if (_staleBlokAcik && window.extensionOutdated) {
-                        _gxStaleBandGoster(true);
                         data.manuel_count = 0;
                         data.manuel_list = [];
-                    } else {
-                        _gxStaleBandGoster(false);
                     }
                 } catch (e) {}
 
@@ -8928,8 +9004,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         window.extensionReady = false;
                         window.__extSonDurum = 'err';
                     } else if (eskiMi) {
-                        kutu.className = 'ext-status-box ext-warn';
-                        kutu.innerHTML = '<svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg> GörüntüX Eklentisinin Güncellenmesi Gerekir!';
+                        kutu.className = 'ext-status-box ext-warn gx-stale';
+                        kutu.innerHTML = '<svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg> Eklenti güncel değil — içerik durduruldu. Güncelle';
                         window.extBoxClickable = true;
                         window.extensionReady = false;
                         window.__extSonDurum = 'warn';
