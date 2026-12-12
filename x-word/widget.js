@@ -954,32 +954,84 @@
 
             document.body.appendChild(widget);
 
-            // YENI MOD: eski dock'u GIZLE (gorunmez yedek) + sol-nav GoruntuX butonunu baslat.
-            // Durum (tarama/guncelleme) gizli dock'tan nav butonuna MutationObserver ile yansir.
-            if (!X_GX_DOCK_ESKI) {
-                try { widget.classList.add('x-gx-dock-yedek'); } catch (e) {}
-                try { xNavButonPollerBaslat(); } catch (e) {}
-            }
-            // [TIK SECIM / Step 2] Tweet tik ikonlari + alttan kayan secim menusu (her enjekte X sayfasinda).
-            try { xTikInit(); } catch (e) {}
-            // [YOUTUBE SS] YouTube /watch'ta Begeni'nin soluna yesil "+" GoruntuX butonu (yalniz yt'de aktif).
-            try { xYtButonInit(); } catch (e) {}
-            // [INSTAGRAM SS] Her gönderinin Kaydet butonunun soluna yesil "+" GoruntuX butonu (yalniz ig'de aktif).
-            try { xIgButonInit(); } catch (e) {}
-            // [FACEBOOK SS] Her gönderi kartinin basligindaki ⋯/X butonlarinin SOLUNA yesil "+" GoruntuX butonu
-            // (yalniz fb'de aktif) -> anasayfa feed'inde de kart SS'i alinabilir.
-            try { xFbButonInit(); } catch (e) {}
-            // [TIKTOK SS] Her video gönderisinin sağ aksiyon kolonuna (beğeni/yorum/paylaş; FB Reels deseni)
-            // yeşil "+" GoruntuX butonu (yalniz tt'de aktif).
-            try { xTtButonInit(); } catch (e) {}
-            // [X VIDEO INDIR] Video tweet'inin sağ-üst caret kümesine (tik'in solunda / detayda Grok yerinde) silik
-            // indir ikonu (yalniz x'te); mp4 URL'si inject.js'in GraphQL AĞ KANCASINDAN (data-gx-video) -> chrome.downloads (sunucusuz).
-            try { xXVideoIndirButonInit(); } catch (e) {}
-            // [RT LİSTE VİDEOSU] X RT/beğeni/alıntı listesinde orta bloğu VİDEO kaydet (Region yerine canvas-kırp;
-            // getDisplayMedia preferCurrentTab -> sekme akışı -> liste rect'ine kırp -> MediaRecorder -> .webm indir).
-            try { xVideoInit(); } catch (e) {}
-            // [GÜNCELLEME F5] Eklenti ↻ yenilenince bu sayfadaki içerik-script KOPAR -> chrome çağrıları patlar,
-            // butonlar "Hata" verir. Kopukluğu sez -> sayfaya "Yenile (F5)" toast'ı koy (X + tüm sosyal medya).
+            // [AUTH] ANA KAPI: giris + 'extension' izni olmadan HICBIR yakalama ozelligi baslamaz.
+            // Izin durumu SW'den (getAuthState) gelir -> SW tek otorite (cross-origin kimlikli /api/auth/me'yi
+            // yalniz host_permissions <all_urls> olan SW yapabilir; content script CORS'a takilir). gateAcik=false
+            // (gx_auth_gate=false) -> kapi atlanir (bugunku davranis). SW yok/eski -> fail-open (sunucu 401'i yine korur).
+            var _gxOzellikleriBaslat = function () {
+                // YENI MOD: eski dock'u GIZLE (gorunmez yedek) + sol-nav GoruntuX butonunu baslat.
+                if (!X_GX_DOCK_ESKI) {
+                    try { widget.classList.add('x-gx-dock-yedek'); } catch (e) {}
+                    try { xNavButonPollerBaslat(); } catch (e) {}
+                }
+                try { xTikInit(); } catch (e) {}           // [TIK SECIM] tweet tik ikonlari + secim menusu
+                try { xYtButonInit(); } catch (e) {}       // [YOUTUBE SS]
+                try { xIgButonInit(); } catch (e) {}       // [INSTAGRAM SS]
+                try { xFbButonInit(); } catch (e) {}       // [FACEBOOK SS]
+                try { xTtButonInit(); } catch (e) {}       // [TIKTOK SS]
+                try { xXVideoIndirButonInit(); } catch (e) {}  // [X VIDEO INDIR] (icinde 'download' alt-izni kontrolu var)
+                try { xVideoInit(); } catch (e) {}             // [RT LİSTE VİDEOSU / VideoX] (icinde 'videox' alt-izni kontrolu var)
+            };
+            var _gxKilitGoster = function (durum) {
+                try {
+                    try { widget.classList.remove('x-gx-dock-yedek'); } catch (e) {}   // dock'u GORUNUR yap ki kilit mesaji gorunsun
+                    var girisYok = !(durum && durum.loggedIn);
+                    var baslik = girisYok ? "Giriş Gerekli" : "Onay Bekleniyor";
+                    var mesaj = girisYok
+                        ? "Eklentiyi kullanmak için panele giriş yapın. Giriş yaptıktan sonra bu sayfa otomatik açılır."
+                        : "Hesabınız için GörüntüX eklenti erişimi henüz açılmadı. Yönetici onayından sonra kullanılabilir.";
+                    durumText.style.color = "#ff4d4f";
+                    durumText.innerHTML = '<div style="text-align:center; padding:10px 0;">'
+                        + '<div style="font-size:24px; margin-bottom:8px;">🔒</div>'
+                        + '<div style="font-weight:bold; margin-bottom:6px; font-size:13px; color:var(--w-text);">' + baslik + '</div>'
+                        + '<div style="font-size:11px; line-height:1.4; color:var(--w-text-muted);">' + mesaj + '</div>'
+                        + '</div>';
+                    try { durumText.classList.add('xdock-dialog'); } catch (e) {}   // durumText normalde gizli; dialog sinifi kart yapar
+                    if (girisYok) {
+                        try { xSetButon("🔑 Giriş Paneline Git"); } catch (e) {}
+                        try { buton.style.backgroundColor = '#1d9bf0'; buton.disabled = false; } catch (e) {}
+                        buton.onclick = function () {
+                            try { chrome.storage.local.get({ server_origin: "https://goruntux.rgmedya.tr" }, function (res) {
+                                window.open(((res && res.server_origin) || "https://goruntux.rgmedya.tr") + "/login", "_blank");
+                            }); } catch (e) {}
+                        };
+                    } else {
+                        try { xSetButon("⏳ Onay Bekleniyor"); buton.disabled = true; } catch (e) {}
+                    }
+                } catch (e) {}
+            };
+            var _gxKilitKaldir = function () {
+                try { durumText.classList.remove('xdock-dialog'); durumText.innerHTML = ''; durumText.style.color = ''; } catch (e) {}
+                try { if (!X_GX_DOCK_ESKI) widget.classList.add('x-gx-dock-yedek'); } catch (e) {}
+            };
+            var _gxKapiUygula = function (a, ilk) {
+                window.__gxAuth = a || null;
+                var gateAcik = !(a && a.gateAcik === false);
+                var izinli = !gateAcik ? true : !!(a && a.loggedIn && a.perms && a.perms.extension);
+                if (izinli) {
+                    if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
+                } else if (ilk) {
+                    _gxKilitGoster(a);
+                    // Admin izni acarsa / kullanici giris yaparsa ~30sn icinde kendiliginden acil (poll).
+                    if (!window.__gxAuthPoll) {
+                        window.__gxAuthPoll = setInterval(function () {
+                            try { chrome.runtime.sendMessage({ action: "getAuthState", force: true }, function (b) {
+                                try { if (chrome.runtime.lastError) return; var ok = !(b && b.gateAcik === false) ? !!(b && b.loggedIn && b.perms && b.perms.extension) : true;
+                                    if (ok) { clearInterval(window.__gxAuthPoll); window.__gxAuthPoll = null; _gxKapiUygula(b, false); } } catch (e) {}
+                            }); } catch (e) {}
+                        }, 30000);
+                    }
+                }
+            };
+            try {
+                chrome.runtime.sendMessage({ action: "getAuthState" }, function (a) {
+                    try {
+                        if (chrome.runtime.lastError) { if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxOzellikleriBaslat(); } return; }  // SW yok/eski -> fail-open
+                        _gxKapiUygula(a, true);
+                    } catch (e) { if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxOzellikleriBaslat(); } }
+                });
+            } catch (e) { if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxOzellikleriBaslat(); } }
+            // [GÜNCELLEME F5] Eklenti reload tespiti KILITTEN BAGIMSIZ: kopuk content-script -> "Yenile (F5)" toast'i.
             try { xGxGuncellemeKontrolBaslat(); } catch (e) {}
 
             function cropScreenshot(dataUrl, rect) {
@@ -3223,7 +3275,7 @@
             
             buton.onclick = () => {
                 chrome.storage.local.get({ server_origin: "https://goruntux.rgmedya.tr" }, (res) => {
-                    window.open(`${res.server_origin}/user/login`, "_blank");
+                    window.open(`${res.server_origin}/login`, "_blank");
                 });
             };
         } catch (e) {
@@ -4253,6 +4305,7 @@
     }
     function xXVideoIndirButonInit() {
         try { if (xPlatform() !== 'x') return; } catch (e) { return; }
+        try { var _gxa = window.__gxAuth; if (_gxa && _gxa.gateAcik !== false && !(_gxa.perms && _gxa.perms.download)) return; } catch (e) {}  // [AUTH] indirme izni yoksa buton basma (SW de ayrica zorlar)
         try { xXVideoIndirButonKur(); } catch (e) {}
         if (window.__xXVidInitDone) return;   // interval + observer TEK SEFER (re-init'te cogaltma -> perf/yaris onlenir)
         window.__xXVidInitDone = true;
@@ -6365,6 +6418,7 @@
     }
     function xVideoInit() {
         if (!xVideoHostX()) return;
+        try { var _gxa = window.__gxAuth; if (_gxa && _gxa.gateAcik !== false && !(_gxa.perms && _gxa.perms.videox)) return; } catch (e) {}  // [AUTH] VideoX izni yoksa baslatma (SW de ayrica zorlar)
         if (window.__xVideoKuruldu) return;
         window.__xVideoKuruldu = true;
         // [TETİK] Toolbar (Chrome eklenti) butonu X tweet (status) sayfasında -> background 'xVideoGoster' mesajı -> kontrolü göster.

@@ -2,6 +2,9 @@ const originalFetch = fetch;
 fetch = function(url, options = {}) {
   let urlStr = typeof url === 'string' ? url : (url.url || "");
   if (urlStr.includes('/api/')) {
+    // [AUTH] goruntux oturum cerezini (gx_session) kimlikli uclara gonder. SW host_permissions
+    // <all_urls> ile cross-origin kimlikli fetch CORS'a takilmaz. credentials elle verilmisse dokunma.
+    if (options.credentials == null) options.credentials = 'include';
     return new Promise((resolve, reject) => {
       chrome.storage.local.get(['client_id'], (result) => {
         const clientId = result.client_id || "";
@@ -1093,6 +1096,80 @@ async function _eklentiSurumDamga() {
   }
 }
 
+// ===================== AUTH DURUMU (giris + izinler) =====================
+// SW tek otorite: goruntux /api/auth/me'yi (oturum cerezli) ceker; sonucu bellekte + storage'da tutar.
+// Icerik scriptleri (widget.js) getAuthState mesajiyla okur (cross-origin fetch'i content script YAPAMAZ;
+// yalniz SW host_permissions <all_urls> ile CORS'u asar). gx_auth_gate=false -> kapilar atlanir (bugunku davranis).
+let _gxAuth = null;   // {loggedIn, perms:{extension,download,videox}, stamp, ts}
+
+function _gxOrigin(cb) {
+  chrome.storage.local.get({ server_origin: "https://goruntux.rgmedya.tr" }, (r) => {
+    cb((r && r.server_origin) || "https://goruntux.rgmedya.tr");
+  });
+}
+
+// /api/auth/me'yi ORIGINAL fetch ile (wrapper'i atla) ama ELLE credentials:'include' ile cek.
+function _gxAuthCek(cb) {
+  _gxOrigin((origin) => {
+    originalFetch(origin.replace(/\/+$/, "") + "/api/auth/me", { credentials: "include", cache: "no-store" })
+      .then((r) => (r && r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.loggedIn !== "undefined") {
+          _gxAuth = {
+            loggedIn: !!d.loggedIn,
+            perms: (d.perms || { extension: false, download: false, videox: false }),
+            stamp: d.ext_latest_version || "",
+            ts: Date.now()
+          };
+          try { chrome.storage.local.set({ gx_auth: _gxAuth }); } catch (e) {}
+        } else if (!_gxAuth) {
+          _gxAuth = { loggedIn: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
+        }
+        if (cb) cb(_gxAuth);
+      })
+      .catch(() => {
+        // Sunucuya ulasilamadi: onceki cache'i KORU (yoksa guvenli varsayilan = kilitli).
+        if (!_gxAuth) _gxAuth = { loggedIn: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
+        if (cb) cb(_gxAuth);
+      });
+  });
+}
+
+// cb(auth). Bellekte taze (<60sn) varsa an'inda don; degilse storage'dan yukle + tazele.
+function _gxAuthState(cb, zorlaTazele) {
+  if (!zorlaTazele && _gxAuth && (Date.now() - _gxAuth.ts < 60000)) { cb(_gxAuth); return; }
+  if (_gxAuth == null) {
+    chrome.storage.local.get(["gx_auth"], (r) => {
+      if (r && r.gx_auth) _gxAuth = r.gx_auth;
+      _gxAuthCek(cb);
+    });
+  } else {
+    _gxAuthCek(cb);
+  }
+}
+
+// Geri-donus valfi: gx_auth_gate=false -> kapilar yok (bugunku acik davranis).
+function _gxGateAcik(cb) {
+  chrome.storage.local.get({ gx_auth_gate: true }, (r) => cb(!(r && r.gx_auth_gate === false)));
+}
+
+// Izin yardimci: cb(izinliMi). Gate kapaliysa DAIMA izinli. download/videox icin ANA 'extension' izni de sart.
+function _gxIzin(ozellik, cb) {
+  _gxGateAcik((acik) => {
+    if (!acik) { cb(true); return; }
+    _gxAuthState((a) => {
+      if (!a || !a.loggedIn) { cb(false); return; }
+      const p = a.perms || {};
+      if (ozellik === "extension") { cb(!!p.extension); return; }
+      cb(!!(p.extension && p[ozellik]));   // download/videox
+    });
+  });
+}
+
+// SW acilisinda + 60sn'de bir auth durumunu tazele (panel acikken keepalive port SW'yi canli tutar).
+try { _gxAuthCek(); } catch (e) {}
+try { setInterval(function () { try { _gxAuthCek(); } catch (e) {} }, 60000); } catch (e) {}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "forcePollJobs") {
     // Panelden gelen dürtme. SW uykudan uyanmış veya yoklama döngüsü ölmüş olabilir;
@@ -1279,6 +1356,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // url = sayfadan/agdan yakalanan GERCEK medya URL'si (mp4); Chrome tarayicinin cerez kavanozuyla ceker.
   // Buyuk dosya/CORS/ilerleme/surdurme hepsini chrome.downloads halleder; context-ler arasi byte tasima YOK.
   if (message.action === "videoIndir") {
+    _gxIzin("download", function (ok) {   // [AUTH] indirme izni
+    if (!ok) { try { sendResponse({ status: "error", message: "Bu ozellik icin yetkiniz yok (indirme kapali)." }); } catch (e) {} return; }
     var _vurl = (message.url || "") + "";
     var _vad = ((message.filename || "video") + "").replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 120) || "video";
     if (!/\.(mp4|webm|mov|m4v|m3u8)$/i.test(_vad)) _vad += ".mp4";
@@ -1295,7 +1374,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } catch (e) {
       sendResponse({ status: "error", message: (e && (e.message || String(e))) || "indirme hatasi" });
     }
-    return true; // Keep message channel open
+    }); // _gxIzin download
+    return true; // Keep message channel open (async izin + indirme)
   }
 
   // [X VIDEO COZ] Tweet DETAY hard-load'unda TweetDetail GraphQL kancamizdan ONCE (prefetch/SSR) gelir ->
@@ -1303,8 +1383,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // tweet-result) ile tweet id'den en yuksek bitrate mp4'u coz. Yalniz UST-SEVIYE mediaDetails (ANA tweet;
   // quoted_tweet HARIC). credentials:'omit' -> kullanici cerezi/kimligi GONDERILMEZ (gizlilik).
   if (message.action === "tweetVideoResolve") {
+    _gxIzin("download", function (okIzin) {   // [AUTH] indirme izni (coz da indirme akisinin parcasi)
+    if (!okIzin) { try { sendResponse({ status: "error", message: "Bu ozellik icin yetkiniz yok (indirme kapali)." }); } catch (e) {} return; }
     var _tid = (message.id || "") + "";
-    if (!/^\d+$/.test(_tid)) { sendResponse({ status: "error", message: "gecersiz id" }); return true; }
+    if (!/^\d+$/.test(_tid)) { sendResponse({ status: "error", message: "gecersiz id" }); return; }
     try {
       var _token = ((Number(_tid) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
       var _synUrl = "https://cdn.syndication.twimg.com/tweet-result?id=" + _tid + "&token=" + _token + "&lang=en";
@@ -1341,7 +1423,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } catch (e) {
       sendResponse({ status: "error", message: (e && (e.message || String(e))) || "coz hatasi" });
     }
-    return true; // async
+    }); // _gxIzin download
+    return true; // async (izin + coz)
   }
 
   if (message.action === "submitWordResult") {
@@ -1651,6 +1734,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // [RT VİDEO] widget'tan gelen RT listesi videosunu panele ilet (pending_videos + flush + retry).
   if (message.action === "deliverVideo") {
+    _gxIzin((message.hedef === 'videox') ? "videox" : "extension", function (okIzin) {   // [AUTH] videox hedefi->videox izni; GoruntuX RT videosu->ana extension izni
+    if (!okIzin) { try { sendResponse({ status: "error", message: "Bu ozellik icin yetkiniz yok." }); } catch (e) {} return; }
     if (message.dataUrl) {
       chrome.storage.local.get({ server_origin: "https://goruntux.rgmedya.tr" }, (res) => {
         try {
@@ -1659,10 +1744,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } catch (e) {}
         try { sendResponse({ status: "success" }); } catch (_) {}
       });
-      return true; // async yanit
+      return;
     }
     try { sendResponse({ status: "error", message: "dataUrl yok" }); } catch (_) {}
-    return false;
+    }); // _gxIzin
+    return true; // async (izin + teslim)
   }
 
   // [VIDEOX] VideoX paneli kaydı (x-video-panel meta) -> video_panel_tab_id. GörüntüX panelinden AYRI.
@@ -1700,8 +1786,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // [VIDEO'MATIK] VideoX'ten çok-tweet linki -> bir X sekmesine 'videomatikKomut' gönder (orada başlat butonu çıkar).
   if (message.action === "videomatikBaslat") {
+    _gxIzin("videox", function (okIzin) {   // [AUTH] VideoX izni
+    if (!okIzin) { try { sendResponse({ status: "error", message: "Bu ozellik icin yetkiniz yok (VideoX kapali)." }); } catch (e) {} return; }
     const links = (message && message.links) || [];
-    if (!links.length) { try { sendResponse({ status: "error", message: "link yok" }); } catch (e) {} return false; }
+    if (!links.length) { try { sendResponse({ status: "error", message: "link yok" }); } catch (e) {} return; }
     // [FIX] İLK TWEET'i aç (x.com/home DEĞİL) -> kullanıcı "Kaydı Başlat" prompt'unu DOĞRU tweet üstünde görür +
     // kayıt o tweet'ten başlar (eskiden x.com/home açıp orada soruyordu -> "Hata" hissi).
     const _ilkTweet = (function () { for (var i = 0; i < links.length; i++) { var m = String(links[i]).match(/https?:\/\/(?:x|twitter)\.com\/[^/\s?#]+\/status\/\d+/i); if (m) return m[0]; } return null; })();
@@ -1730,12 +1818,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       else { chrome.tabs.create({ url: _acilacak }, (t) => { if (t && t.id) { let _b = false; const onUpd = (id, info) => { if (id === t.id && info.status === 'complete' && !_b) { _b = true; try { chrome.tabs.onUpdated.removeListener(onUpd); } catch (e) {} gonder(t.id); } }; try { chrome.tabs.onUpdated.addListener(onUpd); } catch (e) {} setTimeout(() => { if (!_b) { _b = true; try { chrome.tabs.onUpdated.removeListener(onUpd); } catch (e) {} gonder(t.id); } }, 8000); } }); }
     });
     try { sendResponse({ status: "ok" }); } catch (e) {}
-    return true;
+    }); // _gxIzin videox
+    return true; // async (izin)
   }
 
   // [İSTEK] Video kaydı bitince kullanıcıyı VideoX paneline (/videox) yönlendir: kayıtlı panel sekmesini öne getir,
   // yoksa /videox sekmesini bul/aç.
   if (message.action === "videoxGit") {
+    _gxIzin("videox", function (okIzin) {   // [AUTH] VideoX izni
+    if (!okIzin) { try { sendResponse({ status: "error", message: "Bu ozellik icin yetkiniz yok (VideoX kapali)." }); } catch (e) {} return; }
     chrome.storage.local.get({ video_panel_tab_id: null, server_origin: "https://goruntux.rgmedya.tr" }, (res) => {
       const origin = (res.server_origin || "https://goruntux.rgmedya.tr").replace(/\/+$/, "");
       const url = origin + "/videox";
@@ -1756,7 +1847,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } else { bulVeyaAc(); }
     });
     try { sendResponse({ status: "ok" }); } catch (e) {}
-    return true;
+    }); // _gxIzin videox
+    return true; // async (izin)
   }
 
   // [TEŞHİS] İçerik script'i (webshot.js) -> buraya logla -> sunucu /teshis.
@@ -1969,6 +2061,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;   // async sendResponse
   }
 
+  // [AUTH] widget.js (icerik scripti) oturum+izin durumunu buradan okur. SW otorite; cache tazelenip doner.
+  // gateAcik=false ise widget kapilari atlar (bugunku acik davranis).
+  if (message.action === "getAuthState") {
+    _gxGateAcik((gateAcik) => {
+      _gxAuthState((a) => {
+        var base = a || { loggedIn: false, perms: { extension: false, download: false, videox: false }, stamp: "" };
+        try { sendResponse(Object.assign({ gateAcik: gateAcik }, base)); } catch (e) {}
+      }, !!(message && message.force));
+    });
+    return true;   // async
+  }
+
   // SILINDI (v3.62): "detectActiveProfile" isleyicisi. TUM sekmeleri tarayip acik bir X
   // profilinden kullanici adini cikariyor ve cagirana donduruyordu. Cagirani bridge.js'teki
   // (yine silinen) X_RAPOR_DETECT_ACTIVE_PROFILE daliydi ve o dal her sayfada dinleniyordu
@@ -2150,6 +2254,8 @@ function flushPendingPdf() {
 // --- SERVER POLLING SYSTEM ---
 
 function checkServerJobs() {
+  _gxIzin("extension", function (_okExt) {   // [AUTH] giris yok / eklenti izni kapali -> sunucu otomasyon yoklamasini atla (401 spam'i de onler)
+  if (!_okExt) { return; }
   try {
     chrome.storage.local.get(null, (allStorage) => {
       try {
@@ -2205,6 +2311,7 @@ function checkServerJobs() {
   } catch (outerErr) {
     logToServer(`[checkServerJobs outer error] ${outerErr.stack || outerErr}`);
   }
+  }); // _gxIzin extension
 }
 
 function startPolling() {

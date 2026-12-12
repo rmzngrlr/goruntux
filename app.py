@@ -17,6 +17,10 @@ import json
 import uuid
 import hashlib
 import hmac
+import secrets
+import threading
+import sqlite3
+from werkzeug.security import generate_password_hash, check_password_hash
 from urllib.parse import urlparse, parse_qs
 
 # ----------------- GLOBALS & DATA STORAGE -----------------
@@ -140,6 +144,268 @@ WORD_POPULER_FONTLAR = [
 
 # ----------------- FLASK APP DEFINITION -----------------
 app = Flask(__name__)
+
+# ===================== KULLANICI AUTH / YETKI KATMANI =====================
+# Sunucu YALNIZCA kimlik + izin + oturum tutar (rapor/icerik ASLA). Kalici SQLite
+# (GX_DATA_DIR volume'de) -> docker rebuild hesaplari UCURMAZ. Tek worker + thread'ler:
+# tek baglanti + RLock. Geri-donus valfi: GX_AUTH_ZORUNLU=0 -> before_request kapisi kapanir.
+GX_DATA_DIR = os.environ.get("GX_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "_data")
+GX_AUTH_ZORUNLU = (os.environ.get("GX_AUTH_ZORUNLU", "1") != "0")
+GX_ADMIN_KULLANICI = "rgurler"              # tek admin (rezerve username)
+GX_COOKIE_AD = "gx_session"
+GX_COOKIE_MAXAGE = 10 * 365 * 24 * 3600     # ~10 yil = "cerez silinene kadar oturum acik"
+
+_AUTH_LOCK = threading.RLock()
+_AUTH_DB = None
+
+def _auth_db():
+    global _AUTH_DB
+    if _AUTH_DB is None:
+        try:
+            os.makedirs(GX_DATA_DIR, exist_ok=True)
+        except Exception as e:
+            print(f"[auth] veri dizini olusturulamadi ({GX_DATA_DIR}): {e}", flush=True)
+        _AUTH_DB = sqlite3.connect(os.path.join(GX_DATA_DIR, "goruntux.db"), check_same_thread=False)
+        _AUTH_DB.row_factory = sqlite3.Row
+        try:
+            _AUTH_DB.execute("PRAGMA journal_mode=WAL")
+        except Exception:
+            pass
+    return _AUTH_DB
+
+def _auth_db_init():
+    with _AUTH_LOCK:
+        db = _auth_db()
+        db.execute("""CREATE TABLE IF NOT EXISTS users(
+            username TEXT PRIMARY KEY, pass_hash TEXT, is_admin INTEGER DEFAULT 0,
+            p_ext INTEGER DEFAULT 0, p_dl INTEGER DEFAULT 0, p_vx INTEGER DEFAULT 0,
+            created REAL, last_seen REAL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS sessions(
+            token TEXT PRIMARY KEY, username TEXT, created REAL, last_seen REAL, ua TEXT)""")
+        # [KILIT] Mevcut DB'lere 'locked' sutunu (yoksa ekle). Kilitli hesap giris yapamaz + acik oturumlari duser.
+        try:
+            db.execute("ALTER TABLE users ADD COLUMN locked INTEGER DEFAULT 0")
+        except Exception:
+            pass
+        db.commit()
+
+def _row_locked(row):
+    try:
+        return bool(row["locked"])
+    except Exception:
+        return False
+
+def _auth_ad_gecerli(u):
+    u = (u or "").strip().lower()
+    return bool(re.fullmatch(r"[a-z0-9_.-]{3,32}", u)), u
+
+def _auth_user_dict(row):
+    if not row:
+        return None
+    return {
+        "username": row["username"], "is_admin": bool(row["is_admin"]),
+        "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"])},
+        "locked": _row_locked(row),
+        "created": row["created"], "last_seen": row["last_seen"],
+    }
+
+def _auth_get_user(username):
+    with _AUTH_LOCK:
+        return _auth_db().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+
+def _auth_create_user(username, password, is_admin=False, perms=(0, 0, 0)):
+    now = time.time()
+    with _AUTH_LOCK:
+        _auth_db().execute(
+            "INSERT INTO users(username,pass_hash,is_admin,p_ext,p_dl,p_vx,created,last_seen) VALUES(?,?,?,?,?,?,?,?)",
+            (username, generate_password_hash(password), 1 if is_admin else 0, perms[0], perms[1], perms[2], now, now))
+        _auth_db().commit()
+
+def _auth_verify(username, password):
+    r = _auth_get_user(username)
+    if not r:
+        return False
+    if _row_locked(r):
+        return False   # [KILIT] kilitli hesap giris yapamaz
+    try:
+        return check_password_hash(r["pass_hash"], password)
+    except Exception:
+        return False
+
+def _auth_touch(username):
+    try:
+        with _AUTH_LOCK:
+            _auth_db().execute("UPDATE users SET last_seen=? WHERE username=?", (time.time(), username))
+            _auth_db().commit()
+    except Exception:
+        pass
+
+def _auth_set_perms(username, extension, download, videox):
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET p_ext=?, p_dl=?, p_vx=? WHERE username=?",
+            (1 if extension else 0, 1 if download else 0, 1 if videox else 0, username))
+        _auth_db().commit()
+
+def _auth_list_users():
+    with _AUTH_LOCK:
+        rows = _auth_db().execute("SELECT * FROM users ORDER BY created ASC").fetchall()
+    return [_auth_user_dict(r) for r in rows]
+
+def _auth_delete_user(username):
+    with _AUTH_LOCK:
+        _auth_db().execute("DELETE FROM sessions WHERE username=?", (username,))
+        _auth_db().execute("DELETE FROM users WHERE username=?", (username,))
+        _auth_db().commit()
+
+def _auth_set_locked(username, locked):
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET locked=? WHERE username=?", (1 if locked else 0, username))
+        if locked:
+            _auth_db().execute("DELETE FROM sessions WHERE username=?", (username,))   # [KILIT] acik oturumlari ANINDA dusur
+        _auth_db().commit()
+
+def _auth_new_session(username, ua=""):
+    tok = secrets.token_urlsafe(32)
+    now = time.time()
+    with _AUTH_LOCK:
+        _auth_db().execute("INSERT INTO sessions(token,username,created,last_seen,ua) VALUES(?,?,?,?,?)",
+            (tok, username, now, now, (ua or "")[:200]))
+        _auth_db().commit()
+    return tok
+
+def _auth_session_user(token):
+    if not token:
+        return None
+    with _AUTH_LOCK:
+        s = _auth_db().execute("SELECT username FROM sessions WHERE token=?", (token,)).fetchone()
+        if not s:
+            return None
+        u = _auth_db().execute("SELECT * FROM users WHERE username=?", (s["username"],)).fetchone()
+    if u is not None and _row_locked(u):
+        return None   # [KILIT] kilitli hesabin oturumu gecersiz -> her cihazda duser
+    return u
+
+def _auth_delete_session(token):
+    if not token:
+        return
+    with _AUTH_LOCK:
+        _auth_db().execute("DELETE FROM sessions WHERE token=?", (token,))
+        _auth_db().commit()
+
+def _auth_current():
+    # Istek cerezinden gecerli kullaniciyi (sqlite Row) cozer; yoksa None.
+    try:
+        tok = request.cookies.get(GX_COOKIE_AD)
+    except Exception:
+        tok = None
+    return _auth_session_user(tok)
+
+def _auth_secure_req():
+    # Cloudflare arkasinda request.is_secure yanlis olabilir -> X-Forwarded-Proto bak.
+    try:
+        xf = (request.headers.get("X-Forwarded-Proto") or "").lower()
+        if xf:
+            return "https" in xf
+        return bool(request.is_secure)
+    except Exception:
+        return False
+
+def _auth_set_cookie(resp, token):
+    try:
+        sec = _auth_secure_req()
+        resp.set_cookie(GX_COOKIE_AD, token, max_age=GX_COOKIE_MAXAGE, httponly=True,
+            secure=sec, samesite=("None" if sec else "Lax"), path="/")
+    except Exception:
+        pass
+    return resp
+
+def _auth_clear_cookie(resp):
+    try:
+        sec = _auth_secure_req()
+        resp.set_cookie(GX_COOKIE_AD, "", max_age=0, httponly=True,
+            secure=sec, samesite=("None" if sec else "Lax"), path="/")
+    except Exception:
+        pass
+    return resp
+
+def _auth_bootstrap_admin():
+    # rgurler admin hesabi: ADMIN_SIFRE env'inden tohumla/tazele. Yoksa dokunma.
+    sifre = os.environ.get("ADMIN_SIFRE")
+    try:
+        r = _auth_get_user(GX_ADMIN_KULLANICI)
+        if not r:
+            if sifre:
+                _auth_create_user(GX_ADMIN_KULLANICI, sifre, is_admin=True, perms=(1, 1, 1))
+                print("[auth] admin hesabi (rgurler) olusturuldu (ADMIN_SIFRE).", flush=True)
+            else:
+                print("[auth] UYARI: rgurler yok ve ADMIN_SIFRE tanimli degil -> admin kurulamadi.", flush=True)
+        else:
+            with _AUTH_LOCK:
+                _auth_db().execute("UPDATE users SET is_admin=1, p_ext=1, p_dl=1, p_vx=1 WHERE username=?", (GX_ADMIN_KULLANICI,))
+                if sifre:
+                    _auth_db().execute("UPDATE users SET pass_hash=? WHERE username=?", (generate_password_hash(sifre), GX_ADMIN_KULLANICI))
+                _auth_db().commit()
+    except Exception as e:
+        print(f"[auth] admin bootstrap hatasi: {e}", flush=True)
+
+# Kapi atlayan (public) yollar: login/kayit sayfasi+uclari, /api/auth/me (login probe),
+# x-video (token), gizlilik, teshis (kendi sifresi), statik asset'ler.
+_AUTH_PUBLIC_TAM = {
+    "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me",
+    "/api/x-video", "/gizlilik", "/teshis",
+    "/api/teshis/log", "/api/teshis/data", "/api/teshis/clear",
+    "/sw.js", "/manifest.webmanifest", "/icon-512.png", "/favicon.ico",
+}
+
+def _auth_public_path(p):
+    if p in _AUTH_PUBLIC_TAM:
+        return True
+    for pre in ("/pdfjs/", "/vendor/"):
+        if p.startswith(pre):
+            return True
+    # statik gomulu JS/asset rotalari (kimlik gerektirmez; icerik degil kod)
+    if p.endswith((".js", ".css", ".png", ".ico", ".webmanifest", ".svg", ".woff", ".woff2", ".ttf")):
+        return True
+    return False
+
+def _auth_login_redirect():
+    rr = Response(status=302)
+    rr.headers["Location"] = "/login"
+    return rr
+
+@app.before_request
+def _auth_gate():
+    # GERI-DONUS VALFI: GX_AUTH_ZORUNLU=0 -> kapi tumuyle kapali (acik erisim).
+    if not GX_AUTH_ZORUNLU:
+        return None
+    try:
+        p = request.path or "/"
+    except Exception:
+        return None
+    if request.method == "OPTIONS":
+        return None
+    if _auth_public_path(p):
+        return None
+    user = _auth_current()
+    # Admin sayfasi + admin uclari -> admin SART.
+    if p == "/admin" or p.startswith("/api/admin/"):
+        if not user:
+            return _auth_login_redirect() if p == "/admin" else (jsonify({"error": "giris gerekli"}), 401)
+        if not user["is_admin"]:
+            return ("Yetkisiz", 403)
+        return None
+    if user:
+        return None
+    # Oturum yok:
+    if p.startswith("/api/"):
+        return jsonify({"error": "giris gerekli", "loggedIn": False}), 401
+    return _auth_login_redirect()
+
+try:
+    _auth_db_init()
+    _auth_bootstrap_admin()
+except Exception as _auth_e:
+    print(f"[auth] baslatma hatasi: {_auth_e}", flush=True)
 
 @app.after_request
 def add_header(response):
@@ -8317,6 +8583,23 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             } catch (e) {}
         }
 
+        // [STALENESS] Ust kirmizi uyari bandi (eklenti guncel degilse icerik akisi durdu). show=false -> gizle.
+        function _gxStaleBandGoster(show) {
+            try {
+                var id = "gx-stale-band";
+                var el = document.getElementById(id);
+                if (!show) { if (el) el.style.display = "none"; return; }
+                if (!el) {
+                    el = document.createElement("div");
+                    el.id = id;
+                    el.style.cssText = "position:fixed; top:0; left:0; right:0; z-index:2147483646; background:#b91c1c; color:#fff; font:600 13px -apple-system,Segoe UI,Roboto,Arial,sans-serif; padding:10px 16px; text-align:center; box-shadow:0 2px 10px rgba(0,0,0,.35);";
+                    el.textContent = "⚠️ GörüntüX eklentisi güncel değil — güvenlik için panele içerik akışı durduruldu. Lütfen eklentiyi güncelleyip sayfayı yenileyin.";
+                    (document.body || document.documentElement).appendChild(el);
+                }
+                el.style.display = "block";
+            } catch (e) {}
+        }
+
         function startAutomation() {
             // [PROFIL RAPOR ADI] Bekleyen profil-adı BAYATSA (profil taramasıyla birlikte set edilmedi -> manuel
             // Başlat) temizle; böylece eski bir profil adı manuel taramanın oto-oluşan raporuna SIZMAZ. Profil
@@ -8588,6 +8871,21 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 window.extensionOutdated = eskiMi;
                 window.extensionInstalledVersion = kuruluSurum;
                 window.extensionLatestVersion = sonSurum;
+
+                // [STALENESS] Eklenti GUNCEL DEGILSE panele ICERIK AKMASIN (kullanici istegi): ust uyari bandi +
+                // havuz/manuel icerigini RENDER ETME (data alanlarini bosalt -> asagidaki render bos gorur). Bilinen
+                // uyusmazlikta FAIL-CLOSED; damga bilinmezse (bos) eskiMi=false -> akis acik (fail-open). gx_stale_block=0
+                // ile kapatilabilir (gelistirme valfi).
+                try {
+                    var _staleBlokAcik = (localStorage.getItem('gx_stale_block') !== '0');
+                    if (_staleBlokAcik && window.extensionOutdated) {
+                        _gxStaleBandGoster(true);
+                        data.manuel_count = 0;
+                        data.manuel_list = [];
+                    } else {
+                        _gxStaleBandGoster(false);
+                    }
+                } catch (e) {}
 
                 // 24 saat otomatik havuz temizligi (local/sabit). Havuz sayisi + tarama durumu burada.
                 xHavuz24Kontrol(data);
@@ -22230,6 +22528,352 @@ def _main_page(video_mode=False):
         _MAIN_PAGE_CACHE[k] = html
     return html
 
+# ===================== /login + /admin SAYFALARI (ham sunulur; Jinja DEGIL) =====================
+LOGIN_PAGE = r'''<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GörüntüX — Giriş</title>
+<style>
+  :root{ color-scheme:light dark; --bg:#f3f4f6; --card:#ffffff; --fg:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#1d9bf0; --err:#dc2626; }
+  @media (prefers-color-scheme:dark){ :root{ --bg:#0f141a; --card:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#2b3947; --accent:#1d9bf0; --err:#f87171; } }
+  *{ box-sizing:border-box; }
+  body{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--fg); font:15px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; padding:20px; }
+  .card{ width:100%; max-width:380px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:26px 24px 24px; box-shadow:0 10px 40px rgba(0,0,0,.12); }
+  .brand{ display:flex; align-items:center; gap:10px; justify-content:center; margin-bottom:18px; }
+  .brand .logo{ width:34px; height:34px; border-radius:9px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:18px; }
+  .brand b{ font-size:19px; letter-spacing:.2px; }
+  .tabs{ display:flex; gap:6px; background:var(--bg); border-radius:10px; padding:4px; margin-bottom:18px; }
+  .tabs button{ flex:1; border:0; background:transparent; color:var(--muted); font-weight:600; padding:9px; border-radius:7px; cursor:pointer; font-size:14px; }
+  .tabs button.on{ background:var(--card); color:var(--fg); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  label{ display:block; font-size:12.5px; color:var(--muted); margin:12px 0 5px; font-weight:600; }
+  input{ width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--fg); font-size:15px; }
+  input:focus{ outline:2px solid var(--accent); outline-offset:-1px; border-color:var(--accent); }
+  .btn{ width:100%; margin-top:18px; padding:12px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:700; font-size:15px; cursor:pointer; }
+  .btn:disabled{ opacity:.6; cursor:default; }
+  .msg{ margin-top:14px; font-size:13px; min-height:18px; text-align:center; }
+  .msg.err{ color:var(--err); }
+  .msg.ok{ color:var(--accent); }
+  .hint{ margin-top:16px; font-size:12px; color:var(--muted); text-align:center; line-height:1.5; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand"><span class="logo">GX</span><b>GörüntüX</b></div>
+    <div class="tabs">
+      <button id="tabLogin" class="on" type="button">Giriş Yap</button>
+      <button id="tabReg" type="button">Kayıt Ol</button>
+    </div>
+    <form id="frm" autocomplete="on">
+      <label for="u">Kullanıcı Adı</label>
+      <input id="u" name="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <label for="p">Parola</label>
+      <input id="p" name="password" type="password" required>
+      <button id="go" class="btn" type="submit">Giriş Yap</button>
+      <div id="msg" class="msg"></div>
+    </form>
+    <div class="hint" id="hint">Hesabın yoksa "Kayıt Ol" ile oluştur. Kayıt sonrası özelliklerin yönetici tarafından açılması gerekir.</div>
+  </div>
+<script>
+(function(){
+  var mode = "login";
+  var tabLogin = document.getElementById("tabLogin");
+  var tabReg = document.getElementById("tabReg");
+  var go = document.getElementById("go");
+  var msg = document.getElementById("msg");
+  var frm = document.getElementById("frm");
+  function setMode(m){
+    mode = m;
+    tabLogin.classList.toggle("on", m==="login");
+    tabReg.classList.toggle("on", m==="reg");
+    go.textContent = (m==="login") ? "Giriş Yap" : "Kayıt Ol";
+    msg.textContent = ""; msg.className = "msg";
+  }
+  tabLogin.onclick = function(){ setMode("login"); };
+  tabReg.onclick = function(){ setMode("reg"); };
+  // Zaten girisliyse panele gonder.
+  try{ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){ if(d && d.loggedIn){ location.replace("/"); } }).catch(function(){}); }catch(e){}
+  frm.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var u = document.getElementById("u").value.trim();
+    var p = document.getElementById("p").value;
+    if(!u || !p){ return; }
+    go.disabled = true; msg.className = "msg"; msg.textContent = "Lütfen bekleyin...";
+    var url = (mode==="login") ? "/api/auth/login" : "/api/auth/register";
+    fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u,password:p})})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+      .then(function(res){
+        if(res.ok && res.j && res.j.ok){
+          msg.className = "msg ok"; msg.textContent = "Başarılı, yönlendiriliyor...";
+          location.replace("/");
+        } else {
+          go.disabled = false; msg.className = "msg err";
+          msg.textContent = (res.j && res.j.error) ? res.j.error : "İşlem başarısız.";
+        }
+      })
+      .catch(function(){ go.disabled = false; msg.className = "msg err"; msg.textContent = "Bağlantı hatası."; });
+  });
+})();
+</script>
+</body>
+</html>
+'''
+
+ADMIN_PAGE = r'''<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GörüntüX — Yönetim</title>
+<style>
+  :root{ color-scheme:light dark; --bg:#f3f4f6; --card:#ffffff; --fg:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#1d9bf0; --ok:#16a34a; --err:#dc2626; }
+  @media (prefers-color-scheme:dark){ :root{ --bg:#0f141a; --card:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#2b3947; --ok:#4ade80; --err:#f87171; } }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; }
+  header{ display:flex; align-items:center; gap:10px; padding:16px 22px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; }
+  header .logo{ width:30px; height:30px; border-radius:8px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; }
+  header b{ font-size:17px; }
+  header .sp{ flex:1; }
+  header a{ color:var(--muted); text-decoration:none; font-size:13px; }
+  main{ max-width:960px; margin:0 auto; padding:22px; }
+  .sub{ color:var(--muted); margin:0 0 16px; font-size:13px; }
+  table{ width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  th,td{ padding:11px 12px; text-align:left; border-bottom:1px solid var(--line); font-size:13.5px; }
+  th{ color:var(--muted); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+  tr:last-child td{ border-bottom:0; }
+  td.c,th.c{ text-align:center; }
+  .u{ font-weight:700; }
+  .adm{ display:inline-block; margin-left:6px; font-size:10.5px; background:var(--accent); color:#fff; padding:1px 6px; border-radius:6px; vertical-align:middle; }
+  .lk{ display:inline-block; margin-left:6px; font-size:10.5px; background:#b91c1c; color:#fff; padding:1px 6px; border-radius:6px; vertical-align:middle; }
+  tr.lkd td{ opacity:.5; }
+  tr.lkd td:nth-child(6), tr.lkd td:last-child{ opacity:1; }   /* kilit + sil kolonlari tam gorunur kalir */
+  .sw input.lock:checked + .sl{ background:#b91c1c; }   /* kilit toggle KIRMIZI */
+  .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--muted); }
+  .dot.on{ background:var(--ok); }
+  .sw{ position:relative; display:inline-block; width:40px; height:22px; }
+  .sw input{ opacity:0; width:0; height:0; }
+  .sl{ position:absolute; inset:0; background:var(--line); border-radius:22px; cursor:pointer; transition:.15s; }
+  .sl:before{ content:""; position:absolute; width:16px; height:16px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.15s; }
+  .sw input:checked + .sl{ background:var(--accent); }
+  .sw input:checked + .sl:before{ transform:translateX(18px); }
+  .sw input:disabled + .sl{ opacity:.5; cursor:default; }
+  .del{ border:1px solid var(--line); background:transparent; color:var(--err); border-radius:7px; padding:5px 9px; cursor:pointer; font-size:12px; }
+  .empty{ color:var(--muted); text-align:center; padding:30px; }
+  #msg{ margin:12px 0; font-size:13px; min-height:16px; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="logo">GX</span><b>GörüntüX — Yönetim</b>
+    <span class="sp"></span>
+    <a href="/">← Panel</a>&nbsp;&nbsp;<a href="#" id="cik">Çıkış</a>
+  </header>
+  <main>
+    <p class="sub">Kullanıcıların GörüntüX eklentisi, indirme ve VideoX izinlerini buradan yönetirsin. Sunucu yalnızca kimlik ve izin tutar; rapor/içerik tutulmaz.</p>
+    <div id="msg"></div>
+    <table id="tbl">
+      <thead><tr>
+        <th>Kullanıcı</th><th>Son görülme</th>
+        <th class="c">Eklenti</th><th class="c">İndirme</th><th class="c">VideoX</th><th class="c">Kilit</th><th class="c"></th>
+      </tr></thead>
+      <tbody id="rows"><tr><td colspan="7" class="empty">Yükleniyor...</td></tr></tbody>
+    </table>
+  </main>
+<script>
+(function(){
+  var rows = document.getElementById("rows");
+  var msg = document.getElementById("msg");
+  var NOW = 0;
+  function esc(s){ s=String(s==null?"":s); return s.replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+  function sonGorulme(ts){
+    if(!ts){ return "-"; }
+    var d = new Date(ts*1000);
+    var fark = NOW - ts;
+    var canli = (fark >= 0 && fark < 120);
+    var str;
+    try{ str = d.toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); }catch(e){ str = d.toISOString(); }
+    return "<span class=\"dot" + (canli?" on":"") + "\"></span>" + esc(str);
+  }
+  function toggleHtml(user, key, val, disabled){
+    var id = "sw_" + user + "_" + key;
+    return "<label class=\"sw\"><input type=\"checkbox\" id=\"" + esc(id) + "\" data-u=\"" + esc(user) + "\" data-k=\"" + esc(key) + "\"" + (val?" checked":"") + (disabled?" disabled":"") + "><span class=\"sl\"></span></label>";
+  }
+  function lockToggleHtml(user, locked, disabled){
+    return "<label class=\"sw\"><input type=\"checkbox\" class=\"lock\" data-lock=\"" + esc(user) + "\"" + (locked?" checked":"") + (disabled?" disabled":"") + "><span class=\"sl\"></span></label>";
+  }
+  function cek(){
+    fetch("/api/admin/users",{credentials:"same-origin"})
+      .then(function(r){ if(r.status===403){ throw new Error("yetkisiz"); } return r.json(); })
+      .then(function(d){
+        if(!d || !d.ok){ throw new Error("veri yok"); }
+        NOW = d.now || (Date.now()/1000);
+        if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
+        var html = "";
+        d.users.forEach(function(u){
+          var adm = u.is_admin;
+          var kilitli = !!u.locked;
+          var permDis = adm || kilitli;   // kilitli hesapta izin toggle'lari pasif (kilit her seyi ezer)
+          html += "<tr" + (kilitli?" class=\"lkd\"":"") + ">"
+            + "<td class=\"u\">" + esc(u.username) + (adm?"<span class=\"adm\">ADMIN</span>":"") + (kilitli?"<span class=\"lk\">KİLİTLİ</span>":"") + "</td>"
+            + "<td>" + sonGorulme(u.last_seen) + "</td>"
+            + "<td class=\"c\">" + toggleHtml(u.username,"extension", u.perms.extension, permDis) + "</td>"
+            + "<td class=\"c\">" + toggleHtml(u.username,"download", u.perms.download, permDis) + "</td>"
+            + "<td class=\"c\">" + toggleHtml(u.username,"videox", u.perms.videox, permDis) + "</td>"
+            + "<td class=\"c\">" + lockToggleHtml(u.username, kilitli, adm) + "</td>"
+            + "<td class=\"c\">" + (adm?"":("<button class=\"del\" data-del=\"" + esc(u.username) + "\">Sil</button>")) + "</td>"
+            + "</tr>";
+        });
+        rows.innerHTML = html;
+      })
+      .catch(function(e){
+        rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
+      });
+  }
+  function perm(user){
+    function v(k){ var el = document.getElementById("sw_"+user+"_"+k); return el ? el.checked : false; }
+    fetch("/api/admin/users/perms",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
+      body:JSON.stringify({username:user, extension:v("extension"), download:v("download"), videox:v("videox")})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ msg.style.color = (j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent = (j&&j.ok)?("Kaydedildi: "+user):((j&&j.error)||"Hata"); setTimeout(function(){ msg.textContent=""; },2000); })
+      .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+  }
+  function kilitle(user, locked){
+    fetch("/api/admin/users/lock",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user, locked:locked})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ msg.style.color=(j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent=(j&&j.ok)?((locked?"Kilitlendi: ":"Kilit açıldı: ")+user):((j&&j.error)||"Hata"); cek(); setTimeout(function(){ msg.textContent=""; },2500); })
+      .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+  }
+  rows.addEventListener("change", function(ev){ var t=ev.target; if(!t||!t.dataset){ return; }
+    if(t.dataset.lock){ kilitle(t.dataset.lock, t.checked); return; }
+    if(t.dataset.u){ perm(t.dataset.u); }
+  });
+  rows.addEventListener("click", function(ev){ var t=ev.target; if(t && t.dataset && t.dataset.del){
+    if(!confirm(t.dataset.del + " kullanıcısı silinsin mi?")){ return; }
+    fetch("/api/admin/users/delete",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:t.dataset.del})})
+      .then(function(r){ return r.json(); }).then(function(){ cek(); }).catch(function(){});
+  }});
+  document.getElementById("cik").addEventListener("click", function(ev){ ev.preventDefault();
+    fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"}).then(function(){ location.replace("/login"); }).catch(function(){ location.replace("/login"); });
+  });
+  cek();
+  setInterval(cek, 30000);
+})();
+</script>
+</body>
+</html>
+'''
+
+@app.route('/login', methods=['GET'])
+def login_page():
+    return Response(LOGIN_PAGE, mimetype='text/html; charset=utf-8')
+
+@app.route('/admin', methods=['GET'])
+def admin_page():
+    return Response(ADMIN_PAGE, mimetype='text/html; charset=utf-8')
+
+@app.route('/api/auth/register', methods=['POST'])
+def api_auth_register():
+    d = request.get_json(silent=True) or {}
+    ok, u = _auth_ad_gecerli(d.get('username'))
+    pw = str(d.get('password') or '')
+    if not ok:
+        return jsonify({"ok": False, "error": "Kullanıcı adı 3-32 karakter olmalı (harf, rakam, . _ -)."}), 400
+    if len(pw) < 6:
+        return jsonify({"ok": False, "error": "Parola en az 6 karakter olmalı."}), 400
+    if u == GX_ADMIN_KULLANICI or _auth_get_user(u):
+        return jsonify({"ok": False, "error": "Bu kullanıcı adı alınmış."}), 409
+    try:
+        _auth_create_user(u, pw, is_admin=False, perms=(0, 0, 0))   # default-deny
+    except Exception:
+        return jsonify({"ok": False, "error": "Kayıt başarısız (kullanıcı adı alınmış olabilir)."}), 409
+    tok = _auth_new_session(u, request.headers.get('User-Agent', ''))
+    _auth_touch(u)
+    return _auth_set_cookie(jsonify({"ok": True, "username": u}), tok)
+
+@app.route('/api/auth/login', methods=['POST'])
+def api_auth_login():
+    d = request.get_json(silent=True) or {}
+    _, u = _auth_ad_gecerli(d.get('username'))
+    pw = str(d.get('password') or '')
+    if not _auth_verify(u, pw):
+        return jsonify({"ok": False, "error": "Kullanıcı adı veya parola hatalı."}), 401
+    tok = _auth_new_session(u, request.headers.get('User-Agent', ''))
+    _auth_touch(u)
+    return _auth_set_cookie(jsonify({"ok": True, "username": u}), tok)
+
+@app.route('/api/auth/logout', methods=['POST'])
+def api_auth_logout():
+    try:
+        tok = request.cookies.get(GX_COOKIE_AD)
+    except Exception:
+        tok = None
+    _auth_delete_session(tok)
+    return _auth_clear_cookie(jsonify({"ok": True}))
+
+@app.route('/api/auth/me', methods=['GET'])
+def api_auth_me():
+    r = _auth_current()
+    out = {"ext_latest_version": EKLENTI_SURUMU, "app_build": UYGULAMA_SURUMU}
+    if not r:
+        out["loggedIn"] = False
+        return jsonify(out)
+    _auth_touch(r["username"])
+    out.update({
+        "loggedIn": True,
+        "username": r["username"],
+        "isAdmin": bool(r["is_admin"]),
+        "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"])},
+    })
+    return jsonify(out)
+
+@app.route('/api/admin/users', methods=['GET'])
+def api_admin_users():
+    u = _auth_current()
+    if not u or not u["is_admin"]:
+        return jsonify({"ok": False}), 403
+    return jsonify({"ok": True, "users": _auth_list_users(), "now": time.time()})
+
+@app.route('/api/admin/users/perms', methods=['POST'])
+def api_admin_perms():
+    u = _auth_current()
+    if not u or not u["is_admin"]:
+        return jsonify({"ok": False}), 403
+    d = request.get_json(silent=True) or {}
+    _, target = _auth_ad_gecerli(d.get('username'))
+    if not _auth_get_user(target):
+        return jsonify({"ok": False, "error": "Kullanıcı yok."}), 404
+    if target == GX_ADMIN_KULLANICI:
+        return jsonify({"ok": False, "error": "Admin izinleri değiştirilemez."}), 400
+    _auth_set_perms(target, bool(d.get('extension')), bool(d.get('download')), bool(d.get('videox')))
+    return jsonify({"ok": True})
+
+@app.route('/api/admin/users/lock', methods=['POST'])
+def api_admin_lock():
+    u = _auth_current()
+    if not u or not u["is_admin"]:
+        return jsonify({"ok": False}), 403
+    d = request.get_json(silent=True) or {}
+    _, target = _auth_ad_gecerli(d.get('username'))
+    if not _auth_get_user(target):
+        return jsonify({"ok": False, "error": "Kullanıcı yok."}), 404
+    if target == GX_ADMIN_KULLANICI:
+        return jsonify({"ok": False, "error": "Admin kilitlenemez."}), 400
+    _auth_set_locked(target, bool(d.get('locked')))
+    return jsonify({"ok": True})
+
+@app.route('/api/admin/users/delete', methods=['POST'])
+def api_admin_delete():
+    u = _auth_current()
+    if not u or not u["is_admin"]:
+        return jsonify({"ok": False}), 403
+    d = request.get_json(silent=True) or {}
+    _, target = _auth_ad_gecerli(d.get('username'))
+    if target == GX_ADMIN_KULLANICI:
+        return jsonify({"ok": False, "error": "Admin silinemez."}), 400
+    _auth_delete_user(target)
+    return jsonify({"ok": True})
+
 @app.route('/', methods=['GET'])
 def index():
     return _main_page(False)
@@ -22347,6 +22991,15 @@ def _x_syn_video_list(j):
 
 @app.route('/api/x-video', methods=['GET'])
 def api_x_video():
+    # [TOKEN] Mobil uc gizli token ile korunur (env X_VIDEO_TOKEN). iOS Kestirme URL'sine
+    # &key=<token> eklenir. Token env'de yoksa aciktir (dev/geri-uyum).
+    _xv_tok = os.environ.get("X_VIDEO_TOKEN")
+    if _xv_tok:
+        _k = (request.args.get('key') or request.headers.get('X-GX-Key') or '').strip()
+        if not hmac.compare_digest(_k, str(_xv_tok)):
+            rr = jsonify({"error": "yetkisiz"})
+            rr.headers["Access-Control-Allow-Origin"] = "*"
+            return rr, 403
     tid = (request.args.get('id') or '').strip()
     if not tid:
         m = re.search(r'/status/(\d+)', request.args.get('url') or '')
@@ -23608,12 +24261,13 @@ GIZLILIK_PAGE = r'''<!doctype html>
   <ul>
     <li><strong>Yakaladığınız içerik:</strong> Yalnızca sizin eklenti üzerinden yakalamayı seçtiğiniz, herkese açık sosyal medya gönderilerinin ekran görüntüleri ve bu gönderilerin bağlantıları (URL).</li>
     <li><strong>Çalışma durumu:</strong> İşlem kuyruğu, rapor taslakları ve eklenti ayarları — bunlar <strong>cihazınızda yerel olarak</strong> (<code>chrome.storage.local</code>) saklanır.</li>
+    <li><strong>Hesap bilgileri (yalnızca giriş için):</strong> Kullanıcı adınız, parolanızın <strong>geri döndürülemez özeti (hash)</strong> ve oturumunuzu açık tutan bir <strong>oturum çerezi</strong>. Bunlar yalnızca <strong>erişim denetimi</strong> (giriş ve yetki yönetimi) amacıyla operatörün sunucusunda tutulur. Parolanız <strong>açık metin olarak asla saklanmaz</strong>.</li>
   </ul>
 
   <h2>TOPLAMADIĞIMIZ veriler</h2>
   <ul>
     <li>Tarama geçmişiniz, ziyaret ettiğiniz siteler (yakalamadığınız sayfalar).</li>
-    <li>Şifreler, çerezler, oturum bilgileri, form verileri.</li>
+    <li>Başka sitelere ait şifreleriniz, çerezleriniz veya form verileriniz. (GörüntüX girişiniz için yalnızca kullanıcı adı + parola özeti + kendi oturum çerezimiz tutulur — yukarıya bakın.)</li>
     <li>Ad, e-posta, telefon, konum gibi kişisel kimlik bilgileri.</li>
     <li>Tuş kaydı, fare takibi veya davranışsal izleme.</li>
   </ul>
@@ -23624,6 +24278,7 @@ GIZLILIK_PAGE = r'''<!doctype html>
     <li>Üçüncü taraflarla <strong>paylaşılmaz</strong>.</li>
     <li><strong>Satılmaz</strong> ve reklam amacıyla kullanılmaz.</li>
     <li>Eklentinin temel işlevi (rapor üretimi) dışında hiçbir amaçla kullanılmaz.</li>
+    <li><strong>Hesap bilgileriniz</strong> (kullanıcı adı, parola özeti, oturum çerezi) yalnızca giriş ve yetki denetimi için kullanılır; üçüncü taraflarla paylaşılmaz, satılmaz. Oluşturduğunuz <strong>raporlar/içerikler sunucuda kalıcı olarak saklanmaz</strong>.</li>
   </ul>
 
   <h2>İzinler neden gerekli?</h2>

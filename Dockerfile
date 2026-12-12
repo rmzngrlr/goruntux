@@ -17,6 +17,10 @@ COPY pdfjs /app/pdfjs
 
 EXPOSE 3011
 
+# [AUTH] Kullanici/oturum SQLite DB varsayilan dizini. docker-compose'da goruntux_data volume'u buraya baglanir
+# (kalici). app.py GX_DATA_DIR env'ini okur; env yoksa yerelde ./_data'ya duser (dev).
+ENV GX_DATA_DIR=/data
+
 # Uretim sunucusu: gunicorn (Werkzeug dev sunucusu yerine, production-grade).
 # ONEMLI: client_pools/client_jobs MODUL-DUZEYI BELLEKTE tutulur -> birden fazla worker (ayri
 # surec) bunlari PAYLASMAZ, rapor hatti/status bozulur. Bu yuzden -w 1 (tek surec) ZORUNLU;
