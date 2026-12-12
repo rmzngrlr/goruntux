@@ -2023,6 +2023,13 @@ HTML_TEMPLATE = """
         /* [AYAR MENÜ İKONLARI] dişli BAZ: açılan menüdeki ikonlar da dişliyle eşit (30×30, radius 8, ikon 17). */
         .header-controls .ayar-menu .theme-toggle-btn { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 8px; }
         .header-controls .ayar-menu .theme-toggle-btn svg { width: 17px; height: 17px; }
+        /* [DİŞLİ AKORDİYONDA] Profil hapına taşınan ayar dişlisi komşu .gx-prof-item ikonlarıyla BİREBİR:
+           çerçeve/dolgu YOK, dairesel 32×32, hover sade (glow/kalkma yok). Menü de dişlinin ALTINA açılır
+           (eskiden pill ortasına geliyordu — .ayar-menu bağlamı .gx-profile, dişli merkezi ≈ 3px pad + 16px). */
+        .gx-prof-menu .js-ayar-gear { width: 32px; height: 32px; min-width: 32px; border: 0; background: transparent; border-radius: 50%; margin-top: 0; }
+        .gx-prof-menu .js-ayar-gear:hover { background: rgba(255,255,255,0.1); transform: none; box-shadow: none; }
+        html.x-mobile.x-dik .gx-prof-menu .js-ayar-gear { margin-top: 0; }
+        .gx-profile .ayar-menu { left: 19px; transform: translateX(-50%); }
 
         .theme-toggle-btn:hover {
             background: var(--accent-glow);
