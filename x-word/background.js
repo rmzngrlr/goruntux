@@ -1114,6 +1114,26 @@ function _gxOrigin(cb) {
   });
 }
 
+// [EKLENTI SURUM BILDIRIMI] SW, giris varken kurulu damgayi /api/auth/ext-report'a yollar -> admin panelde
+// kullanicinin surumu PANEL ACILMADAN gorunur (eskiden yalniz goruntux paneli refreshStatus'ta bildiriyordu;
+// kullanici yalniz X'te gezerken dusmuyordu). Ayni surum son ~45sn'de bildirildiyse atla (spam engel; ext_seen
+// yine ~dakikada taze kalir -> admin "hangi kullanici aktif + hangi surum" gorur). original fetch + credentials.
+let _gxSurumBildirimTs = 0, _gxSonBildirilenSurum = "";
+function _gxEklentiSurumBildir(origin) {
+  try {
+    _eklentiSurumDamga().then((v) => {
+      if (!v) return;
+      var simdi = Date.now();
+      if (v === _gxSonBildirilenSurum && (simdi - _gxSurumBildirimTs) < 45000) return;
+      originalFetch(origin.replace(/\/+$/, "") + "/api/auth/ext-report", {
+        method: "POST", credentials: "include", cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: v })
+      }).then((r) => { if (r && r.ok) { _gxSonBildirilenSurum = v; _gxSurumBildirimTs = simdi; } }).catch(() => {});
+    }).catch(() => {});
+  } catch (e) {}
+}
+
 // /api/auth/me'yi ORIGINAL fetch ile (wrapper'i atla) ama ELLE credentials:'include' ile cek.
 function _gxAuthCek(cb) {
   _gxOrigin((origin) => {
@@ -1129,6 +1149,8 @@ function _gxAuthCek(cb) {
             ts: Date.now()
           };
           try { chrome.storage.local.set({ gx_auth: _gxAuth }); } catch (e) {}
+          // Giris varsa kurulu surumu bildir (panel acilmasini BEKLEMEDEN admin panele dussun).
+          if (d.loggedIn) { try { _gxEklentiSurumBildir(origin); } catch (e) {} }
         } else if (!_gxAuth) {
           _gxAuth = { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
         }

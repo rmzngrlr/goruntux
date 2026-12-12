@@ -833,8 +833,8 @@
                     html.x-gx-yetkisiz .x-gx-rapor-btn,
                     html.x-gx-yetkisiz .x-gx-tik,
                     html.x-gx-yetkisiz #x-gx-tik-bar { display: none !important; }
-                    /* x-gx-eski: eklenti GUNCEL DEGIL -> yesil yuzeyleri gizle (mavi "Guncelle" karti cikar). Yetkisiz ile ayni liste. */
-                    html.x-gx-eski #x-gx-nav-host,
+                    /* x-gx-eski: eklenti GUNCEL DEGIL -> yesil YUZEYLERI gizle AMA navbar butonu (#x-gx-nav-host) KALIR
+                       -> mavi "Guncelle" durumuna gecer (xNavYansit .outdated). Nav ici yesil "+" (.x-gx-ssbtn) yine gizli. */
                     html.x-gx-eski .x-gx-ssbtn,
                     html.x-gx-eski .x-gx-xvid,
                     html.x-gx-eski .x-gx-rapor-btn,
@@ -1088,63 +1088,11 @@
                     } catch (e) {}
                 } catch (e) {}
             };
-            // [GUNCELLEME BILDIRIMI] Eklenti GUNCEL DEGIL -> yesil yuzeyler gizli (x-gx-eski) + bu MAVI "Guncelle"
-            // karti. Buton xNavGuncellemeAc ile guncelleme rehberini (server_origin/#eklenti-guncelle) acar. Sag-ust
-            // × ile kapatilir (window flag; guncellenince -> goster=false ile reset). Kilit karti ONCELIKLI.
-            var _gxEskiBanner = function (goster) {
-                try {
-                    var id = "x-gx-eski-banner";
-                    var el = document.getElementById(id);
-                    if (!goster) {
-                        if (el) { try { el.remove(); } catch (e) {} }
-                        window.__gxEskiBannerKapatildi = false;   // guncellendi -> sonraki eski durumunda yeniden goster
-                        return;
-                    }
-                    if (window.__gxEskiBannerKapatildi) return;   // kullanici kapatti -> bu sayfa oturumu boyunca gizli
-                    if (el) return;   // zaten acik
-                    el = document.createElement("div");
-                    el.id = id;
-                    el.setAttribute("style", [
-                        "position:fixed", "right:16px", "bottom:16px", "z-index:2147483646",
-                        "max-width:300px", "padding:14px 16px", "border-radius:14px",
-                        "background:#15202b", "border:1px solid rgba(29,155,240,0.55)",
-                        "box-shadow:0 10px 34px rgba(0,0,0,0.5)", "color:#ffffff",
-                        "font:13px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif"
-                    ].join(";"));
-                    el.innerHTML = '<button type="button" class="x-gx-eski-kapat" aria-label="Kapat" '
-                        + 'style="position:absolute; top:-9px; right:-9px; width:24px; height:24px; border-radius:50%; '
-                        + 'background:#1c2732; border:1px solid #38444d; color:#c9d4de; cursor:pointer; padding:0; line-height:0; '
-                        + 'display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,0.45);">'
-                        + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>'
-                        + '</button>'
-                        + '<div style="display:flex; align-items:center; gap:8px; font-weight:700; color:#1d9bf0; margin-bottom:6px; padding-right:12px;">'
-                        + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v5h-5"></path></svg>'
-                        + 'GörüntüX — Güncelleme gerekli</div>'
-                        + '<div style="color:#c9d4de; margin-bottom:11px;">Eklentiniz güncel değil. Butonlar, güncelleyene kadar bu sayfada gizlendi.</div>'
-                        + '<button type="button" class="x-gx-eski-git" '
-                        + 'style="display:inline-flex; align-items:center; gap:7px; background:#1d9bf0; color:#fff; border:none; '
-                        + 'border-radius:999px; padding:8px 16px; font-weight:700; font-size:13px; cursor:pointer;">'
-                        + '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v5h-5"></path></svg>Güncelle</button>';
-                    (document.body || document.documentElement).appendChild(el);
-                    try {
-                        var _git = el.querySelector(".x-gx-eski-git");
-                        if (_git) _git.addEventListener("click", function (ev) {
-                            try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
-                            try { xNavGuncellemeAc(); } catch (e) {}
-                        });
-                        var _kapat = el.querySelector(".x-gx-eski-kapat");
-                        if (_kapat) {
-                            _kapat.addEventListener("mouseenter", function () { try { _kapat.style.background = "#2a3b49"; _kapat.style.color = "#fff"; } catch (e) {} });
-                            _kapat.addEventListener("mouseleave", function () { try { _kapat.style.background = "#1c2732"; _kapat.style.color = "#c9d4de"; } catch (e) {} });
-                            _kapat.addEventListener("click", function (ev) {
-                                try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
-                                window.__gxEskiBannerKapatildi = true;   // bu sayfa oturumu boyunca gizle
-                                try { el.remove(); } catch (e) {}
-                            });
-                        }
-                    } catch (e) {}
-                } catch (e) {}
-            };
+            // [GUNCELLEME BILDIRIMI] Eklenti GUNCEL DEGIL -> yuzen kart YOK. Yesil yuzeyler gizlenir (x-gx-eski)
+            // AMA navbardaki GoruntuX butonu KALIR ve MAVI "Guncelle" durumuna gecer (xNavYansit: .outdated ->
+            // mavi badge + "Guncelle" etiketi + tooltip; tik -> xNavGuncellemeAc). Kilitten farki: kilitte TUM
+            // yuzeyler (nav dahil) gizli oldugu icin bildirim sag-alt karttaydi; eski'de tek izinli eylem guncelleme
+            // oldugundan nav butonu birakilir ve bildirim ORADA verilir.
             // [AUTH] SUREKLI MONITOR — fail-CLOSED. Yetki (login + 'extension' izni) dogrulanmadan HICBIR yuzey
             // acilmaz (floating dock zaten emekli). Admin izni KAPATINCA nav ~10sn icinde veya sekmeye donunce
             // HEMEN kaldirilir. SW cevap vermezse yuzey KAPALI kalir (eski fail-open KALDIRILDI: "dock asla gorulmesin").
@@ -1174,8 +1122,9 @@
                 // [KILIT BILDIRIMI] gate acik + giris + kilit -> kendine-yeten kart (bottom-right). Kilit kalkinca kaldir.
                 // (login-yok / izin-yok durumlari SESSIZ: panel zaten yonlendiriyor, sosyal sitede gurultu olmasin.)
                 try { _gxKilitBanner(!!(gateAcik && kilitli)); } catch (e) {}
-                // [GUNCELLEME BILDIRIMI] eski + kilit-degil -> mavi "Guncelle" karti (kilit ONCELIKLI; ikisi bir arada cikmaz).
-                try { _gxEskiBanner(!!(eski && !kilitli)); } catch (e) {}
+                // [GUNCELLEME BILDIRIMI] eski -> yuzen kart YOK; navbardaki buton MAVI "Guncelle"ye doner (xNavYansit
+                // window.__gxEski okur). Nav'i ANINDA tazele (poller'i bekleme).
+                try { if (typeof xNavYansit === 'function') xNavYansit(); } catch (e) {}
                 // Ozellikler ILK izinde bir kez baslar; sonra interval'ler surekli calisir, gorunurluk SADECE CSS ile yonetilir.
                 // Boylece eklenti/indirme toggle'i aninda yansir (buton silinip-eklenmez -> flash/git-gel yok).
                 if (izinli && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
@@ -5837,8 +5786,11 @@
             .x-gx-nav-ekle.x-gx-rec-aktif .x-gx-rec-sayac{ display:flex; }
             .x-gx-nav-ekle.x-gx-rec-aktif .x-gx-tw-ic{ visibility:hidden; }
             .x-gx-nav-badge{ position:absolute; top:-3px; right:-3px; display:none; width:16px; height:16px; border-radius:9999px;
-                background:#f5a623; color:#fff; font-size:11px; font-weight:800; align-items:center; justify-content:center; line-height:1; box-shadow:0 0 0 2px var(--w-bg,#000); }
+                background:#1d9bf0; color:#fff; font-size:11px; font-weight:800; align-items:center; justify-content:center; line-height:0; box-shadow:0 0 0 2px var(--w-bg,#000); }
+            .x-gx-nav-badge svg{ display:block; width:10px; height:10px; }
             .x-gx-nav.outdated .x-gx-nav-badge{ display:flex; }
+            /* [GUNCELLE] Eski durumda nav ikon dairesi MAVI vurgulansin (buton "Guncelle" CTA'si gibi dursun). */
+            .x-gx-nav.outdated .x-gx-nav-logo .c{ stroke:#1d9bf0 !important; }
             /* Etiket fontu = X nav etiketi (Anasayfa) fontu. X, fontu LINK'te degil ETIKET SPAN'inde
                tanimliyor (link computed='Times' serif) -> Chirp stack'ini dogrudan ver (serif kaybolur). */
             .x-gx-nav-lbl{ font-family:"TwitterChirp",-apple-system,"system-ui","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -5941,7 +5893,7 @@
             + '<span class="x-gx-nav-inner">'
             +   '<span class="x-gx-nav-ico">'
             +     '<svg class="x-gx-nav-logo x-gx-ssico" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle class="c" cx="12" cy="12" r="11" fill="none" stroke="#1d9bf0" stroke-width="1.6"/><g class="in" fill="none" stroke="#1d9bf0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10.5V7.5h3"/><path d="M13.5 7.5h3v3"/><path d="M16.5 13.5v3h-3"/><path d="M10.5 16.5H7.5v-3"/><path d="M10 10l4 4"/><path d="M14 10l-4 4"/></g></svg>'
-            +     '<span class="x-gx-nav-badge">!</span>'
+            +     '<span class="x-gx-nav-badge"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v5h-5"></path></svg></span>'
             +   '</span>'
             +   '<span class="x-gx-nav-lbl">GörüntüX</span>'
             +   '<span id="x-gx-nav-ekle" class="x-gx-nav-ekle x-gx-ssbtn" role="button" tabindex="0" aria-label="Bu paylaşımı GörüntüX Raporu\'na ekle!"><span class="x-gx-tw-ic"><svg width="25" height="25" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M16 11.5v9M11.5 16h9"/></g></svg></span><span class="x-gx-nav-ring"><svg viewBox="0 0 40 40"><circle class="trk" cx="20" cy="20" r="16"></circle><circle class="fil" cx="20" cy="20" r="16" stroke-dasharray="100.53" stroke-dashoffset="100.53"></circle></svg></span><span class="x-gx-nav-cnt">0/0</span><span class="x-gx-rec-sayac"></span><span class="x-gx-tw-tip x-gx-nav-tip">Bu paylaşımı GörüntüX Raporu\'na ekle!</span></span>'
@@ -6070,7 +6022,7 @@
             var taraAktif = window.__xGxTaramaAktif === true;
             var scanning = dock.classList.contains('scanning') || taraAktif;
             var wbtn = document.getElementById('w-buton');
-            var outdated = !!(wbtn && wbtn.classList.contains('outdated'));
+            var outdated = !!(wbtn && wbtn.classList.contains('outdated')) || !!window.__gxEski;   // [GUNCEL] SW: yerel damga != sunucu
             nav.classList.toggle('scanning', scanning);
             nav.classList.toggle('outdated', outdated && !scanning);
             var txt = document.getElementById('w-scan-txt');
@@ -6096,8 +6048,9 @@
                 if (popCancel) popCancel.style.display = '';
                 if (nav.__btip) nav.__btip.textContent = '';
             } else if (outdated) {
-                // ETİKET DEĞİŞMEZ ("GörüntüX" kalır); güncelleme uyarısı ikon badge'i (!) + TOOLTIP'te (eski dock gibi).
-                if (lbl) lbl.textContent = 'GörüntüX';
+                // [GUNCELLE] Buton MAVI "Guncelle" CTA'si: etiket (acik modda) "Güncelle", mavi badge (yenileme ikonu),
+                // tooltip/popover aciklar. Tik -> xNavGuncellemeAc (guncelleme rehberi).
+                if (lbl) lbl.textContent = 'Güncelle';
                 if (popMsg) popMsg.textContent = 'Güncelleme gerekli — tıklayarak güncelle';
                 if (popCancel) popCancel.style.display = 'none';
                 if (nav.__btip) nav.__btip.textContent = 'Güncelleme gerekli — tıklayarak güncelle';
