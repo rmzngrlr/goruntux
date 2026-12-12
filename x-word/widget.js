@@ -818,6 +818,10 @@
                     #x-downloader-widget.xdock-fs-gizli { display: none !important; }
                     /* YENI MOD (X_GX_DOCK_ESKI=false): eski dock gorunmez yedek; arayuz nav butonunda. */
                     #x-downloader-widget.x-gx-dock-yedek { display: none !important; }
+                    /* [DOCK EMEKLI — kullanici istegi 12 Ara] Floating dock TAMAMEN emekli: kullanici ASLA gormez
+                       (sizma/flash riski de kokten biter). Arayuz: X sol-nav butonu + gonderi-basi "+" + webshot.
+                       Durum/tarama/kilit dugumleri DOM'da kalir (uyumluluk) ama HIC gorunmez. */
+                    #x-downloader-widget { display: none !important; }
 
                     /* Etkilesimli tarama diyalogu (limit/atla): dock KENARDA kalir, durum metni
                        acik yone BITISIK bir kart olarak ANLIK acilir; kapaninca dar hale doner. */
@@ -1004,33 +1008,41 @@
                 try { durumText.classList.remove('xdock-dialog'); durumText.innerHTML = ''; durumText.style.color = ''; } catch (e) {}
                 try { if (!X_GX_DOCK_ESKI) widget.classList.add('x-gx-dock-yedek'); } catch (e) {}
             };
-            var _gxKapiUygula = function (a, ilk) {
+            // [AUTH] SUREKLI MONITOR — fail-CLOSED. Yetki (login + 'extension' izni) dogrulanmadan HICBIR yuzey
+            // acilmaz (floating dock zaten emekli). Admin izni KAPATINCA nav ~10sn icinde veya sekmeye donunce
+            // HEMEN kaldirilir. SW cevap vermezse yuzey KAPALI kalir (eski fail-open KALDIRILDI: "dock asla gorulmesin").
+            window.__gxYetkili = null;   // null=bilinmiyor, true/false (nav poller bunu okur -> xNavButonYerlestir)
+            var _gxYetkiUygula = function (a) {
                 window.__gxAuth = a || null;
                 var gateAcik = !(a && a.gateAcik === false);
                 var izinli = !gateAcik ? true : !!(a && a.loggedIn && a.perms && a.perms.extension);
+                if (izinli === window.__gxYetkili) return;   // durum degismedi -> is yok
+                window.__gxYetkili = izinli;
                 if (izinli) {
                     if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
-                } else if (ilk) {
-                    _gxKilitGoster(a);
-                    // Admin izni acarsa / kullanici giris yaparsa ~30sn icinde kendiliginden acil (poll).
-                    if (!window.__gxAuthPoll) {
-                        window.__gxAuthPoll = setInterval(function () {
-                            try { chrome.runtime.sendMessage({ action: "getAuthState", force: true }, function (b) {
-                                try { if (chrome.runtime.lastError) return; var ok = !(b && b.gateAcik === false) ? !!(b && b.loggedIn && b.perms && b.perms.extension) : true;
-                                    if (ok) { clearInterval(window.__gxAuthPoll); window.__gxAuthPoll = null; _gxKapiUygula(b, false); } } catch (e) {}
-                            }); } catch (e) {}
-                        }, 30000);
-                    }
+                    // zaten basladiysa: nav poller __gxYetkili=true gorunce navi kendi geri koyar
+                } else {
+                    // Yetki yok/kaldirildi -> nav yuzeyini HEMEN kaldir (poller __gxYetkili=false ile bir daha kurmaz).
+                    try { var _nh = document.getElementById('x-gx-nav-host'); if (_nh) _nh.remove(); } catch (e) {}
+                    try { var _nb = document.getElementById('x-gx-nav-btn'); if (_nb) _nb.remove(); } catch (e) {}
                 }
             };
-            try {
-                chrome.runtime.sendMessage({ action: "getAuthState" }, function (a) {
-                    try {
-                        if (chrome.runtime.lastError) { if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxOzellikleriBaslat(); } return; }  // SW yok/eski -> fail-open
-                        _gxKapiUygula(a, true);
-                    } catch (e) { if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxOzellikleriBaslat(); } }
-                });
-            } catch (e) { if (!window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxOzellikleriBaslat(); } }
+            var _gxKapiSor = function (zorla) {
+                try {
+                    chrome.runtime.sendMessage({ action: "getAuthState", force: !!zorla }, function (a) {
+                        try {
+                            if (chrome.runtime.lastError) return;   // [FAIL-CLOSED] SW cevap yok -> yetki ACMA (yuzey kapali kalir)
+                            _gxYetkiUygula(a);
+                        } catch (e) {}
+                    });
+                } catch (e) {}
+            };
+            _gxKapiSor(false);
+            if (!window.__gxYetkiMon) {
+                window.__gxYetkiMon = setInterval(function () { _gxKapiSor(true); }, 10000);   // ~10sn: admin izin degisikligi hizli yansisin
+                try { document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') _gxKapiSor(true); }); } catch (e) {}
+                try { window.addEventListener('focus', function () { _gxKapiSor(true); }); } catch (e) {}
+            }
             // [GÜNCELLEME F5] Eklenti reload tespiti KILITTEN BAGIMSIZ: kopuk content-script -> "Yenile (F5)" toast'i.
             try { xGxGuncellemeKontrolBaslat(); } catch (e) {}
 
@@ -5912,6 +5924,10 @@
     }
     function xNavButonYerlestir() {
         try {
+            if (window.__gxYetkili === false) {   // [AUTH] yetki kaldirildi -> nav HEMEN kalksin + poller bir daha kurmasin
+                try { var _gxnh = document.getElementById('x-gx-nav-host'); if (_gxnh) _gxnh.remove(); } catch (e) {}
+                return;
+            }
             if (X_GX_DOCK_ESKI) return;
             // [FOTO SAYFASI] foto/medya görüntüleyicide nav butonu (host) gizli -> temiz görünüm. Çıkınca poller geri açar.
             var _navGizle = true; try { _navGizle = localStorage.getItem('x_foto_nav_gizle') !== '0'; } catch (e) {}
