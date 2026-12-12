@@ -265,6 +265,11 @@ def _auth_touch(username):
         pass
 
 def _auth_set_perms(username, extension, download, videox):
+    # [BAGIMLILIK] indirme + videox eklentiye BAGLI alt-izinlerdir (eklenti olmadan zaten calismaz
+    # -> _gxIzin). Eklenti kapaliyken ikisi de ZORLA kapali (tutarlilik; UI baypaslansa da korunur).
+    if not extension:
+        download = False
+        videox = False
     with _AUTH_LOCK:
         _auth_db().execute("UPDATE users SET p_ext=?, p_dl=?, p_vx=? WHERE username=?",
             (1 if extension else 0, 1 if download else 0, 1 if videox else 0, username))
@@ -2357,6 +2362,8 @@ HTML_TEMPLATE = """
         .gx-profile.open .gx-prof-menu { max-width: 140px; opacity: 1; }
         .gx-prof-item { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 50%; text-decoration: none; transition: background 0.15s ease; }
         .gx-prof-item svg { width: 17px; height: 17px; flex: none; }
+        .gx-prof-item.gx-admin { color: #e3b341; }
+        .gx-prof-item.gx-admin:hover { background: rgba(227, 179, 65, 0.14); }
         .gx-prof-item.gx-videox { color: var(--accent-color); }
         .gx-prof-item.gx-videox:hover { background: var(--accent-glow); }
         .gx-prof-item.gx-cikis { color: var(--danger-color); }
@@ -2990,6 +2997,7 @@ HTML_TEMPLATE = """
                     <!-- [PROFIL] Hesap hapi: /api/auth/me ile doldurulup gosterilir (giris yoksa gizli). -->
                     <div class="gx-profile" id="gx-profile" style="display:none;">
                         <div class="gx-prof-menu">
+                            <a class="gx-prof-item gx-admin" id="gx-prof-admin" href="/admin" style="display:none;" title="Yönetim"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l6 2.2v4.3c0 3.8-2.6 6.4-6 7.5-3.4-1.1-6-3.7-6-7.5V4.7z"/><path d="M7.4 10l1.8 1.8L12.9 8"/></svg></a><div class="gx-prof-sep" id="gx-prof-admin-sep" style="display:none;"></div>
                             {% if not video_mode %}<a class="gx-prof-item gx-videox" id="gx-prof-videox" href="/videox" style="display:none;" title="VideoX"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.8" width="11" height="10.4" rx="2"/><path d="M13.5 8l4-2v8l-4-2z"/></svg></a><div class="gx-prof-sep" id="gx-prof-sep" style="display:none;"></div>{% endif %}
                             <button class="gx-prof-item gx-cikis" onclick="gxLogout()" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
                         </div>
@@ -8645,6 +8653,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var av = document.getElementById("gx-prof-av");
             if (ad) ad.textContent = d.username;
             if (av) av.textContent = (String(d.username).charAt(0) || "?").toUpperCase();
+            var adm = document.getElementById("gx-prof-admin");
+            var admSep = document.getElementById("gx-prof-admin-sep");
+            var admVar = !!d.isAdmin;
+            if (adm) adm.style.display = admVar ? "inline-flex" : "none";
+            if (admSep) admSep.style.display = admVar ? "block" : "none";
             var vx = document.getElementById("gx-prof-videox");
             var sep = document.getElementById("gx-prof-sep");
             var vxVar = !!(d.perms && d.perms.videox);
@@ -22847,62 +22860,83 @@ ADMIN_PAGE = r'''<!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GörüntüX — Yönetim</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{ color-scheme:light dark; --bg:#f3f4f6; --card:#ffffff; --fg:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#1d9bf0; --ok:#16a34a; --err:#dc2626; }
-  @media (prefers-color-scheme:dark){ :root{ --bg:#0f141a; --card:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#2b3947; --ok:#4ade80; --err:#f87171; } }
+  :root{
+    color-scheme:dark;
+    --bg-primary:#0a0e17; --bg-card:rgba(22,28,42,0.6);
+    --text-primary:#e7e9ea; --text-secondary:#8b98a5;
+    --accent:#1d9bf0; --accent-glow:rgba(29,155,240,0.15);
+    --border:rgba(255,255,255,0.08); --ok:#00ba7c; --err:#f4212e;
+  }
   *{ box-sizing:border-box; }
-  body{ margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; }
-  header{ display:flex; align-items:center; gap:10px; padding:16px 22px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; }
-  header .logo{ width:30px; height:30px; border-radius:8px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; }
-  header b{ font-size:17px; }
-  header .sp{ flex:1; }
-  header a{ color:var(--muted); text-decoration:none; font-size:13px; }
-  main{ max-width:960px; margin:0 auto; padding:22px; }
-  .sub{ color:var(--muted); margin:0 0 16px; font-size:13px; }
-  table{ width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  th,td{ padding:11px 12px; text-align:left; border-bottom:1px solid var(--line); font-size:13.5px; }
-  th{ color:var(--muted); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+  body{ margin:0; min-height:100vh; padding:0 0 44px; background:var(--bg-primary); color:var(--text-primary); font-family:'Outfit',-apple-system,Segoe UI,Roboto,Arial,sans-serif; font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  .wrap{ max-width:1000px; margin:0 auto; padding:30px max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right)); }
+  .topbar{ display:flex; align-items:flex-start; gap:14px; margin-bottom:26px; }
+  .brand{ flex:1 1 auto; min-width:0; }
+  .brand h1{ margin:0 0 8px; font-size:30px; font-weight:700; display:flex; align-items:center; gap:12px; color:var(--text-primary); }
+  .brand h1 .logo{ width:30px; height:30px; display:block; flex:none; }
+  .brand p{ margin:0; color:var(--text-secondary); font-size:14px; }
+  .acts{ display:flex; gap:8px; align-items:center; flex:none; }
+  .acts a, .acts button{ display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px; border-radius:99px; border:1px solid var(--border); background:rgba(255,255,255,0.05); color:var(--text-primary); font:600 13px 'Outfit',sans-serif; text-decoration:none; cursor:pointer; transition:background .15s; }
+  .acts a:hover{ background:rgba(255,255,255,0.09); }
+  .acts .cik{ color:var(--err); border-color:rgba(244,33,46,0.3); }
+  .acts .cik:hover{ background:rgba(244,33,46,0.12); }
+  .sub{ color:var(--text-secondary); margin:0 0 18px; font-size:13px; max-width:760px; }
+  .card{ background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; overflow-x:auto; }
+  table{ width:100%; border-collapse:collapse; min-width:620px; }
+  th,td{ padding:13px 14px; text-align:left; border-bottom:1px solid var(--border); font-size:13.5px; }
+  th{ color:var(--text-secondary); font-weight:600; font-size:12.5px; text-transform:none; letter-spacing:.2px; }
   tr:last-child td{ border-bottom:0; }
   td.c,th.c{ text-align:center; }
-  .u{ font-weight:700; }
-  .adm{ display:inline-block; margin-left:6px; font-size:10.5px; background:var(--accent); color:#fff; padding:1px 6px; border-radius:6px; vertical-align:middle; }
-  .lk{ display:inline-block; margin-left:6px; font-size:10.5px; background:#b91c1c; color:#fff; padding:1px 6px; border-radius:6px; vertical-align:middle; }
+  .u{ font-weight:600; color:var(--text-primary); }
+  .na{ color:var(--text-secondary); opacity:.5; }
+  .adm{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--accent); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
+  .lk{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--err); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   tr.lkd td{ opacity:.5; }
   tr.lkd td:nth-child(6), tr.lkd td:last-child{ opacity:1; }   /* kilit + sil kolonlari tam gorunur kalir */
-  .sw input.lock:checked + .sl{ background:#b91c1c; }   /* kilit toggle KIRMIZI */
-  .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--muted); }
-  .dot.on{ background:var(--ok); }
+  .sw input.lock:checked + .sl{ background:var(--err); }   /* kilit toggle KIRMIZI */
+  .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--text-secondary); }
+  .dot.on{ background:var(--ok); box-shadow:0 0 0 3px rgba(0,186,124,0.18); }
   .sw{ position:relative; display:inline-block; width:40px; height:22px; }
   .sw input{ opacity:0; width:0; height:0; }
-  .sl{ position:absolute; inset:0; background:var(--line); border-radius:22px; cursor:pointer; transition:.15s; }
+  .sl{ position:absolute; inset:0; background:rgba(255,255,255,0.14); border-radius:22px; cursor:pointer; transition:.15s; }
   .sl:before{ content:""; position:absolute; width:16px; height:16px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.15s; }
   .sw input:checked + .sl{ background:var(--accent); }
   .sw input:checked + .sl:before{ transform:translateX(18px); }
-  .sw input:disabled + .sl{ opacity:.5; cursor:default; }
-  .del{ border:1px solid var(--line); background:transparent; color:var(--err); border-radius:7px; padding:5px 9px; cursor:pointer; font-size:12px; }
-  .empty{ color:var(--muted); text-align:center; padding:30px; }
-  #msg{ margin:12px 0; font-size:13px; min-height:16px; }
+  .sw input:disabled + .sl{ opacity:.45; cursor:default; }
+  .del{ border:1px solid var(--border); background:transparent; color:var(--err); border-radius:8px; padding:6px 11px; cursor:pointer; font:600 12px 'Outfit',sans-serif; transition:background .15s; }
+  .del:hover{ background:rgba(244,33,46,0.1); }
+  .empty{ color:var(--text-secondary); text-align:center; padding:34px; }
+  #msg{ margin:0 0 14px; font-size:13px; min-height:16px; font-weight:600; }
 </style>
 </head>
 <body>
-  <header>
-    <span class="logo">GX</span><b>GörüntüX — Yönetim</b>
-    <span class="sp"></span>
-    <a href="/">← Panel</a>&nbsp;&nbsp;<a href="#" id="cik">Çıkış</a>
-  </header>
-  <main>
-    <p class="sub">Kullanıcıların GörüntüX eklentisi, indirme ve VideoX izinlerini buradan yönetirsin. Sunucu yalnızca kimlik ve izin tutar; rapor/içerik tutulmaz.</p>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <h1><svg class="logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 12V9.5H12"/><path d="M20 9.5h2.5V12"/><path d="M22.5 20v2.5H20"/><path d="M12 22.5H9.5V20"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>GörüntüX</h1>
+        <p>Yönetim — kullanıcı izinleri ve hesap kilidi</p>
+      </div>
+      <div class="acts">
+        <a href="/" title="Panele dön"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15l-5-5 5-5"/></svg>Panel</a>
+        <button type="button" class="cik" id="cik" title="Çıkış yap"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg>Çıkış</button>
+      </div>
+    </div>
+    <p class="sub">Kullanıcıların GörüntüX eklentisi, indirme ve VideoX izinlerini buradan yönetirsin. İndirme ve VideoX eklentiye bağlıdır; eklenti kapalıyken görünmez. Sunucu yalnızca kimlik ve izin tutar; rapor/içerik tutulmaz.</p>
     <div id="msg"></div>
-    <table id="tbl">
-      <thead><tr>
-        <th>Kullanıcı</th><th>Son görülme</th>
-        <th class="c">Eklenti</th><th class="c">İndirme</th><th class="c">VideoX</th><th class="c">Kilit</th><th class="c"></th>
-      </tr></thead>
-      <tbody id="rows"><tr><td colspan="7" class="empty">Yükleniyor...</td></tr></tbody>
-    </table>
-  </main>
+    <div class="card">
+      <table id="tbl">
+        <thead><tr>
+          <th>Kullanıcı</th><th>Son görülme</th>
+          <th class="c">Eklenti</th><th class="c">İndirme</th><th class="c">VideoX</th><th class="c">Kilit</th><th class="c"></th>
+        </tr></thead>
+        <tbody id="rows"><tr><td colspan="7" class="empty">Yükleniyor...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
 <script>
 (function(){
   var rows = document.getElementById("rows");
@@ -22937,12 +22971,13 @@ ADMIN_PAGE = r'''<!doctype html>
           var adm = u.is_admin;
           var kilitli = !!u.locked;
           var permDis = adm || kilitli;   // kilitli hesapta izin toggle'lari pasif (kilit her seyi ezer)
+          var extOn = !!u.perms.extension;   // [BAGIMLILIK] indirme+videox eklentiye bagli: eklenti kapaliyken toggle HIC GORUNMEZ
           html += "<tr" + (kilitli?" class=\"lkd\"":"") + ">"
             + "<td class=\"u\">" + esc(u.username) + (adm?"<span class=\"adm\">ADMIN</span>":"") + (kilitli?"<span class=\"lk\">KİLİTLİ</span>":"") + "</td>"
             + "<td>" + sonGorulme(u.last_seen) + "</td>"
             + "<td class=\"c\">" + toggleHtml(u.username,"extension", u.perms.extension, permDis) + "</td>"
-            + "<td class=\"c\">" + toggleHtml(u.username,"download", u.perms.download, permDis) + "</td>"
-            + "<td class=\"c\">" + toggleHtml(u.username,"videox", u.perms.videox, permDis) + "</td>"
+            + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"download", u.perms.download, permDis) : "<span class=\"na\">—</span>") + "</td>"
+            + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"videox", u.perms.videox, permDis) : "<span class=\"na\">—</span>") + "</td>"
             + "<td class=\"c\">" + lockToggleHtml(u.username, kilitli, adm) + "</td>"
             + "<td class=\"c\">" + (adm?"":("<button class=\"del\" data-del=\"" + esc(u.username) + "\">Sil</button>")) + "</td>"
             + "</tr>";
@@ -22953,12 +22988,13 @@ ADMIN_PAGE = r'''<!doctype html>
         rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
       });
   }
-  function perm(user){
+  function perm(user, yenidenCiz){
     function v(k){ var el = document.getElementById("sw_"+user+"_"+k); return el ? el.checked : false; }
+    var ext = v("extension");   // [BAGIMLILIK] eklenti kapaliyken indirme+videox ZORLA kapali (sunucu da uygular)
     fetch("/api/admin/users/perms",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
-      body:JSON.stringify({username:user, extension:v("extension"), download:v("download"), videox:v("videox")})})
+      body:JSON.stringify({username:user, extension:ext, download: ext && v("download"), videox: ext && v("videox")})})
       .then(function(r){ return r.json(); })
-      .then(function(j){ msg.style.color = (j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent = (j&&j.ok)?("Kaydedildi: "+user):((j&&j.error)||"Hata"); setTimeout(function(){ msg.textContent=""; },2000); })
+      .then(function(j){ msg.style.color = (j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent = (j&&j.ok)?("Kaydedildi: "+user):((j&&j.error)||"Hata"); if(yenidenCiz){ cek(); } setTimeout(function(){ msg.textContent=""; },2000); })
       .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
   }
   function kilitle(user, locked){
@@ -22969,7 +23005,7 @@ ADMIN_PAGE = r'''<!doctype html>
   }
   rows.addEventListener("change", function(ev){ var t=ev.target; if(!t||!t.dataset){ return; }
     if(t.dataset.lock){ kilitle(t.dataset.lock, t.checked); return; }
-    if(t.dataset.u){ perm(t.dataset.u); }
+    if(t.dataset.u){ perm(t.dataset.u, t.dataset.k === "extension"); }   // [BAGIMLILIK] eklenti degisince tabloyu yeniden ciz (indirme/videox goster/gizle)
   });
   rows.addEventListener("click", function(ev){ var t=ev.target; if(t && t.dataset && t.dataset.del){
     if(!confirm(t.dataset.del + " kullanıcısı silinsin mi?")){ return; }
