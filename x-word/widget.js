@@ -832,6 +832,16 @@
                     html.x-gx-yetkisiz .x-gx-rapor-btn,
                     html.x-gx-yetkisiz #x-gx-tik-bar { display: none !important; }
                     html.x-gx-dl-yok .x-gx-xvid { display: none !important; }
+                    /* [ANINDA FOTO KAPISI — flash fix 12 Ara] X foto/video/media/analytics alt-sayfasi (lightbox)
+                       acilinca yuzen butonlarimiz (body-fixed nav overlay + tik-bar) lightbox'in USTUNDE bir an
+                       gorunuyordu (poll gecikmesi) ve kapaninca gec geri geliyordu. xFotoKapiBaslat URL-only sinifi
+                       pushState aninda (boyama ONCESI) koyar -> CSS burada aninda, GECISSIZ gizler; kapaninca aninda
+                       geri. Sinif YALNIZ X foto alt-sayfasinda konur (xFotoSayfasiMi). Bayrak: gx_foto_gate. */
+                    html.x-gx-foto #x-gx-nav-host,
+                    html.x-gx-foto .x-gx-ssbtn,
+                    html.x-gx-foto .x-gx-xvid,
+                    html.x-gx-foto .x-gx-rapor-btn,
+                    html.x-gx-foto #x-gx-tik-bar { display: none !important; }
 
                     /* Etkilesimli tarama diyalogu (limit/atla): dock KENARDA kalir, durum metni
                        acik yone BITISIK bir kart olarak ANLIK acilir; kapaninca dar hale doner. */
@@ -985,6 +995,8 @@
                 try { xTtButonInit(); } catch (e) {}       // [TIKTOK SS]
                 try { xXVideoIndirButonInit(); } catch (e) {}  // [X VIDEO INDIR] (icinde 'download' alt-izni kontrolu var)
                 try { xVideoInit(); } catch (e) {}             // [RT LİSTE VİDEOSU / VideoX] (icinde 'videox' alt-izni kontrolu var)
+                try { xFotoKapiBaslat(); } catch (e) {}        // [ANINDA FOTO KAPISI] X foto lightbox'ta yuzen butonlari aninda gizle/goster (flash fix)
+                try { xHizliMountBaslat(); } catch (e) {}      // [HIZLI MOUNT] yeni tweet render olunca tik+indir aninda gelsin (poll yerine observer)
             };
             var _gxKilitGoster = function (durum) {
                 try {
@@ -5073,7 +5085,10 @@
             if (scanning) return 'tara';
             if (xGxProfilModAcik() && xGxProfilRaporAcik() && xGxProfilHandle()) return 'profil';
             if (xGxKesfetAcik() && xGxKesfetMi()) return 'ara';
-            if (xGxTweetBtnAcik() && /\/status\/\d+/.test(location.href) && xGxOdakliArticle()) return 'ekle';
+            // ⚠/status/\d+ GEVSEK: /status/123/photo/1 de eslesir -> foto lightbox'ta yesil buton bir an "aktif"
+            // kalip fotograf ustunde FLASH yapiyordu. !xFotoSayfasiMi() -> foto/video/media/analytics alt-sayfasinda
+            // mod 'ekle' OLMAZ (CSS foto-kapisi ile ayni mantik; buton aninda gizlenir).
+            if (xGxTweetBtnAcik() && /\/status\/\d+/.test(location.href) && !xFotoSayfasiMi() && xGxOdakliArticle()) return 'ekle';
             // [RT VİDEO] /retweets (reposts/likes/quotes) sayfasında "+" butonu YALNIZ KAYIT SÜRERKEN görünür
             // (o zaman nav sayacı/kayıt ikonu net/opak). Kayıt yokken (normal açılış) HİÇ görünmez. (Eski "silik" durumu
             // kaldırıldı — vestigial'dı, geçişte kısa flash yaratıyordu.)
@@ -5519,6 +5534,78 @@
             else if (res && res.status === 'duplicate') xTweetBtnDurum(btn, 'x-gx-warn', panoOk ? 'Zaten havuzda · 📋 Panoda' : 'Zaten havuzda');
             else xTweetBtnDurum(btn, 'x-gx-warn', 'Eklenemedi');
         } catch (e) { try { if (pano) pano.iptal(); } catch (x) {} xTweetBtnDurum(btn, 'x-gx-warn', 'Hata'); printLog('[GX Tweet Btn] hata: ' + (e && e.message)); }
+    }
+    // [ANINDA FOTO KAPISI] X foto/video/media/analytics alt-sayfasi (lightbox) mi? URL-only (DOM beklemez).
+    function xFotoSayfasiMi() {
+        try {
+            if (xPlatform() !== 'x') return false;
+            return /\/status\/\d+\/(?:photo|video|media|analytics)(?:\/|$)/i.test(location.pathname || '');
+        } catch (e) { return false; }
+    }
+    // Foto lightbox acilinca yuzen butonlari ANINDA gizle (boyama oncesi), kapaninca ANINDA geri goster.
+    // pushState/replaceState kancasi + popstate/hashchange -> <html>.x-gx-foto. Bayrak: gx_foto_gate (vars. acik).
+    function xFotoKapiBaslat() {
+        try {
+            if (window.__gxFotoKapiBasladi) return;
+            if (xPlatform() !== 'x') return;
+            window.__gxFotoKapiBasladi = true;
+            window.__gxFotoGate = true;   // storage cozulene kadar varsayilan ACIK
+            var _uygula = function () {
+                try {
+                    var ac = (window.__gxFotoGate !== false) && xFotoSayfasiMi();
+                    document.documentElement.classList.toggle('x-gx-foto', !!ac);
+                } catch (e) {}
+            };
+            try { chrome.storage.local.get({ gx_foto_gate: true }, function (r) { window.__gxFotoGate = (r && r.gx_foto_gate !== false); _uygula(); }); } catch (e) {}
+            try {
+                var _ps = history.pushState;
+                if (_ps && !_ps.__gxFoto) { var f1 = function () { var rr = _ps.apply(this, arguments); try { _uygula(); } catch (e) {} return rr; }; f1.__gxFoto = 1; history.pushState = f1; }
+                var _rs = history.replaceState;
+                if (_rs && !_rs.__gxFoto) { var f2 = function () { var rr = _rs.apply(this, arguments); try { _uygula(); } catch (e) {} return rr; }; f2.__gxFoto = 1; history.replaceState = f2; }
+            } catch (e) {}
+            try { window.addEventListener('popstate', _uygula, true); } catch (e) {}
+            try { window.addEventListener('hashchange', _uygula, true); } catch (e) {}
+            _uygula();   // ilk durum
+        } catch (e) {}
+    }
+    // [HIZLI MOUNT] Yeni tweet DOM'a eklenince (feed scroll / SPA gezinme) tik + indir butonlari 700-800ms poll
+    // yerine ANINDA (bir sonraki frame) gelsin. Observer addedNodes'ta <article> gorunce rAF ile tek sefer kur.
+    // Mevcut poll'lar yedek kalir. X-only. Bayrak: gx_hizli_mount (vars. acik).
+    function xHizliMountBaslat() {
+        try {
+            if (window.__gxHizliMountBasladi) return;
+            if (xPlatform() !== 'x') return;
+            if (!window.MutationObserver) return;
+            window.__gxHizliMountBasladi = true;
+            window.__gxHizliMount = true;
+            try { chrome.storage.local.get({ gx_hizli_mount: true }, function (r) { window.__gxHizliMount = (r && r.gx_hizli_mount !== false); }); } catch (e) {}
+            var _sched = false;
+            var _calis = function () {
+                _sched = false;
+                try { if (window.__xTikBoya) window.__xTikBoya(); } catch (e) {}
+                try { if (window.__xTikMenu) window.__xTikMenu(); } catch (e) {}
+                try { xXVideoIndirButonKur(); } catch (e) {}
+                try { xNavEkleGuncelle(); } catch (e) {}
+            };
+            var _mo = new MutationObserver(function (muts) {
+                try {
+                    if (!window.__gxHizliMount || _sched || window.__xGxCaptureAktif) return;
+                    for (var i = 0; i < muts.length; i++) {
+                        var ad = muts[i].addedNodes; if (!ad) continue;
+                        for (var j = 0; j < ad.length; j++) {
+                            var n = ad[j];
+                            if (n && n.nodeType === 1 && (n.tagName === 'ARTICLE' || (n.querySelector && n.querySelector('article')))) {
+                                _sched = true;
+                                requestAnimationFrame(_calis);
+                                return;
+                            }
+                        }
+                    }
+                } catch (e) {}
+            });
+            window.__gxHizliMountMo = _mo;
+            _mo.observe(document.body, { subtree: true, childList: true });
+        } catch (e) {}
     }
     function xTweetButonPollerBaslat() {
         try {
