@@ -22909,9 +22909,12 @@ ADMIN_PAGE = r'''<!doctype html>
   .sw input:disabled + .sl{ opacity:.45; cursor:default; }
   .del{ border:1px solid var(--border); background:transparent; color:var(--err); border-radius:8px; padding:6px 11px; cursor:pointer; font:600 12px 'Outfit',sans-serif; transition:background .15s; }
   .del:hover{ background:rgba(244,33,46,0.1); }
-  /* [AYAR MENUSU] Kilit + Sil -> tek ayar(cark) butonu altinda acilir menu */
-  .gear{ display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; border:1px solid var(--border); background:transparent; color:var(--text-secondary); cursor:pointer; transition:background .15s,color .15s; }
-  .gear:hover, .gear.acik{ background:rgba(255,255,255,0.08); color:var(--text-primary); }
+  /* [AYAR MENUSU] Kilit + Sil -> tek ayar(cark) butonu altinda acilir menu. Buton ANA PANELDEKI ayar
+     butonuyla (.theme-toggle-btn.js-ayar-gear) birebir ayni: 30x30, radius 8, ikon 17, hover accent-glow+kalkma. */
+  .gear{ display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; min-width:30px; padding:0; border-radius:8px; border:1px solid var(--border); background:rgba(255,255,255,0.05); color:var(--text-primary); cursor:pointer; transition:all .3s ease; outline:none; }
+  .gear svg{ width:17px; height:17px; display:block; }
+  .gear:hover{ background:var(--accent-glow); transform:translateY(-2px); box-shadow:0 0 15px rgba(29,155,240,0.2); }
+  .gear.acik{ background:var(--accent-glow); color:var(--text-primary); }
   .gmenu{ position:fixed; z-index:1000; min-width:174px; background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:12px; padding:6px; box-shadow:0 14px 34px rgba(0,0,0,0.5); }
   .gmenu button{ display:flex; align-items:center; gap:9px; width:100%; text-align:left; border:0; background:transparent; color:var(--text-primary); font:600 13px 'Outfit',sans-serif; padding:9px 10px; border-radius:8px; cursor:pointer; }
   .gmenu button svg{ flex:none; opacity:.85; }
@@ -22953,7 +22956,7 @@ ADMIN_PAGE = r'''<!doctype html>
   var rows = document.getElementById("rows");
   var msg = document.getElementById("msg");
   var gmenu = document.getElementById("gmenu");
-  var GEAR = "<svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"10\" cy=\"10\" r=\"2.6\"/><path d=\"M10 1.8v2.3M10 15.9v2.3M3.6 10H1.3M18.7 10h-2.3M5.2 5.2 3.6 3.6M16.4 16.4l-1.6-1.6M14.8 5.2l1.6-1.6M3.6 16.4l1.6-1.6\"/></svg>";
+  var GEAR = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h7M14 6h3\"/><path d=\"M3 14h3M10 14h7\"/><circle cx=\"12\" cy=\"6\" r=\"2\"/><circle cx=\"8\" cy=\"14\" r=\"2\"/></svg>";
   var IK_KILIT = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 6 0V9\"/></svg>";
   var IK_ACIK = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 5.7-1.3\"/></svg>";
   var IK_SIL = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6\"/></svg>";
