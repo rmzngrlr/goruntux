@@ -3989,6 +3989,53 @@
         ].join('');
         (document.head || document.documentElement).appendChild(s);
     }
+    // ANA tweet id+user (alinti embed'ini [role="link"] ve photo/video/analytics ekleri HARIC). Detay
+    // fallback: URL id, yalniz alinti-disi <video> varsa. (inject._gxArticleMainId'in widget kopyasi.)
+    function _xXVidMainId(a) {
+        try {
+            var links = a.querySelectorAll('a[href*="/status/"]');
+            for (var i = 0; i < links.length; i++) {
+                var link = links[i];
+                if (link.closest('[role="link"]')) continue;
+                var h = link.getAttribute('href') || '';
+                if (!/\/status\/\d+($|\?|\/(?!photo|video|analytics))/.test(h)) continue;
+                var m = h.match(/\/([^\/]+)\/status\/(\d+)/);
+                if (m) return { id: m[2], user: (m[1] && m[1] !== 'i' && m[1] !== 'web') ? m[1] : '' };
+            }
+        } catch (e) {}
+        try {
+            var pm = location.pathname.match(/\/([^\/]+)\/status\/(\d+)/);
+            if (pm) {
+                var vids = a.querySelectorAll('video');
+                for (var v = 0; v < vids.length; v++) {
+                    var el = vids[v], quoted = false;
+                    while (el && el !== a) { if (el.getAttribute && el.getAttribute('role') === 'link') { quoted = true; break; } el = el.parentElement; }
+                    if (!quoted) return { id: pm[2], user: (pm[1] && pm[1] !== 'i' && pm[1] !== 'web') ? pm[1] : '' };
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+    // [X VIDEO COZ] GraphQL kancasi tweet-detay hard-load'unda TweetDetail'i kaciriyor (prefetch/SSR). O zaman
+    // tweet id'yi auth'suz public embed ucu (background 'tweetVideoResolve' -> cdn.syndication.twimg.com) ile
+    // coz; sonuc window.__xXVidResolved[id]'ye yazilir, sonraki kur tick butonu kurar. hasOwnProperty ile
+    // basarisizlik ('') de isaretlenir -> ayni id tekrar istenmez (spam yok). Yalniz video olan tweet icin istenir.
+    function _xXVidResolve(id) {
+        try {
+            if (!id) return;
+            window.__xXVidResolved = window.__xXVidResolved || {};
+            window.__xXVidPending = window.__xXVidPending || {};
+            if (Object.prototype.hasOwnProperty.call(window.__xXVidResolved, id) || window.__xXVidPending[id]) return;
+            window.__xXVidPending[id] = true;
+            chrome.runtime.sendMessage({ action: 'tweetVideoResolve', id: id }, function (res) {
+                try {
+                    var le = chrome.runtime.lastError;
+                    window.__xXVidPending[id] = false;
+                    window.__xXVidResolved[id] = (!le && res && res.status === 'success' && res.url) ? res.url : '';   // '' = cozulemedi, tekrar isteme
+                } catch (e) {}
+            });
+        } catch (e) {}
+    }
     function xXVideoIndirButonKur() {
         try {
             if (xPlatform() !== 'x') return;
@@ -4003,9 +4050,15 @@
                 try {
                     var kume = (typeof xTikUstKume === 'function') ? xTikUstKume(a) : null;
                     if (!kume) continue;
-                    var url = a.getAttribute('data-gx-video') || '';
+                    var bil = _xXVidMainId(a);
+                    var mainId = bil ? bil.id : '';
+                    var resolved = (mainId && window.__xXVidResolved) ? window.__xXVidResolved[mainId] : '';
+                    var url = a.getAttribute('data-gx-video') || resolved || '';   // GraphQL (feed) VEYA syndication (detay)
                     var mevcut = kume.querySelector('.x-gx-xvid');
-                    if (!url) {   // video yok -> TRANSIENT (React re-render) olabilir; HEMEN silme, birkac tick teyit et (git-gel onleme)
+                    if (!url) {
+                        // GraphQL'den gelmedi; video VAR ama map bos (tweet-detay) -> syndication ile coz (bir kez; sonraki tick buton gelir).
+                        if (mainId && a.querySelector('video')) _xXVidResolve(mainId);
+                        // Buton varsa TRANSIENT (React re-render) olabilir -> HEMEN silme, birkac tick teyit et (git-gel onleme).
                         if (mevcut) { mevcut.__gxMiss = (mevcut.__gxMiss || 0) + 1; if (mevcut.__gxMiss >= 4 && mevcut.parentNode) mevcut.parentNode.removeChild(mevcut); }
                         continue;
                     }
@@ -4028,8 +4081,8 @@
                     btn.__gxMiss = 0;   // url var -> silme-teyit sayacini sifirla
                     // Guncel indirme verisi butonda (article React ile yenilense de buton tasir).
                     btn.setAttribute('data-gx-url', url);
-                    var _u = a.getAttribute('data-gx-video-user') || '';
-                    var _id = a.getAttribute('data-gx-video-id') || '';
+                    var _u = a.getAttribute('data-gx-video-user') || (bil && bil.user) || '';
+                    var _id = a.getAttribute('data-gx-video-id') || mainId || '';
                     btn.setAttribute('data-gx-ad', (_u ? (_u + '_') : '') + (_id || 'x_video'));
                     // KONUM: YALNIZCA kesinlesene kadar konumlandir -> steady-state'te DOM MOVE YOK (git-gel biter; tik deseni).
                     // feed'de tik'in SOLUNA otur = bitti; detayda (tik hic gelmez) kumenin BASINA, ~birkac tick sonra sabitle.

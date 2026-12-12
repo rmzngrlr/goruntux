@@ -1298,6 +1298,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep message channel open
   }
 
+  // [X VIDEO COZ] Tweet DETAY hard-load'unda TweetDetail GraphQL kancamizdan ONCE (prefetch/SSR) gelir ->
+  // map bos kalir, buton cikmaz. Cozum: AUTH GEREKTIRMEYEN public embed ucu (cdn.syndication.twimg.com/
+  // tweet-result) ile tweet id'den en yuksek bitrate mp4'u coz. Yalniz UST-SEVIYE mediaDetails (ANA tweet;
+  // quoted_tweet HARIC). credentials:'omit' -> kullanici cerezi/kimligi GONDERILMEZ (gizlilik).
+  if (message.action === "tweetVideoResolve") {
+    var _tid = (message.id || "") + "";
+    if (!/^\d+$/.test(_tid)) { sendResponse({ status: "error", message: "gecersiz id" }); return true; }
+    try {
+      var _token = ((Number(_tid) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
+      var _synUrl = "https://cdn.syndication.twimg.com/tweet-result?id=" + _tid + "&token=" + _token + "&lang=en";
+      var _synBest = function (j) {
+        var best = null, bb = -1;
+        try {
+          var srcs = [];
+          if (j && j.mediaDetails) srcs.push(j.mediaDetails);                                  // ANA tweet medyasi
+          if (j && j.extended_entities && j.extended_entities.media) srcs.push(j.extended_entities.media);
+          for (var s = 0; s < srcs.length; s++) {
+            var md = srcs[s] || [];
+            for (var i = 0; i < md.length; i++) {
+              var vi = md[i] && md[i].video_info;
+              if (vi && vi.variants) {
+                for (var k = 0; k < vi.variants.length; k++) {
+                  var v = vi.variants[k];
+                  if (v && v.content_type === "video/mp4" && v.url && (v.bitrate || 0) > bb) { bb = (v.bitrate || 0); best = v.url; }
+                }
+              }
+            }
+          }
+          if (!best && j && j.video && j.video.variants) {   // bazen tekil j.video
+            for (var q = 0; q < j.video.variants.length; q++) {
+              var vv = j.video.variants[q];
+              if (vv && (vv.type === "video/mp4" || vv.content_type === "video/mp4") && vv.src && best === null) best = vv.src;
+            }
+          }
+        } catch (e) {}
+        return best;
+      };
+      fetch(_synUrl, { credentials: "omit", cache: "force-cache" })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .then(function (j) {
+          var best = _synBest(j);
+          if (best) sendResponse({ status: "success", url: best });
+          else sendResponse({ status: "error", message: "video bulunamadi (korumali/yas-kisitli olabilir)" });
+        })
+        .catch(function (e) { sendResponse({ status: "error", message: (e && (e.message || String(e))) || "syndication fetch hatasi" }); });
+    } catch (e) {
+      sendResponse({ status: "error", message: (e && (e.message || String(e))) || "coz hatasi" });
+    }
+    return true; // async
+  }
+
   if (message.action === "submitWordResult") {
     let origin = message.origin || "https://goruntux.rgmedya.tr";
     let url = `${origin}/api/extension/submit_word_result`;
