@@ -22533,87 +22533,213 @@ LOGIN_PAGE = r'''<!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>GörüntüX — Giriş</title>
 <style>
-  :root{ color-scheme:light dark; --bg:#f3f4f6; --card:#ffffff; --fg:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#1d9bf0; --err:#dc2626; }
-  @media (prefers-color-scheme:dark){ :root{ --bg:#0f141a; --card:#15202b; --fg:#e7e9ea; --muted:#8b98a5; --line:#2b3947; --accent:#1d9bf0; --err:#f87171; } }
+  :root{
+    /* GörüntüX teması (X gece paleti) — DAİMA dark. */
+    --fg: #ffffff;
+    --muted: #8899a6;
+    --card-bg: #192734;
+    --card-bd: #38444d;
+    --card-sh: 0 10px 40px -12px rgba(0,0,0,0.6);
+    --input-bg: #15202b;
+    --input-bd: #38444d;
+    --btn-bg: #1d9bf0;
+    --btn-bg-hover: #1a8cd8;
+    --btn-fg: #ffffff;
+    --accent: #1d9bf0;
+    --ring: rgba(29,155,240,0.55);
+    --radius: 0.75rem;
+    color-scheme: dark;
+  }
   *{ box-sizing:border-box; }
-  body{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--fg); font:15px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; padding:20px; }
-  .card{ width:100%; max-width:380px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:26px 24px 24px; box-shadow:0 10px 40px rgba(0,0,0,.12); }
-  .brand{ display:flex; align-items:center; gap:10px; justify-content:center; margin-bottom:18px; }
-  .brand .logo{ width:34px; height:34px; border-radius:9px; background:var(--accent); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:18px; }
-  .brand b{ font-size:19px; letter-spacing:.2px; }
-  .tabs{ display:flex; gap:6px; background:var(--bg); border-radius:10px; padding:4px; margin-bottom:18px; }
-  .tabs button{ flex:1; border:0; background:transparent; color:var(--muted); font-weight:600; padding:9px; border-radius:7px; cursor:pointer; font-size:14px; }
-  .tabs button.on{ background:var(--card); color:var(--fg); box-shadow:0 1px 3px rgba(0,0,0,.1); }
-  label{ display:block; font-size:12.5px; color:var(--muted); margin:12px 0 5px; font-weight:600; }
-  input{ width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--fg); font-size:15px; }
-  input:focus{ outline:2px solid var(--accent); outline-offset:-1px; border-color:var(--accent); }
-  .btn{ width:100%; margin-top:18px; padding:12px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:700; font-size:15px; cursor:pointer; }
-  .btn:disabled{ opacity:.6; cursor:default; }
-  .msg{ margin-top:14px; font-size:13px; min-height:18px; text-align:center; }
-  .msg.err{ color:var(--err); }
-  .msg.ok{ color:var(--accent); }
-  .hint{ margin-top:16px; font-size:12px; color:var(--muted); text-align:center; line-height:1.5; }
+  html,body{ height:100%; }
+  body{
+    margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center;
+    padding:24px max(16px, env(safe-area-inset-left)) 24px max(16px, env(safe-area-inset-right));
+    color:var(--fg);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background-color: #15202b;
+    background-image:
+      radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.12) 0%, transparent 60%),
+      radial-gradient(900px 640px at 100% 0%, rgba(29,155,240,0.07) 0%, transparent 55%),
+      linear-gradient(180deg, #15202b 0%, #0e1621 100%);
+    background-attachment: fixed; background-repeat:no-repeat;
+  }
+  .wrap{ width:100%; max-width:560px; }
+  .head{ text-align:center; margin-bottom:32px; }
+  .head h1{ margin:0 0 8px; font-size:clamp(1.9rem, 7vw, 2.25rem); font-weight:800; letter-spacing:-0.025em; color:var(--fg); }
+  .head p{ margin:0; color:var(--muted); font-size:1rem; }
+  .card{
+    background:var(--card-bg); border:1px solid var(--card-bd); box-shadow:var(--card-sh);
+    border-radius:16px; padding:24px;
+  }
+  .err{ display:flex; align-items:center; gap:8px; padding:12px; margin-bottom:16px;
+        background:hsl(0 84% 60% / 0.12); color:hsl(0 90% 76%); border-radius:12px; font-size:14px; }
+  .err svg{ flex:none; }
+  .step{ display:flex; flex-direction:column; gap:16px; }
+  label{ font-size:13.5px; font-weight:600; color:var(--muted); margin-bottom:-8px; }
+  input{
+    width:100%; padding:13px 16px; border-radius:var(--radius); border:1px solid var(--input-bd);
+    background:var(--input-bg); color:var(--fg); font-size:16px; transition:box-shadow .12s, border-color .12s;
+  }
+  input::placeholder{ color:hsl(215 20% 55%); }
+  input:focus{ outline:none; border-color:transparent; box-shadow:0 0 0 2px var(--ring); }
+  .pwrap{ position:relative; }
+  .pwrap input{ padding-right:48px; }
+  .eye{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:38px; height:38px;
+        border:0; background:transparent; color:var(--muted); cursor:pointer; border-radius:10px;
+        display:flex; align-items:center; justify-content:center; }
+  .eye:hover{ color:var(--fg); }
+  .btn{
+    width:100%; padding:14px; border:0; border-radius:var(--radius); cursor:pointer;
+    background:var(--btn-bg); color:var(--btn-fg); font-size:16px; font-weight:700;
+    display:flex; align-items:center; justify-content:center; gap:8px; transition:opacity .12s, transform .05s;
+  }
+  .btn:hover{ opacity:.9; }
+  .btn:active{ transform:scale(.995); }
+  .btn:disabled{ opacity:.5; cursor:default; }
+  .who{ display:flex; align-items:center; gap:12px; }
+  .iconbtn{ width:36px; height:36px; border:0; background:transparent; color:var(--muted); cursor:pointer;
+            border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+  .iconbtn:hover{ background:hsla(0,0%,100%,0.06); color:var(--fg); }
+  .avatar{ width:40px; height:40px; border-radius:50%; flex:none; display:flex; align-items:center;
+           justify-content:center; font-weight:700; font-size:16px; color:var(--btn-fg); background:var(--btn-bg); }
+  .who .uname{ font-weight:700; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hint{ font-size:12px; color:var(--muted); margin-top:-8px; }
+  .foot{ text-align:center; margin:24px 0 0; color:var(--muted); font-size:14px; }
+  .foot a{ color:var(--accent); font-weight:600; text-decoration:none; cursor:pointer; }
+  .foot a:hover{ text-decoration:underline; }
+  [hidden]{ display:none !important; }
 </style>
 </head>
 <body>
-  <div class="card">
-    <div class="brand"><span class="logo">GX</span><b>GörüntüX</b></div>
-    <div class="tabs">
-      <button id="tabLogin" class="on" type="button">Giriş Yap</button>
-      <button id="tabReg" type="button">Kayıt Ol</button>
+  <div class="wrap">
+    <div class="head">
+      <h1>GörüntüX</h1>
+      <p id="sub">Panele erişmek için giriş yapın.</p>
     </div>
-    <form id="frm" autocomplete="on">
-      <label for="u">Kullanıcı Adı</label>
-      <input id="u" name="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-      <label for="p">Parola</label>
-      <input id="p" name="password" type="password" required>
-      <button id="go" class="btn" type="submit">Giriş Yap</button>
-      <div id="msg" class="msg"></div>
-    </form>
-    <div class="hint" id="hint">Hesabın yoksa "Kayıt Ol" ile oluştur. Kayıt sonrası özelliklerin yönetici tarafından açılması gerekir.</div>
+    <div class="card">
+      <div id="err" class="err" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span id="errtx"></span>
+      </div>
+
+      <form id="step1" class="step">
+        <label for="u">Kullanıcı Adı</label>
+        <input id="u" name="username" placeholder="Kullanıcı adınız" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+        <button class="btn" type="submit">
+          <span id="s1btn">Devam</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </form>
+
+      <form id="step2" class="step" hidden>
+        <div class="who">
+          <button class="iconbtn" type="button" id="back" aria-label="Geri">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          </button>
+          <div class="avatar" id="av">?</div>
+          <div class="uname" id="uname"></div>
+        </div>
+        <label for="p">Parola</label>
+        <div class="pwrap">
+          <input id="p" name="password" type="password" placeholder="••••••" autocomplete="current-password" required>
+          <button class="eye" type="button" id="eye" aria-label="Parolayı göster">
+            <svg id="eyeicon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div id="phint" class="hint" hidden>En az 6 karakter.</div>
+        <button class="btn" type="submit"><span id="s2btn">Giriş Yap</span></button>
+      </form>
+    </div>
+    <p class="foot" id="foot">Hesabınız yok mu? <a id="toggle">Kayıt Ol</a></p>
   </div>
 <script>
 (function(){
-  var mode = "login";
-  var tabLogin = document.getElementById("tabLogin");
-  var tabReg = document.getElementById("tabReg");
-  var go = document.getElementById("go");
-  var msg = document.getElementById("msg");
-  var frm = document.getElementById("frm");
-  function setMode(m){
+  var mode = "login";        // login | register
+  var el = function(id){ return document.getElementById(id); };
+  var errBox = el("err"), errTx = el("errtx");
+  var step1 = el("step1"), step2 = el("step2");
+  var uInput = el("u"), pInput = el("p");
+  var foot = el("foot"), toggle = el("toggle");
+  var busy = false;
+
+  function hata(msg){ if(!msg){ errBox.hidden = true; return; } errTx.textContent = msg; errBox.hidden = false; }
+
+  function modDegis(m){
     mode = m;
-    tabLogin.classList.toggle("on", m==="login");
-    tabReg.classList.toggle("on", m==="reg");
-    go.textContent = (m==="login") ? "Giriş Yap" : "Kayıt Ol";
-    msg.textContent = ""; msg.className = "msg";
+    hata("");
+    el("sub").textContent = (m === "login") ? "Panele erişmek için giriş yapın." : "Yeni hesap oluşturun.";
+    el("s2btn").textContent = (m === "login") ? "Giriş Yap" : "Kayıt Ol";
+    el("phint").hidden = (m === "login");
+    pInput.setAttribute("autocomplete", (m === "login") ? "current-password" : "new-password");
+    foot.innerHTML = (m === "login")
+      ? "Hesabınız yok mu? <a id=\"toggle\">Kayıt Ol</a>"
+      : "Zaten hesabınız var mı? <a id=\"toggle\">Giriş Yap</a>";
+    el("toggle").onclick = function(){ modDegis(m === "login" ? "register" : "login"); };
+    adim(1);
   }
-  tabLogin.onclick = function(){ setMode("login"); };
-  tabReg.onclick = function(){ setMode("reg"); };
-  // Zaten girisliyse panele gonder.
+
+  function adim(n){
+    hata("");
+    if(n === 1){
+      step2.hidden = true; step1.hidden = false; foot.hidden = false;
+      setTimeout(function(){ try{ uInput.focus(); }catch(e){} }, 20);
+    } else {
+      var u = uInput.value.trim();
+      el("uname").textContent = u;
+      el("av").textContent = (u.charAt(0) || "?").toUpperCase();
+      step1.hidden = true; step2.hidden = false; foot.hidden = true;
+      pInput.value = "";
+      setTimeout(function(){ try{ pInput.focus(); }catch(e){} }, 20);
+    }
+  }
+
+  // Zaten girişliyse panele gönder.
   try{ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){ if(d && d.loggedIn){ location.replace("/"); } }).catch(function(){}); }catch(e){}
-  frm.addEventListener("submit", function(ev){
+
+  step1.addEventListener("submit", function(ev){
     ev.preventDefault();
-    var u = document.getElementById("u").value.trim();
-    var p = document.getElementById("p").value;
-    if(!u || !p){ return; }
-    go.disabled = true; msg.className = "msg"; msg.textContent = "Lütfen bekleyin...";
-    var url = (mode==="login") ? "/api/auth/login" : "/api/auth/register";
-    fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u,password:p})})
+    var u = uInput.value.trim();
+    if(!u){ hata("Kullanıcı adı gerekli."); return; }
+    adim(2);
+  });
+
+  el("back").onclick = function(){ adim(1); };
+
+  el("eye").onclick = function(){
+    var show = pInput.type === "password";
+    pInput.type = show ? "text" : "password";
+    el("eye").setAttribute("aria-label", show ? "Parolayı gizle" : "Parolayı göster");
+    el("eyeicon").innerHTML = show
+      ? "<path d=\"M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24\"></path><line x1=\"1\" y1=\"1\" x2=\"23\" y2=\"23\"></line>"
+      : "<path d=\"M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z\"></path><circle cx=\"12\" cy=\"12\" r=\"3\"></circle>";
+    try{ pInput.focus(); }catch(e){}
+  };
+
+  step2.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    if(busy){ return; }
+    var u = uInput.value.trim();
+    var p = pInput.value;
+    if(!p){ hata("Parola gerekli."); return; }
+    if(mode === "register" && p.length < 6){ hata("Parola en az 6 karakter olmalı."); return; }
+    busy = true; hata("");
+    var sbtn = el("s2btn"); var eski = sbtn.textContent; sbtn.textContent = "Lütfen bekleyin...";
+    var url = (mode === "login") ? "/api/auth/login" : "/api/auth/register";
+    fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u, password:p})})
       .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
       .then(function(res){
-        if(res.ok && res.j && res.j.ok){
-          msg.className = "msg ok"; msg.textContent = "Başarılı, yönlendiriliyor...";
-          location.replace("/");
-        } else {
-          go.disabled = false; msg.className = "msg err";
-          msg.textContent = (res.j && res.j.error) ? res.j.error : "İşlem başarısız.";
-        }
+        if(res.ok && res.j && res.j.ok){ location.replace("/"); return; }
+        busy = false; sbtn.textContent = eski;
+        hata((res.j && res.j.error) ? res.j.error : "İşlem başarısız.");
       })
-      .catch(function(){ go.disabled = false; msg.className = "msg err"; msg.textContent = "Bağlantı hatası."; });
+      .catch(function(){ busy = false; sbtn.textContent = eski; hata("Bağlantı hatası."); });
   });
+
+  el("toggle").onclick = function(){ modDegis(mode === "login" ? "register" : "login"); };
 })();
 </script>
 </body>
