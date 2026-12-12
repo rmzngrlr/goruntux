@@ -3006,6 +3006,29 @@ HTML_TEMPLATE = """
                             <span class="gx-prof-av" id="gx-prof-av">?</span>
                         </button>
                     </div>
+                    <!-- [PROFIL ANINDA] Hapi PARSE aninda (sunucu-enjekte window.__gxUser ile) doldur+goster ->
+                         ayar/eklenti butonlari kadar hizli gelir; gec calisan gxAuthProfilYukle beklenmez. -->
+                    <script>
+                    (function(){ try{
+                        var u = window.__gxUser;
+                        if (!u || !u.loggedIn || !u.username) return;
+                        var ad = document.getElementById("gx-prof-ad");
+                        var av = document.getElementById("gx-prof-av");
+                        if (ad) ad.textContent = u.username;
+                        if (av) av.textContent = (String(u.username).charAt(0) || "?").toUpperCase();
+                        var adm = document.getElementById("gx-prof-admin");
+                        var admSep = document.getElementById("gx-prof-admin-sep");
+                        if (adm) adm.style.display = u.isAdmin ? "inline-flex" : "none";
+                        if (admSep) admSep.style.display = u.isAdmin ? "block" : "none";
+                        var vx = document.getElementById("gx-prof-videox");
+                        var sep = document.getElementById("gx-prof-sep");
+                        var vxv = !!(u.perms && u.perms.videox);
+                        if (vx) vx.style.display = vxv ? "inline-flex" : "none";
+                        if (sep) sep.style.display = vxv ? "block" : "none";
+                        var p = document.getElementById("gx-profile");
+                        if (p) p.style.display = "inline-flex";
+                    }catch(e){} })();
+                    </script>
                 </div>
                 <h1><span class="emoji">{% if video_mode %}<svg width="30" height="30" viewBox="0 0 32 32" style="display:block" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#f4212e"/><g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#ffffff"/></svg>{% else %}<svg width="30" height="30" viewBox="0 0 32 32" style="display:block" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>{% endif %}</span><span class="title-text">{% if video_mode %}VideoX{% else %}GörüntüX{% endif %}</span></h1>
                 <p>{% if video_mode %}Çoklu tweet RT listesi videosu üret ve sakla{% else %}Gönderi tarama, Word çıktısı üretme ve rapor biçimlendirme arayüzü{% endif %}</p>
