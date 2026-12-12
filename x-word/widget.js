@@ -4073,7 +4073,35 @@
     function xXVideoIndirButonInit() {
         try { if (xPlatform() !== 'x') return; } catch (e) { return; }
         try { xXVideoIndirButonKur(); } catch (e) {}
+        if (window.__xXVidInitDone) return;   // interval + observer TEK SEFER (re-init'te cogaltma -> perf/yaris onlenir)
+        window.__xXVidInitDone = true;
         setInterval(function () { try { xXVideoIndirButonKur(); } catch (e) {} }, 700);
+        // [GIT-GEL FIX] X caret kumesini (Grok/⋯) hover'da React YENIDEN YAZIYOR -> butonumuz (veya onu saran kap)
+        // DOM'dan silinir; 700ms interval geri koyana kadar gorsel bosluk = git-gel. Cozum: butonumuz silinince
+        // ANINDA (rAF, bir sonraki frame) yeniden kur -> silinme ile geri gelme arasinda goz boslugu kalmaz.
+        try {
+            if (window.MutationObserver) {
+                var sched = false;
+                window.__xXVidMo = new MutationObserver(function (muts) {
+                    try {
+                        if (window.__xGxCaptureAktif || sched) return;
+                        for (var i = 0; i < muts.length; i++) {
+                            var rm = muts[i].removedNodes;
+                            for (var j = 0; j < rm.length; j++) {
+                                var n = rm[j];
+                                if (n && n.nodeType === 1 && n.classList &&
+                                    (n.classList.contains('x-gx-xvid') || (n.querySelector && n.querySelector('.x-gx-xvid')))) {
+                                    sched = true;
+                                    requestAnimationFrame(function () { sched = false; try { xXVideoIndirButonKur(); } catch (e) {} });
+                                    return;
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                });
+                window.__xXVidMo.observe(document.body, { subtree: true, childList: true });
+            }
+        } catch (e) {}
     }
 
     function xYtButonInit() {

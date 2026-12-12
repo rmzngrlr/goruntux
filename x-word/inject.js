@@ -170,24 +170,54 @@
       return _origSend.apply(this, arguments);
     };
   } catch (e) {}
-  // Makaleleri /status/<id> linkiyle _gxVideoMap'e esle -> data-gx-video (widget.js okur).
+  // ANA tweet id'si: ALINTI embed'ini ([role="link"] kabi) ve photo/video/analytics soneklerini HARIC
+  // tutarak en ustteki permalink. Boylece ana tweet'in indir butonu ALINTILANAN tweet'in videosunu
+  // yanlislikla indirmez. Bulunamazsa (detay sayfasi: odakli ana tweet'in tarihi link OLMAYABILIR) ->
+  // URL'nin /status/<id>'si, YALNIZ bu makalede alinti-disi bir <video> varsa (ana tweet'in kendi videosu).
+  function _gxArticleMainId(a) {
+    try {
+      var links = a.querySelectorAll('a[href*="/status/"]');
+      for (var i = 0; i < links.length; i++) {
+        var link = links[i];
+        if (link.closest('[role="link"]')) continue;   // alinti tweet embed'i -> ana tweet DEGIL
+        var h = link.getAttribute('href') || '';
+        if (!/\/status\/\d+($|\?|\/(?!photo|video|analytics))/.test(h)) continue;   // sadece permalink
+        var m = h.match(/\/([^\/]+)\/status\/(\d+)/);
+        if (m) return { id: m[2], user: m[1] };
+      }
+    } catch (e) {}
+    try {
+      var pm = location.pathname.match(/\/([^\/]+)\/status\/(\d+)/);
+      if (pm) {
+        var vids = a.querySelectorAll('video');
+        for (var v = 0; v < vids.length; v++) {
+          var el = vids[v], quoted = false;
+          while (el && el !== a) { if (el.getAttribute && el.getAttribute('role') === 'link') { quoted = true; break; } el = el.parentElement; }
+          if (!quoted) return { id: pm[2], user: pm[1] };   // ana tweet'in KENDI videosu var -> URL id guvenli
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+  // Makaleleri ANA tweet id'siyle _gxVideoMap'e esle -> data-gx-video (widget.js okur). Her tick yeniden
+  // degerlendirilir (React node geri-donusumunde bayatlamasin); yalniz degisince yazilir (churn yok).
   function _gxTagByMap() {
     try {
       var arts = document.getElementsByTagName('article');
       for (var i = 0; i < arts.length; i++) {
         var a = arts[i];
         try {
-          if (a.getAttribute('data-gx-video')) continue;   // zaten etiketli
-          var links = a.querySelectorAll('a[href*="/status/"]');
-          var url = null, vid = null, user = null;
-          for (var l = 0; l < links.length; l++) {
-            var mm = (links[l].getAttribute('href') || '').match(/\/([^\/]+)\/status\/(\d+)/);
-            if (mm && _gxVideoMap[mm[2]]) { url = _gxVideoMap[mm[2]]; vid = mm[2]; user = mm[1]; break; }
-          }
+          var bil = _gxArticleMainId(a);
+          var url = (bil && _gxVideoMap[bil.id]) ? _gxVideoMap[bil.id] : null;
           if (url) {
-            a.setAttribute('data-gx-video', url);
-            a.setAttribute('data-gx-video-id', vid);
-            if (user && user !== 'i' && user !== 'web') a.setAttribute('data-gx-video-user', user);
+            if (a.getAttribute('data-gx-video') !== url) a.setAttribute('data-gx-video', url);
+            if (a.getAttribute('data-gx-video-id') !== bil.id) a.setAttribute('data-gx-video-id', bil.id);
+            var _u = (bil.user && bil.user !== 'i' && bil.user !== 'web') ? bil.user : '';
+            if (_u && a.getAttribute('data-gx-video-user') !== _u) a.setAttribute('data-gx-video-user', _u);
+          } else if (a.hasAttribute('data-gx-video')) {   // artik ana tweet videosu yok -> etiketi kaldir
+            a.removeAttribute('data-gx-video');
+            a.removeAttribute('data-gx-video-id');
+            a.removeAttribute('data-gx-video-user');
           }
         } catch (e) {}
       }
