@@ -23053,10 +23053,39 @@ ADMIN_PAGE = r'''<!doctype html>
   .brand h1 .logo{ width:30px; height:30px; display:block; flex:none; }
   .brand p{ margin:0; color:var(--text-secondary); font-size:14px; }
   .acts{ display:flex; gap:8px; align-items:center; flex:none; }
-  .acts a, .acts button{ display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px; border-radius:99px; border:1px solid var(--border); background:rgba(255,255,255,0.05); color:var(--text-primary); font:600 13px 'Outfit',sans-serif; text-decoration:none; cursor:pointer; transition:background .15s; }
-  .acts a:hover{ background:rgba(255,255,255,0.09); }
-  .acts .cik{ color:var(--err); border-color:rgba(244,33,46,0.3); }
-  .acts .cik:hover{ background:rgba(244,33,46,0.12); }
+  /* [PROFIL PILL] Admin sag-ust: ana paneldeki avatar'li acilir pill (gx-profile) birebir. */
+  .gx-profile{ display:inline-flex; align-items:center; background:rgba(255,255,255,0.05); border:1px solid var(--border); border-radius:99px; padding:3px; position:relative; }
+  .gx-prof-menu{ display:flex; align-items:center; overflow:hidden; max-width:0; opacity:0; transition:max-width .3s ease, opacity .25s ease; }
+  .gx-profile.open .gx-prof-menu{ max-width:160px; opacity:1; }
+  .gx-prof-item{ display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:0; background:transparent; cursor:pointer; border-radius:50%; text-decoration:none; color:var(--text-primary); transition:background .15s ease; }
+  .gx-prof-item svg{ width:17px; height:17px; flex:none; }
+  .gx-prof-item.gx-sifre{ color:var(--text-secondary); }
+  .gx-prof-item.gx-sifre:hover{ background:rgba(255,255,255,0.08); color:var(--text-primary); }
+  .gx-prof-item.gx-nav:hover{ background:var(--accent-glow); }
+  .gx-prof-item.gx-cikis{ color:var(--err); }
+  .gx-prof-item.gx-cikis:hover{ background:rgba(244,33,46,0.14); }
+  .gx-prof-sep{ width:1px; height:18px; background:var(--border); margin:0 2px; flex:none; }
+  .gx-prof-btn{ display:inline-flex; align-items:center; gap:8px; padding:3px 3px 3px 10px; border:0; background:transparent; cursor:pointer; border-radius:99px; }
+  .gx-prof-ad{ font:600 13px 'Outfit',sans-serif; color:var(--text-primary); }
+  .gx-prof-av{ width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:none; text-transform:uppercase; }
+  /* [SIFRE MODAL] Admin kendi parolasini degistirir (pill anahtar ikonu). */
+  .apsifre-ov{ position:fixed; inset:0; z-index:1200; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,0.6); padding:20px; }
+  .apsifre-ov.acik{ display:flex; }
+  .apsifre-box{ width:100%; max-width:360px; background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:0 20px 60px rgba(0,0,0,0.5); }
+  .apsifre-hd{ display:flex; align-items:center; gap:9px; margin:0 0 15px; color:var(--accent); }
+  .apsifre-hd h3{ margin:0; font:700 16px 'Outfit',sans-serif; color:var(--text-primary); }
+  .apsifre-hd svg{ width:20px; height:20px; flex:none; }
+  .apsifre-box label{ display:block; font-size:12px; color:var(--text-secondary); margin:0 0 11px; }
+  .apsifre-box input{ display:block; width:100%; box-sizing:border-box; margin-top:5px; padding:9px 11px; font-size:14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:9px; color:var(--text-primary); font-family:'Outfit',sans-serif; }
+  .apsifre-box input:focus{ outline:none; border-color:var(--accent); }
+  .apsifre-msg{ font-size:12.5px; min-height:16px; margin:3px 0 0; line-height:1.4; }
+  .apsifre-msg.err{ color:var(--err); }
+  .apsifre-msg.ok{ color:var(--ok); }
+  .apsifre-ft{ display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+  .apsifre-ft button{ padding:8px 16px; font:600 13px 'Outfit',sans-serif; border-radius:9px; cursor:pointer; border:1px solid var(--border); }
+  .apno{ background:rgba(255,255,255,0.05); color:var(--text-primary); }
+  .apok{ background:var(--accent); color:#fff; border-color:var(--accent); }
+  .apok:disabled{ opacity:.6; cursor:default; }
   .sub{ color:var(--text-secondary); margin:0 0 18px; font-size:13px; max-width:760px; }
   .card{ background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; overflow-x:auto; }
   table{ width:100%; border-collapse:collapse; min-width:620px; }
@@ -23126,8 +23155,19 @@ ADMIN_PAGE = r'''<!doctype html>
         <p>Yönetim — kullanıcı izinleri ve hesap kilidi</p>
       </div>
       <div class="acts">
-        <a href="/" title="Panele dön"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15l-5-5 5-5"/></svg>Panel</a>
-        <button type="button" class="cik" id="cik" title="Çıkış yap"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg>Çıkış</button>
+        <div class="gx-profile" id="gxprof">
+          <div class="gx-prof-menu">
+            <button type="button" class="gx-prof-item gx-sifre" id="apSifre" title="Şifre değiştir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg></button>
+            <div class="gx-prof-sep"></div>
+            <a class="gx-prof-item gx-nav" href="/" title="Panel"><svg viewBox="6 6 20 20"><g fill="none" stroke="#1d9bf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg></a>
+            <div class="gx-prof-sep"></div>
+            <button type="button" class="gx-prof-item gx-cikis" id="cik" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
+          </div>
+          <button type="button" class="gx-prof-btn" id="gxprofbtn" aria-label="Profil menüsü">
+            <span class="gx-prof-ad" id="gxAd">rgurler</span>
+            <span class="gx-prof-av" id="gxAv">R</span>
+          </button>
+        </div>
       </div>
     </div>
     <p class="sub">Kullanıcıların GörüntüX eklentisi, indirme ve VideoX izinlerini buradan yönetirsin. İndirme ve VideoX eklentiye bağlıdır; eklenti kapalıyken görünmez. Sunucu yalnızca kimlik ve izin tutar; rapor/içerik tutulmaz.</p>
@@ -23143,6 +23183,16 @@ ADMIN_PAGE = r'''<!doctype html>
     </div>
   </div>
   <div id="gmenu" class="gmenu" hidden></div>
+  <div id="apSifreOv" class="apsifre-ov" role="dialog" aria-modal="true">
+    <div class="apsifre-box">
+      <div class="apsifre-hd"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg><h3>Şifre değiştir</h3></div>
+      <label>Mevcut parola<input type="password" id="apEski" autocomplete="current-password" spellcheck="false"></label>
+      <label>Yeni parola<input type="password" id="apYeni" autocomplete="new-password" spellcheck="false"></label>
+      <label>Yeni parola (tekrar)<input type="password" id="apYeni2" autocomplete="new-password" spellcheck="false"></label>
+      <div class="apsifre-msg" id="apMsg"></div>
+      <div class="apsifre-ft"><button type="button" class="apno" id="apVaz">Vazgeç</button><button type="button" class="apok" id="apKaydet">Değiştir</button></div>
+    </div>
+  </div>
   <div id="axov" class="axov" role="dialog" aria-modal="true">
     <div class="axbox">
       <div class="axhd" id="axhd"><span class="axico" id="axico"></span><h3 id="axttl">Onay</h3></div>
@@ -23305,6 +23355,38 @@ ADMIN_PAGE = r'''<!doctype html>
   document.getElementById("cik").addEventListener("click", function(ev){ ev.preventDefault();
     fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"}).then(function(){ location.replace("/login"); }).catch(function(){ location.replace("/login"); });
   });
+  // [PROFIL PILL] avatar -> akordiyon toggle; dis-tik kapatir; avatar/ad /api/auth/me ile dolar.
+  (function(){
+    var prof=document.getElementById("gxprof"); var pbtn=document.getElementById("gxprofbtn");
+    if(pbtn){ pbtn.addEventListener("click", function(ev){ ev.stopPropagation(); if(prof) prof.classList.toggle("open"); }); }
+    document.addEventListener("click", function(ev){ if(prof && !prof.contains(ev.target)){ prof.classList.remove("open"); } });
+    try{ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){
+      if(d && d.loggedIn && d.username){ var ad=document.getElementById("gxAd"); var av=document.getElementById("gxAv");
+        if(ad) ad.textContent=d.username; if(av) av.textContent=d.username.charAt(0); } }).catch(function(){}); }catch(e){}
+  })();
+  // [SIFRE] Admin kendi parolasini degistirir (pill anahtar ikonu -> modal -> /api/auth/change-password).
+  (function(){
+    var ov=document.getElementById("apSifreOv");
+    function msg(t,cls){ var m=document.getElementById("apMsg"); if(m){ m.textContent=t||""; m.className="apsifre-msg"+(cls?(" "+cls):""); } }
+    function ac(){ if(!ov) return; ["apEski","apYeni","apYeni2"].forEach(function(id){ var e=document.getElementById(id); if(e) e.value=""; }); msg(""); var k=document.getElementById("apKaydet"); if(k) k.disabled=false; ov.classList.add("acik"); var p=document.getElementById("gxprof"); if(p) p.classList.remove("open"); setTimeout(function(){ try{ document.getElementById("apEski").focus(); }catch(e){} },60); }
+    function kapat(){ if(ov) ov.classList.remove("acik"); }
+    function kaydet(){
+      var eski=(document.getElementById("apEski")||{}).value||""; var yeni=(document.getElementById("apYeni")||{}).value||""; var yeni2=(document.getElementById("apYeni2")||{}).value||"";
+      if(!eski||!yeni||!yeni2){ msg("Lütfen tüm alanları doldurun.","err"); return; }
+      if(yeni.length<6){ msg("Yeni parola en az 6 karakter olmalı.","err"); return; }
+      if(yeni!==yeni2){ msg("Yeni parolalar eşleşmiyor.","err"); return; }
+      if(yeni===eski){ msg("Yeni parola eskisinden farklı olmalı.","err"); return; }
+      var k=document.getElementById("apKaydet"); if(k) k.disabled=true; msg("Güncelleniyor...");
+      fetch("/api/auth/change-password",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({old_password:eski,new_password:yeni})})
+        .then(function(res){ return res.json().then(function(j){return {ok:res.ok,j:j};}).catch(function(){return {ok:res.ok,j:{}};}); })
+        .then(function(r){ if(r.ok&&r.j&&r.j.ok){ msg("Şifreniz güncellendi.","ok"); setTimeout(kapat,800); } else { msg((r.j&&r.j.error)?r.j.error:"Parola değiştirilemedi.","err"); if(k) k.disabled=false; } })
+        .catch(function(){ msg("Bağlantı hatası. Tekrar deneyin.","err"); if(k) k.disabled=false; });
+    }
+    var sb=document.getElementById("apSifre"); if(sb) sb.addEventListener("click", ac);
+    var vb=document.getElementById("apVaz"); if(vb) vb.addEventListener("click", kapat);
+    var kb=document.getElementById("apKaydet"); if(kb) kb.addEventListener("click", kaydet);
+    if(ov){ ov.addEventListener("click", function(ev){ if(ev.target===ov) kapat(); }); ov.addEventListener("keydown", function(ev){ if(ev.key==="Enter"){ ev.preventDefault(); kaydet(); } else if(ev.key==="Escape"){ kapat(); } }); }
+  })();
   cek();
   setInterval(cek, 30000);
 })();
