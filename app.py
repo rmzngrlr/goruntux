@@ -2365,7 +2365,7 @@ HTML_TEMPLATE = """
         /* [PROFIL] Sag-ust hesap hapi (Hesabini Bil yapisi): avatar+ad; tiklaninca VideoX + Cikis sola acilir. */
         .gx-profile { display: inline-flex; align-items: center; background: var(--bg-btn-secondary); border: 1px solid var(--border-color); border-radius: 99px; padding: 3px; position: relative; }
         .gx-prof-menu { display: flex; align-items: center; overflow: hidden; max-width: 0; opacity: 0; transition: max-width 0.3s ease, opacity 0.25s ease; }
-        .gx-profile.open .gx-prof-menu { max-width: 180px; opacity: 1; }
+        .gx-profile.open .gx-prof-menu { max-width: 140px; opacity: 1; }
         .gx-prof-item { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 50%; text-decoration: none; transition: background 0.15s ease; }
         .gx-prof-item svg { width: 17px; height: 17px; flex: none; }
         .gx-prof-item.gx-admin { color: #e3b341; }
@@ -2378,8 +2378,6 @@ HTML_TEMPLATE = """
         .gx-prof-item.gx-videox:hover, .gx-prof-item.gx-goruntux:hover { background: rgba(255,255,255,0.1); }
         .gx-prof-item.gx-cikis { color: var(--danger-color); }
         .gx-prof-item.gx-cikis:hover { background: var(--danger-glow); }
-        .gx-prof-item.gx-sifre { color: var(--text-secondary); }
-        .gx-prof-item.gx-sifre:hover { background: var(--bg-btn-secondary); color: var(--text-primary); }
         /* [SIFRE MODAL] Kullanici kendi parolasini degistirir (profil hapi anahtar ikonu). */
         .gx-sifre-ov { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.18s ease; padding: 20px; }
         .gx-sifre-ov.acik { opacity: 1; visibility: visible; pointer-events: auto; }
@@ -2406,7 +2404,7 @@ HTML_TEMPLATE = """
         /* Mobilde header dar: profil = yalniz avatar (ad metni gizli); menu yine dokununca acilir. */
         html.x-mobile .gx-prof-ad { display: none; }
         html.x-mobile .gx-prof-btn { padding: 0 2px; }
-        html.x-mobile .gx-profile.open .gx-prof-menu { max-width: 180px; }
+        html.x-mobile .gx-profile.open .gx-prof-menu { max-width: 140px; }
 
         /* Word Document Preview Modal Styles */
         .preview-modal-content {
@@ -3022,6 +3020,7 @@ HTML_TEMPLATE = """
                             <button class="theme-toggle-btn js-tema-btn" onclick="toggleTheme()" title="Temayı değiştir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg></button>
                             <button class="theme-toggle-btn js-fs-btn" onclick="toggleFullscreen()" title="Tam ekran"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3.5H3.5V7.5"/><path d="M12.5 3.5H16.5V7.5"/><path d="M7.5 16.5H3.5V12.5"/><path d="M12.5 16.5H16.5V12.5"/></svg></button>
                             <button class="theme-toggle-btn js-pwa-btn" onclick="xPwaYukleAc()" title="Ana ekrana ekle"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="2.6" width="13.2" height="14.8" rx="2.6"/><path d="M10 7v5.2M7.4 9.6l2.6 2.6 2.6-2.6"/></svg></button>
+                            <button class="theme-toggle-btn js-sifre-btn" onclick="gxSifreModalAc()" title="Şifre değiştir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg></button>
                         </div>
                     </div>
                     <div class="ext-status-box ext-err" id="ext-status-box" onclick="onExtStatusClick()"><svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg>Eklenti yok</div>
@@ -3030,7 +3029,6 @@ HTML_TEMPLATE = """
                         <div class="gx-prof-menu">
                             <a class="gx-prof-item gx-admin" id="gx-prof-admin" href="/admin" style="display:none;" title="Yönetim"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l6 2.2v4.3c0 3.8-2.6 6.4-6 7.5-3.4-1.1-6-3.7-6-7.5V4.7z"/><path d="M7.4 10l1.8 1.8L12.9 8"/></svg></a><div class="gx-prof-sep" id="gx-prof-admin-sep" style="display:none;"></div>
                             {% if video_mode %}<a class="gx-prof-item gx-goruntux" id="gx-prof-goruntux" href="/" title="GörüntüX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#1d9bf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg></a><div class="gx-prof-sep"></div>{% else %}<a class="gx-prof-item gx-videox" id="gx-prof-videox" href="/videox" style="display:none;" title="VideoX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#f4212e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#f4212e"/></svg></a><div class="gx-prof-sep" id="gx-prof-sep" style="display:none;"></div>{% endif %}
-                            <button class="gx-prof-item gx-sifre" onclick="gxSifreModalAc()" title="Şifre değiştir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg></button><div class="gx-prof-sep"></div>
                             <button class="gx-prof-item gx-cikis" onclick="gxLogout()" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
                         </div>
                         <button class="gx-prof-btn" id="gx-prof-btn" onclick="gxProfileToggle(event)" aria-label="Profil menüsü">
@@ -3672,7 +3670,18 @@ HTML_TEMPLATE = """
                         <li>Chrome araç çubuğundaki <b>GörüntüX düğmesi</b> artık <b>her sayfada doğrudan bu panele</b> getirir.</li>
                     </ul>
 
-                    <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">6 · Rapor oluşturma (panel)</div>
+                    <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">6 · Taslak Rafı (yakalamaları bekletme)</div>
+                    <div style="margin: 0 0 4px;"><b>Taslak Rafı</b>, henüz bir rapora koymadığın yakalamaları geçici olarak beklettiğin alandır (panelde <b>“Raftakiler”</b> başlığıyla görünür).</div>
+                    <ul style="padding-left: 20px; margin: 0 0 6px;">
+                        <li><b>Açık rapor yokken</b> bir şey yakalarsan içerik sessizce yeni rapor açmaz; <b>Taslak Rafı</b>'na düşer. Oradan <b>Rapor Oluştur</b>, <b>Başka Rapora Ekle</b> ya da <b>Bu Rapora Ekle</b> ile hedefi sen seçersin. <i>(Profil taraması ve Rapor'matik, hesabın adıyla doğrudan rapor oluşturmaya devam eder.)</i></li>
+                        <li><b>Açık raporu korurken rafa biriktir:</b> Editör ayarlarındaki <b>Rafa ekle</b> düğmesini açarsan, o rapor açıkken gelen <b>yeni tekil</b> sosyal yakalamalar rapora değil rafa yazılır; rapordaki mevcut içerik olduğu gibi kalır.</li>
+                        <li><b>Bölümü rafa gönder:</b> Editörde bölüm kartındaki <b>Rafa gönder</b> düğmesi → <b>Kopyala</b> (bölüm raporda kalır, bir kopyası rafa) veya <b>Taşı</b> (bölüm rapordan çıkıp rafa gider). Başlık, metin, görsel ve link <b>eksiksiz</b> korunur.</li>
+                        <li><b>Raftan rapora koy:</b> Raftaki öğeleri tek tek ya da seçip <b>toplu</b> olarak <b>sürükleyip</b> açık editörde iki bölüm arasına veya paneldeki havuza bırak. Aynı link raporda zaten varsa <b>Yine de ekle / Sadece yenileri ekle / Vazgeç</b> diye sorulur.</li>
+                        <li><b>Galeriden rafa:</b> Galeri görünümünde bir kartı/kümeyi <b>sağ tık → Rafa taşı</b> ile ya da rafın yeşil alanına <b>sürükleyerek</b> gönder.</li>
+                        <li>Raf içinde: <b>Tümü</b> ile hepsini seç, <b>Tümünü sil</b> ile boşalt, bir öğeye <b>çift tık</b> ile önizle.</li>
+                    </ul>
+
+                    <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">7 · Rapor oluşturma (panel)</div>
                     <ul style="padding-left: 20px; margin: 0;">
                         <li>Yakaladıkların <b>havuzda</b> toplanır. <b>Önizle</b> ile editörü aç: metin/başlık ekle, öğeleri sırala, görselleri <b>kırp</b> ve işaretle (ok/kutu/kalem).</li>
                         <li><b>Paylaş</b> ile <b>Word</b> veya <b>PDF</b> indir. Kaydettiğin raporlar <b>Raporlarım</b>'da 1 hafta saklanır; tekrar açıp düzenleyebilirsin.</li>
@@ -8749,6 +8758,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var btn = document.querySelector(".gx-sifre-ok"); if (btn) btn.disabled = false;
             ov.classList.add("acik");
             try { var p = document.getElementById("gx-profile"); if (p) p.classList.remove("open"); } catch (e) {}
+            try { var mn = document.querySelectorAll(".ayar-menu"); for (var i = 0; i < mn.length; i++) { mn[i].style.display = "none"; } } catch (e) {}
             setTimeout(function () { try { document.getElementById("gx-sifre-eski").focus(); } catch (e) {} }, 60);
         }
         function gxSifreModalKapat() {
