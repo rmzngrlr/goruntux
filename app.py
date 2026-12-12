@@ -22351,6 +22351,18 @@ def api_x_video():
         urls = _x_syn_video_list(j)
         if not urls:
             return jsonify({"error": "videolu tweet degil"}), 404
+        # Mobil kestirme (iOS Shortcuts) icin kolaylik: ?redirect=1 -> en iyi mp4'e 302.
+        # Boylece "URL Icerigini Al" yonlendirmeyi izleyip videoyu DOGRUDAN indirir;
+        # JSON ayristirma (Sozluk Degeri Al) adimina gerek kalmaz. ?n= ile hangi video (0 tabanli).
+        if (request.args.get('redirect') or request.args.get('go') or '').strip().lower() in ('1', 'true', 'yes', 'evet'):
+            try:
+                idx = max(0, min(len(urls) - 1, int(request.args.get('n') or '0')))
+            except Exception:
+                idx = 0
+            rr = Response(status=302)
+            rr.headers["Location"] = urls[idx]
+            rr.headers["Access-Control-Allow-Origin"] = "*"
+            return rr
         try:
             user = (j.get("user") or {}).get("screen_name") or ""
         except Exception:
