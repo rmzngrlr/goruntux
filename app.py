@@ -2412,6 +2412,19 @@ HTML_TEMPLATE = """
         .gx-sifre-no { background: var(--bg-btn-secondary); color: var(--text-primary); }
         .gx-sifre-ok { background: var(--accent-color); color: #fff; border-color: var(--accent-color); }
         .gx-sifre-ok:disabled { opacity: 0.6; cursor: default; }
+        /* [KILIT OVERLAY] Panel icinde tam-ekran kilit bildirimi (LOCKED_PAGE ile AYNI gorunum). DAIMA dark.
+           display:none -> .acik ile flex. Sayfa yenilenmeden gosterilir/gizlenir (toggle gibi). */
+        .gx-kilit-ov { display: none; position: fixed; inset: 0; z-index: 100001; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; color: #ffffff; padding: 28px max(18px, env(safe-area-inset-left)) 28px max(18px, env(safe-area-inset-right)); background-color: #15202b; background-image: radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.12) 0%, transparent 60%), radial-gradient(900px 640px at 100% 0%, rgba(243,33,46,0.08) 0%, transparent 55%), linear-gradient(180deg, #15202b 0%, #0e1621 100%); }
+        .gx-kilit-ov.acik { display: flex; }
+        .gx-kilit-ov .k-logo { width: 76px; height: 76px; filter: drop-shadow(0 8px 24px rgba(29,155,240,0.35)); }
+        .gx-kilit-ov .k-title { margin: 0; font-size: clamp(2rem, 8vw, 2.6rem); font-weight: 800; letter-spacing: -0.025em; color: #ffffff; }
+        .gx-kilit-ov .k-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 460px; }
+        .gx-kilit-ov .k-badge { display: inline-flex; align-items: center; gap: 9px; padding: 9px 16px; border-radius: 99px; background: rgba(243,33,46,0.14); border: 1px solid rgba(243,33,46,0.42); color: #ff5a63; font-weight: 700; font-size: 14px; }
+        .gx-kilit-ov .k-badge svg { width: 17px; height: 17px; }
+        .gx-kilit-ov .k-info { margin: 0; font-size: 17px; font-weight: 700; color: #ffffff; }
+        .gx-kilit-ov .k-sub { margin: 0; font-size: 14px; line-height: 1.6; color: #8899a6; }
+        .gx-kilit-ov .k-cikis { margin-top: 6px; padding: 12px 24px; border-radius: 12px; border: 1px solid #38444d; background: rgba(255,255,255,0.05); color: #ffffff; font-weight: 600; font-size: 14px; font-family: var(--font-family); cursor: pointer; transition: background 0.15s ease; }
+        .gx-kilit-ov .k-cikis:hover { background: rgba(255,255,255,0.1); }
         .gx-prof-sep { width: 1px; height: 18px; background: var(--border-color); margin: 0 2px; flex: none; }
         .gx-prof-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 3px 0 12px; border: 0; background: transparent; cursor: pointer; color: var(--text-primary); }
         .gx-prof-ad { font-size: 13px; font-weight: 600; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
@@ -3722,6 +3735,19 @@ HTML_TEMPLATE = """
                 <button type="button" class="gx-sifre-no" onclick="gxSifreModalKapat()">Vazgeç</button>
                 <button type="button" class="gx-sifre-ok" onclick="gxSifreKaydet()">Değiştir</button>
             </div>
+        </div>
+    </div>
+
+    <!-- [KILIT] Panel acikken hesap kilitlenirse (sayfa YENILENMEDEN) gosterilen tam-ekran kilit overlay'i;
+         kilit kalkinca gizlenir (eklenti toggle gibi anlik). Sunucu gate zaten her /api'yi 403'ler. LOCKED_PAGE ile ayni gorunum. -->
+    <div id="gx-kilit-overlay" class="gx-kilit-ov" role="dialog" aria-modal="true">
+        <svg class="k-logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 12V9.5H12"/><path d="M20 9.5h2.5V12"/><path d="M22.5 20v2.5H20"/><path d="M12 22.5H9.5V20"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>
+        <h1 class="k-title">GörüntüX</h1>
+        <div class="k-wrap">
+            <div class="k-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Hesap kilitli</div>
+            <p class="k-info">Hesabınız yönetici tarafından kilitlendi.</p>
+            <p class="k-sub">Panel erişiminiz geçici olarak durduruldu. Erişiminiz yeniden açıldığında kilit kendiliğinden kalkacaktır. Sorularınız için yöneticinizle iletişime geçebilirsiniz.</p>
+            <button type="button" class="k-cikis" onclick="gxLogout()">Çıkış yap</button>
         </div>
     </div>
 
@@ -8817,9 +8843,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 if (btn) btn.disabled = false;
             });
         }
+        function gxKilitUygula(kilitli) {
+            // [KILIT] Panel ici tam-ekran kilit overlay'ini ac/kapat. Sayfa YENILENMEZ (eklenti toggle gibi anlik):
+            // admin kilitleyince ~4sn icinde overlay acilir, kilit kalkinca kapanir. Sunucu gate zaten her /api'yi 403'ler.
+            try { var ov = document.getElementById("gx-kilit-overlay"); if (!ov) return; if (kilitli) ov.classList.add("acik"); else ov.classList.remove("acik"); } catch (e) {}
+        }
         function gxAuthProfilDoldur(d) {
-            // [KILIT] Panel aciktayken hesap kilitlendiyse -> reload; gate tam-ekran kilit sayfasini (LOCKED_PAGE) servis eder.
-            if (d && d.loggedIn && d.locked) { try { location.reload(); } catch (e) {} return; }
+            // [KILIT] Hesap kilit durumunu overlay ile yansit (reload YOK; toggle gibi). loggedIn degilse dokunma.
+            try { if (d && d.loggedIn) gxKilitUygula(!!d.locked); } catch (e) {}
             // [EKLENTI IZNI] Eklenti-bilgi kutusu (ext-status-box) izin durumunu da gostersin: giris var ama
             // extension izni YOK -> "Eklenti izni yok" uyarisi (bagli olsa bile calismaz). Kutuyu aninda tazele.
             window.__gxExtIzin = (d && d.loggedIn && d.perms) ? !!d.perms.extension : undefined;
@@ -8858,8 +8889,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (p && p.classList.contains("open") && !p.contains(e.target)) p.classList.remove("open");
         });
         try { if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", gxAuthProfilYukle); } else { gxAuthProfilYukle(); } } catch (e) {}
-        // [KILIT] Panel CANLI kilit izleme: ~4sn /api/auth/me. Admin kilitleyince (locked:true) panel HEMEN
-        // reload -> gate kilit sayfasini gosterir. Bayrak x_kilit_izle='0' -> kapali (geri-donus).
+        // [KILIT] Panel CANLI kilit izleme: ~4sn /api/auth/me. Admin kilitleyince (locked:true) panel ici
+        // tam-ekran kilit overlay'i ANINDA acilir, kilit kalkinca kapanir -> SAYFA YENILENMEZ (toggle gibi).
+        // Bayrak x_kilit_izle='0' -> kapali (geri-donus).
         try {
             var _kilitIzleAcik = true; try { if (localStorage.getItem("x_kilit_izle") === "0") _kilitIzleAcik = false; } catch (e) {}
             if (_kilitIzleAcik) {
@@ -8867,7 +8899,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     try {
                         fetch("/api/auth/me", { credentials: "same-origin" })
                             .then(function (r) { return r.json(); })
-                            .then(function (d) { if (d && d.loggedIn && d.locked) { try { location.reload(); } catch (e) {} } })
+                            .then(function (d) { if (d && d.loggedIn) { gxKilitUygula(!!d.locked); } })
                             .catch(function () {});
                     } catch (e) {}
                 }, 4000);
