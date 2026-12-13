@@ -1008,6 +1008,22 @@ chrome.storage.session.get(["initialized"], (sessionRes) => {
         chrome.storage.session.set({ initialized: true }, () => {
           startPolling();
         });
+        // [ANLIK PANEL YESIL — ENABLE] chrome.runtime.onInstalled eklenti ETKINLESTIRILINCE (enable) TETIKLENMEZ
+        // -> zaten-acik PANEL sekmesindeki bridge "dead orphan" kalir (data-x-rapor-installed='false' takili,
+        // ping atmaz) -> panel observer yesile donemez. SW fresh-start (enable VE tarayici-acilis) burada calisir:
+        // PANEL (server_origin) sekmelerine bridge.js'i YENIDEN enjekte et -> installed 'false'->'true' gecisi ->
+        // panel MutationObserver ANINDA yesil. YALNIZ server_origin (x.com'a dokunma -> tarayici-acilista cift-
+        // enjeksiyon/listener riski yok). Panel sekmesinde cift-enjeksiyon zararsiz: eski orphan ping-taze gorup
+        // YIELD eder (attr dovusu yok), panelde x.com mesaj protokolu olmadigindan listener'lar tetiklenmez.
+        try {
+          chrome.tabs.query({}, (tabs) => {
+            for (const tab of (tabs || [])) {
+              if (tab && tab.id != null && tab.url && tab.url.indexOf(origin) === 0) {
+                chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["bridge.js"] }).catch(function () {});
+              }
+            }
+          });
+        } catch (e) {}
       });
     });
   } else {
