@@ -744,7 +744,8 @@
            38→30 küçülünce top-anchored merkez 4px yukarı kayar -> margin-top:4px ile logo merkezine hizalanır (masaüstü+mobil ikisinde de offset 4px). */
         .js-ayar-gear { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 8px; margin-top: 0; }   /* masaüstü/tarayıcı: logo merkeziyle hizalı */
         html.x-mobile.x-dik .js-ayar-gear { margin-top: 4px; }   /* dik-mobil: offset 4px (header-controls konumu farklı) */
-        .js-ayar-gear svg { width: 17px; height: 17px; }
+        .js-ayar-gear svg { width: 17px; height: 17px; transition: transform .18s ease; }
+        .js-ayar-gear.acik svg { transform: rotate(180deg); }   /* menü AÇIK -> chevron yukarı ^; KAPALI -> aşağı ⌄ (varsayılan) */
         /* [AYAR MENÜ İKONLARI] dişli BAZ: açılan menüdeki ikonlar da dişliyle eşit (30×30, radius 8, ikon 17). */
         .header-controls .ayar-menu .theme-toggle-btn { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 8px; }
         .header-controls .ayar-menu .theme-toggle-btn svg { width: 17px; height: 17px; }
@@ -2660,11 +2661,13 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var m = btn.parentElement.querySelector('.ayar-menu'); if (!m) return;
                 var acik = (m.style.display === 'flex');
                 var hepsi = document.querySelectorAll('.ayar-menu'); for (var i = 0; i < hepsi.length; i++) { hepsi[i].style.display = 'none'; }
-                if (!acik) { xTemaUygula(); _fsIkonGuncelle(); try { xForceTrayDurumYansit(); } catch (e) {} m.style.display = 'flex'; }   // [FORCE TRAY] menü açılınca toggle durumunu yansıt
+                // [CHEVRON] tüm gear ikonlarını kapalı (aşağı ⌄) konuma al; açılan butona 'acik' (yukarı ^) ver.
+                var gears = document.querySelectorAll('.js-ayar-gear'); for (var g = 0; g < gears.length; g++) { gears[g].classList.remove('acik'); }
+                if (!acik) { xTemaUygula(); _fsIkonGuncelle(); try { xForceTrayDurumYansit(); } catch (e) {} m.style.display = 'flex'; try { btn.classList.add('acik'); } catch (e) {} }   // [FORCE TRAY] menü açılınca toggle durumunu yansıt
             } catch(e) {}
         }
         window.toggleAyarMenu = toggleAyarMenu;
-        try { document.addEventListener('mousedown', function(e) { if (!(e.target.closest && e.target.closest('.ayar-wrap'))) { var hepsi = document.querySelectorAll('.ayar-menu'); for (var i = 0; i < hepsi.length; i++) { hepsi[i].style.display = 'none'; } } }); } catch(e) {}
+        try { document.addEventListener('mousedown', function(e) { if (!(e.target.closest && e.target.closest('.ayar-wrap'))) { var hepsi = document.querySelectorAll('.ayar-menu'); for (var i = 0; i < hepsi.length; i++) { hepsi[i].style.display = 'none'; } var gears = document.querySelectorAll('.js-ayar-gear'); for (var g = 0; g < gears.length; g++) { gears[g].classList.remove('acik'); } } }); } catch(e) {}
 
         // [XCS] Özel OPAK dropdown: yerel <select>'in AÇILAN listesi macOS'ta sistem menüsü (saydam, option{background} yok sayılır).
         // Kapalı kutu = yerel select (mevcut stil, opak); yalnız açılışı engelleyip body'ye OPAK özel liste koyarız.
