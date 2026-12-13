@@ -1669,9 +1669,11 @@ def get_status():
     job = get_client_job()
     pool = get_client_pool()
     heartbeat = job.get("last_extension_heartbeat", 0.0)
-    # Eklenti her 2 sn heartbeat gönderir; kısa boşluklara (sayfa geçişi, SW yeniden başlaması)
-    # dayanmak için eşiği 20 sn tutuyoruz. Böylece eklenti canlıyken panel "bekleniyor"a düşmez.
-    is_connected = (time.time() - heartbeat) < 20.0
+    # Eklenti her 2 sn heartbeat gönderir. Eşik 6 sn (3 kaçan heartbeat toleransı): eklenti KALDIRILINCA
+    # is_connected ~6sn'de düşer -> panel (3). durumda kaldırmayı makul hızda doğrular. Panel zaten CANLI
+    # ping'le (data-x-rapor-ping, ~700ms) yeşil kalır; is_connected yalnız ping bayat/yokken otorite -> SW
+    # kısa uykusu panelde yanlış-kırmızı YAPMAZ. (Eskiden 20sn'di; "geliş" tespitini hızlandırmak için düşürüldü.)
+    is_connected = (time.time() - heartbeat) < 6.0
     return jsonify({
         "status": job["status"],
         "results_count": job["results_count"],

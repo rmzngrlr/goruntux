@@ -7770,15 +7770,20 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // göründükten sonra, tarama sürsün ya da SW uykuya dalsın, panel "bekleniyor"a DÜŞMEZ;
                 // yalnızca eklenti chrome://extensions'tan kaldırılıp sayfa yenilenince işaret kaybolur.
                 const extInstalled = document.documentElement.getAttribute('data-x-rapor-installed') === 'true';
-                // [ANLIK KALDIRMA] bridge.js her 1sn data-x-rapor-ping tazeler (MV3 SW uykusundan BAĞIMSIZ).
-                // Ping VARSA otorite odur: taze(<1.5sn)=kurulu (sticky set), bayat=KALDIRILDI (sticky SIFIRLA ->
-                // anında kırmızı). Ping YOKSA (eski eklenti / henüz yazılmadı) -> eski sticky+installed davranışı (geriye-uyum).
+                // [ANLIK ÇİFT-YÖN TESPİT] bridge.js her ~700ms data-x-rapor-ping tazeler (MV3 SW uykusundan BAĞIMSIZ). 3 durum:
+                //  (1) Ping TAZE (<1.5sn) -> içerik script CANLI -> KESİN bağlı (yeşil). Reinstall/sayfa-yüklemesinde
+                //      bridge yeniden enjekte edilip ping atınca ANINDA yeşil.
+                //  (2) Ping YENİ bayatladı (1.5-8sn) -> içerik script az önce durdu = büyük olasılıkla KALDIRMA ->
+                //      is_connected lag'ini EZ, HEMEN kırmızı (hızlı kaldırma tespiti; ping otorite).
+                //  (3) Aksi (ping hiç yok / çok eski bayat) -> sunucu is_connected OTORİTE: eklenti yüklenince/etkinleşince
+                //      SW heartbeat atar -> is_connected=true -> YEŞİL (zaten-açık sekmeye yeniden-enjekte olmasa bile).
+                //      "Eklenti yüklenir yüklenmez yeşil" (heartbeat-öncesi) davranışını GERİ getirir. is_connected sunucu
+                //      eşiği 6sn (<8sn pencere) -> (3)'te gerçek kaldırma ~6sn'de is_connected düşünce kırmızıda kalır.
                 var _extPing = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
-                var _extPingVar = _extPing > 0;
-                var _extCanli = _extPingVar ? ((Date.now() - _extPing) < 1500) : extInstalled;
-                if (_extCanli) { window.extReadySticky = true; }
-                else if (_extPingVar) { window.extReadySticky = false; }   // heartbeat durdu -> yapışkanı SIFIRLA
-                const connected = _extCanli || (!_extPingVar && (window.extReadySticky || !!data.is_connected));
+                var _extPingYas = (_extPing > 0) ? (Date.now() - _extPing) : Infinity;
+                var _pingTaze = _extPingYas < 1500;
+                var _pingYeniBayat = (_extPing > 0) && (_extPingYas >= 1500) && (_extPingYas < 8000);
+                const connected = _pingTaze || (!_pingYeniBayat && !!data.is_connected);
                 window.extensionConnected = connected;
 
                 // --- Eklenti surum karsilastirmasi (kurulu vs sunucunun en guncel'i) ---
