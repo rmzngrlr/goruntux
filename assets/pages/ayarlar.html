@@ -461,9 +461,9 @@
       if(!taban || !canli || canli === taban || __gxSurumToastGosterildi){ return; }
       __gxSurumToastGosterildi = true;
       var t = document.createElement("div");
-      t.id = "gx-surum-toast"; t.title = "Yenilemek için tıklayın";
-      t.innerHTML = "<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"vertical-align:-2px;margin-right:7px\"><path d=\"M13.6 8a5.6 5.6 0 1 1-1.7-4\"/><path d=\"M13.6 2.4v3.2h-3.2\"/></svg>Yeni sürüm hazır — yenileyin";
-      t.style.cssText = "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;background:#1f6feb;color:#fff;padding:11px 18px;border-radius:12px;font:600 13px system-ui,-apple-system,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45);cursor:pointer;display:flex;align-items:center;";
+      t.id = "gx-surum-toast"; t.title = "Tıkla: tam yenile (yeni kodu yükler)";
+      t.innerHTML = "<span style=\"font-size:15px;line-height:1\">↻</span> Yeni sürüm hazır — yenileyin";
+      t.style.cssText = "position:fixed;left:50%;top:calc(env(safe-area-inset-top, 0px) + 14px);transform:translateX(-50%);z-index:6001;background:#1d9bf0;color:#fff;border-radius:999px;padding:9px 18px;font:700 13px system-ui,-apple-system,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:7px;";
       t.onclick = function(){ try{ location.reload(); }catch(e){} };
       document.body.appendChild(t);
     }catch(e){}

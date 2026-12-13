@@ -32,8 +32,8 @@
   .gx-profile.open .gx-prof-menu{ max-width:160px; opacity:1; }
   .gx-prof-item{ display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:0; background:transparent; cursor:pointer; border-radius:50%; text-decoration:none; color:var(--text-primary); transition:background .15s ease; }
   .gx-prof-item svg{ width:17px; height:17px; flex:none; }
-  .gx-prof-item.gx-sifre{ color:var(--text-secondary); }
-  .gx-prof-item.gx-sifre:hover{ background:rgba(255,255,255,0.08); color:var(--text-primary); }
+  .gx-prof-item.gx-ayar{ color:var(--text-secondary); }
+  .gx-prof-item.gx-ayar:hover{ background:rgba(255,255,255,0.08); color:var(--text-primary); }
   .gx-prof-item.gx-nav:hover{ background:var(--accent-glow); }
   .gx-prof-item.gx-cikis{ color:var(--err); }
   .gx-prof-item.gx-cikis:hover{ background:rgba(244,33,46,0.14); }
@@ -41,24 +41,6 @@
   .gx-prof-btn{ display:inline-flex; align-items:center; gap:8px; padding:3px 3px 3px 10px; border:0; background:transparent; cursor:pointer; border-radius:99px; }
   .gx-prof-ad{ font:600 13px 'Outfit',sans-serif; color:var(--text-primary); }
   .gx-prof-av{ width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:none; text-transform:uppercase; }
-  /* [SIFRE MODAL] Admin kendi parolasini degistirir (pill anahtar ikonu). */
-  .apsifre-ov{ position:fixed; inset:0; z-index:1200; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,0.6); padding:20px; }
-  .apsifre-ov.acik{ display:flex; }
-  .apsifre-box{ width:100%; max-width:360px; background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:0 20px 60px rgba(0,0,0,0.5); }
-  .apsifre-hd{ display:flex; align-items:center; gap:9px; margin:0 0 15px; color:var(--accent); }
-  .apsifre-hd h3{ margin:0; font:700 16px 'Outfit',sans-serif; color:var(--text-primary); }
-  .apsifre-hd svg{ width:20px; height:20px; flex:none; }
-  .apsifre-box label{ display:block; font-size:12px; color:var(--text-secondary); margin:0 0 11px; }
-  .apsifre-box input{ display:block; width:100%; box-sizing:border-box; margin-top:5px; padding:9px 11px; font-size:14px; background:var(--bg-primary); border:1px solid var(--border); border-radius:9px; color:var(--text-primary); font-family:'Outfit',sans-serif; }
-  .apsifre-box input:focus{ outline:none; border-color:var(--accent); }
-  .apsifre-msg{ font-size:12.5px; min-height:16px; margin:3px 0 0; line-height:1.4; }
-  .apsifre-msg.err{ color:var(--err); }
-  .apsifre-msg.ok{ color:var(--ok); }
-  .apsifre-ft{ display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
-  .apsifre-ft button{ padding:8px 16px; font:600 13px 'Outfit',sans-serif; border-radius:9px; cursor:pointer; border:1px solid var(--border); }
-  .apno{ background:rgba(255,255,255,0.05); color:var(--text-primary); }
-  .apok{ background:var(--accent); color:#fff; border-color:var(--accent); }
-  .apok:disabled{ opacity:.6; cursor:default; }
   .sub{ color:var(--text-secondary); margin:0 0 18px; font-size:13px; max-width:760px; }
   .card{ background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; overflow-x:auto; }
   table{ width:100%; border-collapse:collapse; min-width:620px; }
@@ -145,7 +127,7 @@
       <div class="acts">
         <div class="gx-profile" id="gxprof">
           <div class="gx-prof-menu">
-            <button type="button" class="gx-prof-item gx-sifre" id="apSifre" title="Şifre değiştir"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg></button>
+            <a class="gx-prof-item gx-ayar" href="/ayarlar" title="Hesap ayarları"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7M14 6h3"/><path d="M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></a>
             <div class="gx-prof-sep"></div>
             <a class="gx-prof-item gx-nav" href="/" title="Panel"><svg viewBox="6 6 20 20"><g fill="none" stroke="#1d9bf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg></a>
             <div class="gx-prof-sep"></div>
@@ -170,16 +152,6 @@
     </div>
   </div>
   <div id="gmenu" class="gmenu" hidden></div>
-  <div id="apSifreOv" class="apsifre-ov" role="dialog" aria-modal="true">
-    <div class="apsifre-box">
-      <div class="apsifre-hd"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="3.4"/><path d="M9.7 9.7l6.3 6.3M13.1 13.1l1.7-1.7M15 15l1.5-1.5"/></svg><h3>Şifre değiştir</h3></div>
-      <label>Mevcut parola<input type="password" id="apEski" autocomplete="current-password" spellcheck="false"></label>
-      <label>Yeni parola<input type="password" id="apYeni" autocomplete="new-password" spellcheck="false"></label>
-      <label>Yeni parola (tekrar)<input type="password" id="apYeni2" autocomplete="new-password" spellcheck="false"></label>
-      <div class="apsifre-msg" id="apMsg"></div>
-      <div class="apsifre-ft"><button type="button" class="apno" id="apVaz">Vazgeç</button><button type="button" class="apok" id="apKaydet">Değiştir</button></div>
-    </div>
-  </div>
   <div id="axov" class="axov" role="dialog" aria-modal="true">
     <div class="axbox">
       <div class="axhd" id="axhd"><span class="axico" id="axico"></span><h3 id="axttl">Onay</h3></div>
@@ -272,9 +244,9 @@
       if(!taban || !canli || canli === taban || __gxSurumToastGosterildi){ return; }
       __gxSurumToastGosterildi = true;
       var t = document.createElement("div");
-      t.id = "gx-surum-toast"; t.title = "Yenilemek için tıklayın";
-      t.innerHTML = "<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"vertical-align:-2px;margin-right:7px\"><path d=\"M13.6 8a5.6 5.6 0 1 1-1.7-4\"/><path d=\"M13.6 2.4v3.2h-3.2\"/></svg>Yeni sürüm hazır — yenileyin";
-      t.style.cssText = "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;background:#1f6feb;color:#fff;padding:11px 18px;border-radius:12px;font:600 13px system-ui,-apple-system,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45);cursor:pointer;display:flex;align-items:center;";
+      t.id = "gx-surum-toast"; t.title = "Tıkla: tam yenile (yeni kodu yükler)";
+      t.innerHTML = "<span style=\"font-size:15px;line-height:1\">↻</span> Yeni sürüm hazır — yenileyin";
+      t.style.cssText = "position:fixed;left:50%;top:calc(env(safe-area-inset-top, 0px) + 14px);transform:translateX(-50%);z-index:6001;background:#1d9bf0;color:#fff;border-radius:999px;padding:9px 18px;font:700 13px system-ui,-apple-system,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:7px;";
       t.onclick = function(){ try{ location.reload(); }catch(e){} };
       document.body.appendChild(t);
     }catch(e){}
@@ -433,29 +405,8 @@
       if(d && d.loggedIn && d.username){ var ad=document.getElementById("gxAd"); var av=document.getElementById("gxAv");
         if(ad) ad.textContent=d.username; if(av) av.textContent=d.username.charAt(0); } }).catch(function(){}); }catch(e){}
   })();
-  // [SIFRE] Admin kendi parolasini degistirir (pill anahtar ikonu -> modal -> /api/auth/change-password).
-  (function(){
-    var ov=document.getElementById("apSifreOv");
-    function msg(t,cls){ var m=document.getElementById("apMsg"); if(m){ m.textContent=t||""; m.className="apsifre-msg"+(cls?(" "+cls):""); } }
-    function ac(){ if(!ov) return; ["apEski","apYeni","apYeni2"].forEach(function(id){ var e=document.getElementById(id); if(e) e.value=""; }); msg(""); var k=document.getElementById("apKaydet"); if(k) k.disabled=false; ov.classList.add("acik"); var p=document.getElementById("gxprof"); if(p) p.classList.remove("open"); setTimeout(function(){ try{ document.getElementById("apEski").focus(); }catch(e){} },60); }
-    function kapat(){ if(ov) ov.classList.remove("acik"); }
-    function kaydet(){
-      var eski=(document.getElementById("apEski")||{}).value||""; var yeni=(document.getElementById("apYeni")||{}).value||""; var yeni2=(document.getElementById("apYeni2")||{}).value||"";
-      if(!eski||!yeni||!yeni2){ msg("Lütfen tüm alanları doldurun.","err"); return; }
-      if(yeni.length<6){ msg("Yeni parola en az 6 karakter olmalı.","err"); return; }
-      if(yeni!==yeni2){ msg("Yeni parolalar eşleşmiyor.","err"); return; }
-      if(yeni===eski){ msg("Yeni parola eskisinden farklı olmalı.","err"); return; }
-      var k=document.getElementById("apKaydet"); if(k) k.disabled=true; msg("Güncelleniyor...");
-      fetch("/api/auth/change-password",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({old_password:eski,new_password:yeni})})
-        .then(function(res){ return res.json().then(function(j){return {ok:res.ok,j:j};}).catch(function(){return {ok:res.ok,j:{}};}); })
-        .then(function(r){ if(r.ok&&r.j&&r.j.ok){ msg("Şifreniz güncellendi.","ok"); setTimeout(kapat,800); } else { msg((r.j&&r.j.error)?r.j.error:"Parola değiştirilemedi.","err"); if(k) k.disabled=false; } })
-        .catch(function(){ msg("Bağlantı hatası. Tekrar deneyin.","err"); if(k) k.disabled=false; });
-    }
-    var sb=document.getElementById("apSifre"); if(sb) sb.addEventListener("click", ac);
-    var vb=document.getElementById("apVaz"); if(vb) vb.addEventListener("click", kapat);
-    var kb=document.getElementById("apKaydet"); if(kb) kb.addEventListener("click", kaydet);
-    if(ov){ ov.addEventListener("click", function(ev){ if(ev.target===ov) kapat(); }); ov.addEventListener("keydown", function(ev){ if(ev.key==="Enter"){ ev.preventDefault(); kaydet(); } else if(ev.key==="Escape"){ kapat(); } }); }
-  })();
+  // [SIFRE] Admin kendi parolasini /ayarlar sayfasindan degistirir (profil menusundeki disli -> /ayarlar);
+  // eski admin-ici sifre modali KALDIRILDI (ana panel ile birebir ayni akis).
   cek();
   // [CANLI] Admin tablo ~5sn'de otomatik tazelenir (F5 YOK): kullanici kaydi, izin/kilit, eklenti SURUMU + son
   // gorulme anlik yansir. Etkilesim sirasinda (gear menu / sifre modali / onay diyalogu acik) re-render ATLANIR
@@ -463,7 +414,6 @@
   setInterval(function(){
     try {
       var gm = document.getElementById("gmenu"); if(gm && !gm.hidden){ return; }
-      var sov = document.getElementById("apSifreOv"); if(sov && sov.classList.contains("acik")){ return; }
       if(document.querySelector(".axov.acik")){ return; }
       cek();
     } catch(e){}
