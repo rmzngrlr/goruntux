@@ -7001,6 +7001,27 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 if (!st || !st.ed || !xAktifRaporId()) { _edRestoreKapat(); return; }   // editör açık değildi / aktif rapor yok -> normal (ana görünüm)
                 var sub = st.ck || st.gd || st.tam;
                 var acildi = false, tries = 0, sonAc = 0, iptal = false;
+                // [BOS RAPOR TITREME FIX] GERÇEKTEN boş rapor (snapshot+havuz İKİSİ DE boş) editörde açıkken ağır (hard)
+                // reload -> birimler ASLA 0'dan çıkmaz -> poll her 6 adımda generateManualWord(true) ile boş-durumu
+                // yeniden çizer ("Yükleniyor…↔Henüz içerik yok" titremesi, ~7.5sn timeout'a kadar). Snapshot+havuz boşsa
+                // "beklenenBos" -> editör AÇIK olunca birimler beklenmeden HEMEN hazır say (tek açılış = titreme yok).
+                // İkisinden biri doluysa beklenenBos=false -> eski davranış (birimler>0 bekle) birebir korunur.
+                var beklenenBos = false, bosBilindi = false;
+                try {
+                    var _bAid = xAktifRaporId();
+                    Promise.all([
+                        (window.XSavedReports && _bAid) ? Promise.resolve(window.XSavedReports.get(_bAid)).catch(function () { return null; }) : Promise.resolve(null),
+                        fetch('/api/pool/data').then(function (r) { return r.json(); }).catch(function () { return null; })
+                    ]).then(function (res) {
+                        try {
+                            var rec = res[0], pool = res[1];
+                            var snapBos = !((rec && rec.items && rec.items.length) || (rec && rec.manualClusters && rec.manualClusters.length));
+                            var havuzBos = !(pool && pool.items && pool.items.length);
+                            beklenenBos = snapBos && havuzBos;
+                        } catch (_) { beklenenBos = false; }
+                        bosBilindi = true;
+                    }, function () { bosBilindi = true; });
+                } catch (_) { bosBilindi = true; }
                 try { _edYukGoster(); } catch (_) {}   // "Rapor geri yükleniyor…" rozeti (büyük rapor render'ı sürerken)
                 window.__xEdRestoreIptalEt = function () { iptal = true; };   // ✕ (XE.kapat) bunu çağırır -> restore DUR (editör re-açılmasın)
                 (function poll() {
@@ -7010,7 +7031,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         var m = document.getElementById('editorModal');
                         var birimler = (window.XEditor && XEditor.belge && XEditor.belge.birimler || []).length;
                         var active = !!(m && m.classList.contains('active'));
-                        if (!active || !birimler) {   // editör henüz açık/dolu değil -> AÇ (pool hazır olunca dolar); periyodik yeniden-dene
+                        var dolu = (birimler > 0) || (bosBilindi && beklenenBos);   // [BOS RAPOR] snapshot+havuz boşsa birimler bekleme -> boş-durumu tek açıp HEMEN hazır say
+                        if (!active || !dolu) {   // editör henüz açık/dolu değil -> AÇ (pool hazır olunca dolar); periyodik yeniden-dene
                             if (!acildi || (tries - sonAc) >= 6) { try { generateManualWord(true); acildi = true; sonAc = tries; } catch (_) {} }
                         } else {   // editör açık + birimler var -> HEDEFE ulaşınca gizlemeyi kaldır (overlay/modal örter -> flash yok)
                             if (st.tam) { var bt = xBirimBul(st.tam.link); if (bt >= 0 && XEditor._tamEkranAc) { XEditor._tamEkranAc(bt); _edRestoreKapatRAF(); return; } }
