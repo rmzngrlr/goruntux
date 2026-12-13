@@ -81,6 +81,11 @@
   .foot{ text-align:center; margin:24px 0 0; color:var(--muted); font-size:14px; }
   .foot a{ color:var(--accent); font-weight:600; text-decoration:none; cursor:pointer; }
   .foot a:hover{ text-decoration:underline; }
+  .secblk{ display:flex; flex-direction:column; gap:16px; }
+  .fq{ color:var(--fg); font-weight:600; font-size:15px; margin-top:-8px; line-height:1.4; }
+  .forgot{ text-align:center; margin-top:4px; }
+  .forgot a{ color:var(--accent); font-weight:600; font-size:13.5px; text-decoration:none; cursor:pointer; }
+  .forgot a:hover{ text-decoration:underline; }
   [hidden]{ display:none !important; }
 </style>
 </head>
@@ -121,7 +126,35 @@
           </button>
         </div>
         <div id="phint" class="hint" hidden>En az 6 karakter.</div>
+        <div id="regSec" class="secblk" hidden>
+          <label for="rq">Güvenlik Sorusu</label>
+          <input id="rq" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <label for="ra">Güvenlik Cevabı</label>
+          <input id="ra" placeholder="Cevabınız" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <div class="hint">Şifrenizi unutursanız bu soruyla kurtarırsınız. Soruya veya cevaba gizli bilgi yazmayın.</div>
+        </div>
         <button class="btn" type="submit"><span id="s2btn">Giriş Yap</span></button>
+        <div id="forgotWrap" class="forgot"><a id="forgotLink">Şifremi unuttum?</a></div>
+      </form>
+
+      <form id="stepF" class="step" hidden>
+        <div class="who">
+          <button class="iconbtn" type="button" id="fback" aria-label="Geri">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          </button>
+          <div class="avatar" id="fav">?</div>
+          <div class="uname" id="funame"></div>
+        </div>
+        <label>Güvenlik Sorusu</label>
+        <div id="fq" class="fq"></div>
+        <label for="fa">Cevabınız</label>
+        <input id="fa" placeholder="Güvenlik cevabı" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <label for="fp">Yeni Parola</label>
+        <input id="fp" type="password" placeholder="••••••" autocomplete="new-password">
+        <label for="fp2">Yeni Parola (tekrar)</label>
+        <input id="fp2" type="password" placeholder="••••••" autocomplete="new-password">
+        <div class="hint">En az 6 karakter.</div>
+        <button class="btn" type="submit"><span id="fbtn">Parolamı Sıfırla</span></button>
       </form>
     </div>
     <p class="foot" id="foot">Hesabınız yok mu? <a id="toggle">Kayıt Ol</a></p>
@@ -131,10 +164,10 @@
   var mode = "login";        // login | register
   var el = function(id){ return document.getElementById(id); };
   var errBox = el("err"), errTx = el("errtx");
-  var step1 = el("step1"), step2 = el("step2");
+  var step1 = el("step1"), step2 = el("step2"), stepF = el("stepF");
   var uInput = el("u"), pInput = el("p");
   var foot = el("foot"), toggle = el("toggle");
-  var busy = false;
+  var busy = false, fbusy = false;
 
   function hata(msg){ if(!msg){ errBox.hidden = true; return; } errTx.textContent = msg; errBox.hidden = false; }
 
@@ -144,6 +177,8 @@
     el("sub").textContent = (m === "login") ? "Panele erişmek için giriş yapın." : "Yeni hesap oluşturun.";
     el("s2btn").textContent = (m === "login") ? "Giriş Yap" : "Kayıt Ol";
     el("phint").hidden = (m === "login");
+    el("regSec").hidden = (m !== "register");      // [GUVENLIK SORUSU] yalniz kayitta soru+cevap alanlari
+    el("forgotWrap").hidden = (m !== "login");      // "Sifremi unuttum" yalniz giriste
     pInput.setAttribute("autocomplete", (m === "login") ? "current-password" : "new-password");
     foot.innerHTML = (m === "login")
       ? "Hesabınız yok mu? <a id=\"toggle\">Kayıt Ol</a>"
@@ -213,10 +248,18 @@
     var p = pInput.value;
     if(!p){ hata("Parola gerekli."); return; }
     if(mode === "register" && p.length < 6){ hata("Parola en az 6 karakter olmalı."); return; }
+    var body = {username:u, password:p};
+    if(mode === "register"){
+      var rq = el("rq").value.trim();
+      var ra = el("ra").value;
+      if(!rq){ hata("Güvenlik sorusu gerekli."); return; }
+      if(ra.trim().length < 2){ hata("Güvenlik cevabı en az 2 karakter olmalı."); return; }
+      body.sec_q = rq; body.sec_a = ra;
+    }
     busy = true; hata("");
     var sbtn = el("s2btn"); var eski = sbtn.textContent; sbtn.textContent = "Lütfen bekleyin...";
     var url = (mode === "login") ? "/api/auth/login" : "/api/auth/register";
-    fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u, password:p})})
+    fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify(body)})
       .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
       .then(function(res){
         if(res.ok && res.j && res.j.ok){ if(res.j.locked){ location.replace("/"); return; } try{var _o=document.getElementById("gx-acil");if(_o)_o.style.display="flex";}catch(e){} location.replace("/"); return; }
@@ -227,6 +270,56 @@
   });
 
   el("toggle").onclick = function(){ modDegis(mode === "login" ? "register" : "login"); };
+
+  // [GUVENLIK SORUSU] "Sifremi unuttum": adim-1'deki kullanici adiyla soruyu getir -> stepF.
+  function stepFGoster(){
+    hata(""); step1.hidden = true; step2.hidden = true; foot.hidden = true; stepF.hidden = false;
+    setTimeout(function(){ try{ el("fa").focus(); }catch(e){} }, 20);
+  }
+  el("forgotLink").onclick = function(){
+    var u = uInput.value.trim();
+    if(!u){ hata("Önce kullanıcı adınızı girin."); return; }
+    hata("");
+    var lnk = el("forgotLink"); var eskiL = lnk.textContent; lnk.textContent = "Yükleniyor...";
+    fetch("/api/auth/forgot/question", {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u})})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+      .then(function(res){
+        lnk.textContent = eskiL;
+        if(res.ok && res.j && res.j.ok){
+          el("funame").textContent = u;
+          el("fav").textContent = (u.charAt(0) || "?").toUpperCase();
+          el("fq").textContent = res.j.question;
+          el("fa").value = ""; el("fp").value = ""; el("fp2").value = "";
+          stepFGoster();
+        } else { hata((res.j && res.j.error) ? res.j.error : "Güvenlik sorusu alınamadı."); }
+      })
+      .catch(function(){ lnk.textContent = eskiL; hata("Bağlantı hatası."); });
+  };
+  el("fback").onclick = function(){ stepF.hidden = true; adim(2); };
+  stepF.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    if(fbusy){ return; }
+    var u = uInput.value.trim();
+    var a = el("fa").value;
+    var np = el("fp").value, np2 = el("fp2").value;
+    if(a.trim().length < 2){ hata("Güvenlik cevabı gerekli."); return; }
+    if(np.length < 6){ hata("Yeni parola en az 6 karakter olmalı."); return; }
+    if(np !== np2){ hata("Parolalar eşleşmiyor."); return; }
+    fbusy = true; hata("");
+    var fb = el("fbtn"); var eskiF = fb.textContent; fb.textContent = "Sıfırlanıyor...";
+    fetch("/api/auth/forgot/reset", {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u, answer:a, new_password:np})})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+      .then(function(res){
+        fbusy = false; fb.textContent = eskiF;
+        if(res.ok && res.j && res.j.ok){
+          stepF.hidden = true;
+          if(mode !== "login"){ modDegis("login"); }
+          adim(2); pInput.value = ""; hata("");
+          el("sub").textContent = "Parolanız güncellendi, yeni parolayla giriş yapın.";
+        } else { hata((res.j && res.j.error) ? res.j.error : "Sıfırlama başarısız."); }
+      })
+      .catch(function(){ fbusy = false; fb.textContent = eskiF; hata("Bağlantı hatası."); });
+  });
 })();
 </script>
 <style>@keyframes gxspin{to{transform:rotate(360deg)}}</style>

@@ -2449,6 +2449,9 @@
                 <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
                 <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
                 <label class="gx-sifre-goster"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)">Şifreleri göster</label>
+                <div style="margin-top:6px;padding-top:12px;border-top:1px solid rgba(128,128,128,0.22);font-size:12.5px;opacity:0.8;font-weight:600;">Güvenlik sorusu (şifre kurtarma için)</div>
+                <label>Güvenlik sorusu<input type="text" id="gx-sifre-soru" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                <label>Güvenlik cevabı<input type="text" id="gx-sifre-cevap" placeholder="Değiştirmek için yeni cevap yazın" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
                 <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
             </div>
             <div class="gx-sifre-ft">
@@ -7529,6 +7532,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             try { document.getElementById("gx-sifre-eski").value = ""; } catch (e) {}
             try { document.getElementById("gx-sifre-yeni").value = ""; } catch (e) {}
             try { document.getElementById("gx-sifre-yeni2").value = ""; } catch (e) {}
+            // [GUVENLIK SORUSU] Q/A alanlarini temizle; mevcut soruyu /api/auth/me'den onden doldur (cevap hash'li -> bos).
+            try { document.getElementById("gx-sifre-soru").value = ""; } catch (e) {}
+            try { document.getElementById("gx-sifre-cevap").value = ""; } catch (e) {}
+            try {
+                fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+                    try { if (d && d.loggedIn) { var si = document.getElementById("gx-sifre-soru"); if (si) si.value = d.sec_q || ""; } } catch (e) {}
+                }).catch(function () {});
+            } catch (e) {}
             // [SIFRE GOSTER] her acilista toggle KAPALI (parolalar gizli) basla.
             try { var gcb = document.getElementById("gx-sifre-goster-cb"); if (gcb) gcb.checked = false; } catch (e) {}
             try { gxSifreGoster(false); } catch (e) {}
@@ -7545,38 +7556,62 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (ov) ov.classList.remove("acik");
         }
         function gxSifreKaydet() {
-            var eski = "", yeni = "", yeni2 = "";
+            // [GUVENLIK SORUSU] Tek modal: parola VE/VEYA guvenlik sorusu guncellenebilir (ikisi de opsiyonel ama
+            // en az biri gerekli). Mevcut parola her ikisini de yetkilendirir. SIRA ONEMLI: once security-set
+            // (mevcut parola hala gecerli), sonra change-password; aksi halde parola degisince 2. cagri eski parolayla 403 alir.
+            var eski = "", yeni = "", yeni2 = "", sq = "", sa = "";
             try { eski = document.getElementById("gx-sifre-eski").value || ""; } catch (e) {}
             try { yeni = document.getElementById("gx-sifre-yeni").value || ""; } catch (e) {}
             try { yeni2 = document.getElementById("gx-sifre-yeni2").value || ""; } catch (e) {}
+            try { sq = (document.getElementById("gx-sifre-soru").value || "").trim(); } catch (e) {}
+            try { sa = document.getElementById("gx-sifre-cevap").value || ""; } catch (e) {}
             var m = document.getElementById("gx-sifre-msg");
             function hata(t) { if (m) { m.textContent = t; m.className = "gx-sifre-msg err"; } }
-            if (!eski || !yeni || !yeni2) { hata("Lütfen tüm alanları doldurun."); return; }
-            if (yeni.length < 6) { hata("Yeni parola en az 6 karakter olmalı."); return; }
-            if (yeni !== yeni2) { hata("Yeni parolalar eşleşmiyor."); return; }
-            if (yeni === eski) { hata("Yeni parola eskisinden farklı olmalı."); return; }
+            var pwDegis = !!(yeni || yeni2);
+            var secDegis = !!(sq || sa.trim());
+            if (!eski) { hata("Mevcut parolanızı girin."); return; }
+            if (!pwDegis && !secDegis) { hata("Yeni parola veya güvenlik sorusu girin."); return; }
+            if (pwDegis) {
+                if (yeni.length < 6) { hata("Yeni parola en az 6 karakter olmalı."); return; }
+                if (yeni !== yeni2) { hata("Yeni parolalar eşleşmiyor."); return; }
+                if (yeni === eski) { hata("Yeni parola eskisinden farklı olmalı."); return; }
+            }
+            if (secDegis) {
+                if (!sq) { hata("Güvenlik sorusu gerekli."); return; }
+                if (sa.trim().length < 2) { hata("Güvenlik cevabı en az 2 karakter olmalı."); return; }
+            }
             var btn = document.querySelector(".gx-sifre-ok"); if (btn) btn.disabled = true;
             if (m) { m.textContent = "Güncelleniyor..."; m.className = "gx-sifre-msg"; }
-            fetch("/api/auth/change-password", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ old_password: eski, new_password: yeni })
-            }).then(function (res) {
-                return res.json().then(function (data) { return { ok: res.ok, data: data }; }).catch(function () { return { ok: res.ok, data: {} }; });
-            }).then(function (r) {
-                if (r.ok && r.data && r.data.ok) {
-                    if (m) { m.textContent = "Şifreniz güncellendi."; m.className = "gx-sifre-msg ok"; }
-                    setTimeout(function () {
-                        gxSifreModalKapat();
-                        try { showToast("Şifreniz başarıyla değiştirildi.", "success"); } catch (e) {}
-                    }, 750);
-                } else {
-                    hata((r.data && r.data.error) ? r.data.error : "Parola değiştirilemedi.");
-                    if (btn) btn.disabled = false;
-                }
-            }).catch(function () {
-                hata("Bağlantı hatası. Lütfen tekrar deneyin.");
+            function postJSON(url, body) {
+                return fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+                    .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }).catch(function () { return { ok: res.ok, data: {} }; }); });
+            }
+            var zincir = Promise.resolve(null);
+            if (secDegis) {
+                zincir = zincir.then(function () {
+                    return postJSON("/api/auth/security-set", { old_password: eski, sec_q: sq, sec_a: sa }).then(function (r) {
+                        if (!(r.ok && r.data && r.data.ok)) { throw { r: r, fb: "Güvenlik sorusu güncellenemedi." }; }
+                        return true;
+                    });
+                });
+            }
+            if (pwDegis) {
+                zincir = zincir.then(function () {
+                    return postJSON("/api/auth/change-password", { old_password: eski, new_password: yeni }).then(function (r) {
+                        if (!(r.ok && r.data && r.data.ok)) { throw { r: r, fb: "Parola değiştirilemedi." }; }
+                        return true;
+                    });
+                });
+            }
+            zincir.then(function () {
+                if (m) { m.textContent = "Güncellendi."; m.className = "gx-sifre-msg ok"; }
+                setTimeout(function () {
+                    gxSifreModalKapat();
+                    try { showToast(pwDegis ? "Bilgileriniz güncellendi." : "Güvenlik sorusu güncellendi.", "success"); } catch (e) {}
+                }, 750);
+            }).catch(function (err) {
+                if (err && err.r) { hata((err.r.data && err.r.data.error) ? err.r.data.error : err.fb); }
+                else { hata("Bağlantı hatası. Lütfen tekrar deneyin."); }
                 if (btn) btn.disabled = false;
             });
         }

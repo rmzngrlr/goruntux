@@ -218,7 +218,8 @@ def _auth_db_init():
         except Exception:
             pass
         # [EKLENTI SURUM] Kullanicinin KULLANDIGI eklenti surumu (panel bildirir) + en son gorulme zamani.
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL"):
+        # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
@@ -272,6 +273,38 @@ def _auth_set_password(username, new_password):
     with _AUTH_LOCK:
         _auth_db().execute("UPDATE users SET pass_hash=? WHERE username=?", (generate_password_hash(new_password), username))
         _auth_db().commit()
+
+def _auth_norm_cevap(a):
+    # [GUVENLIK SORUSU] Cevap normalize: bas/son bosluk at, kucuk harf, ic bosluklari tek bosluga sadelestir.
+    # Boylece "Mavi " == "mavi" == "  MAVI". Turkce-i duyarliligi bilincli olarak basit tutuldu.
+    return " ".join(str(a or "").strip().lower().split())
+
+def _auth_set_security(username, soru, cevap):
+    # [GUVENLIK SORUSU] Soru (duz metin, <=200) + cevap (pbkdf2 hash; acik metin saklanmaz). Cevap bossa hash bos.
+    soru = str(soru or "").strip()[:200]
+    cv = _auth_norm_cevap(cevap)
+    h = generate_password_hash(cv) if cv else ""
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET sec_q=?, sec_a_hash=? WHERE username=?", (soru, h, username))
+        _auth_db().commit()
+
+def _auth_get_security_q(username):
+    r = _auth_get_user(username)
+    if not r:
+        return ""
+    return _row_val(r, "sec_q", "") or ""
+
+def _auth_verify_security(username, cevap):
+    r = _auth_get_user(username)
+    if not r:
+        return False
+    h = _row_val(r, "sec_a_hash", "") or ""
+    if not h:
+        return False
+    try:
+        return check_password_hash(h, _auth_norm_cevap(cevap))
+    except Exception:
+        return False
 
 def _auth_verify(username, password):
     # NOT: kilit kontrolu BURADA YOK -> kilitli hesap giris YAPABILIR (parolasi dogruysa). Panel erisimi
@@ -338,6 +371,11 @@ def _auth_new_session(username, ua=""):
     with _AUTH_LOCK:
         _auth_db().execute("INSERT INTO sessions(token,username,created,last_seen,ua) VALUES(?,?,?,?,?)",
             (tok, username, now, now, (ua or "")[:200]))
+        # [TEK CIHAZ] Her kullanici yalnizca TEK cihazda oturum acabilir (SON GIRIS KAZANIR): yeni oturum
+        # acilinca ayni kullanicinin DIGER tum oturumlari dusurulur -> eski cihaz ~4sn'de /api/auth/me
+        # loggedIn:false gorur, /login'e doner. rgurler (admin) HARIC -> coklu cihaz serbest (kullanici karari).
+        if username != GX_ADMIN_KULLANICI:
+            _auth_db().execute("DELETE FROM sessions WHERE username=? AND token!=?", (username, tok))
         _auth_db().commit()
     return tok
 
@@ -359,6 +397,36 @@ def _auth_delete_session(token):
     with _AUTH_LOCK:
         _auth_db().execute("DELETE FROM sessions WHERE token=?", (token,))
         _auth_db().commit()
+
+def _auth_delete_all_sessions(username):
+    # [GUVENLIK SORUSU] Parola 'sifremi unuttum' ile sifirlaninca o kullanicinin TUM acik oturumlarini dusur
+    # (ele gecirilmis oturum varsa kesilir; mesru kullanici yeni parolayla tekrar girer).
+    try:
+        with _AUTH_LOCK:
+            _auth_db().execute("DELETE FROM sessions WHERE username=?", (username,))
+            _auth_db().commit()
+    except Exception:
+        pass
+
+# [GUVENLIK SORUSU] 'forgot/reset' brute-force korumasi: kullanici basina son basarisiz denemeler (bellek-ici; -w1).
+_FORGOT_DENEME = {}
+_FORGOT_LIMIT = 5
+_FORGOT_PENCERE = 900.0   # 15 dk
+
+def _forgot_rate_limited(username):
+    now = time.time()
+    with _AUTH_LOCK:
+        lst = [t for t in _FORGOT_DENEME.get(username, []) if now - t < _FORGOT_PENCERE]
+        _FORGOT_DENEME[username] = lst
+        return len(lst) >= _FORGOT_LIMIT
+
+def _forgot_rate_register(username):
+    with _AUTH_LOCK:
+        _FORGOT_DENEME.setdefault(username, []).append(time.time())
+
+def _forgot_rate_clear(username):
+    with _AUTH_LOCK:
+        _FORGOT_DENEME.pop(username, None)
 
 def _auth_current():
     # Istek cerezinden gecerli kullaniciyi (sqlite Row) cozer; yoksa None.
@@ -428,6 +496,7 @@ def _auth_bootstrap_admin():
 # x-video (token), gizlilik, teshis (kendi sifresi), statik asset'ler.
 _AUTH_PUBLIC_TAM = {
     "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/exists", "/api/auth/logout",
+    "/api/auth/forgot/question", "/api/auth/forgot/reset",   # [GUVENLIK SORUSU] sifre kurtarma (public; security-set OTURUMLU -> public DEGIL)
     "/api/x-video", "/gizlilik", "/teshis",
     "/api/teshis/log", "/api/teshis/data", "/api/teshis/clear",
     "/sw.js", "/manifest.webmanifest", "/icon-512.png", "/favicon.ico",
@@ -1029,12 +1098,23 @@ def api_auth_register():
         return jsonify({"ok": False, "error": "Kullanıcı adı 3-32 karakter olmalı (harf, rakam, . _ -)."}), 400
     if len(pw) < 6:
         return jsonify({"ok": False, "error": "Parola en az 6 karakter olmalı."}), 400
+    # [GUVENLIK SORUSU] Kayitta ZORUNLU (kullanici karari): her yeni hesabin kurtarma yolu olsun.
+    sec_q = str(d.get('sec_q') or '').strip()
+    sec_a = str(d.get('sec_a') or '')
+    if not sec_q:
+        return jsonify({"ok": False, "error": "Güvenlik sorusu gerekli."}), 400
+    if len(_auth_norm_cevap(sec_a)) < 2:
+        return jsonify({"ok": False, "error": "Güvenlik cevabı en az 2 karakter olmalı."}), 400
     if u == GX_ADMIN_KULLANICI or _auth_get_user(u):
         return jsonify({"ok": False, "error": "Bu kullanıcı adı alınmış."}), 409
     try:
         _auth_create_user(u, pw, is_admin=False, perms=(0, 0, 0))   # default-deny
     except Exception:
         return jsonify({"ok": False, "error": "Kayıt başarısız (kullanıcı adı alınmış olabilir)."}), 409
+    try:
+        _auth_set_security(u, sec_q, sec_a)   # [GUVENLIK SORUSU] soru+cevap-hash kaydet
+    except Exception:
+        pass
     tok = _auth_new_session(u, request.headers.get('User-Agent', ''))
     _auth_touch(u)
     return _auth_set_cookie(jsonify({"ok": True, "username": u}), tok)
@@ -1087,6 +1167,8 @@ def api_auth_me():
         "isAdmin": bool(r["is_admin"]),
         "locked": _row_locked(r),   # [KILIT] istemci yoklamasi: panel locked->reload, kilit sayfasi !locked->reload
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"])},
+        "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
+        "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
     })
     return jsonify(out)
 
@@ -1110,6 +1192,69 @@ def api_auth_change_password():
         _auth_set_password(u, yeni)
     except Exception:
         return jsonify({"ok": False, "error": "Parola güncellenemedi, tekrar deneyin."}), 500
+    _auth_touch(u)
+    return jsonify({"ok": True})
+
+@app.route('/api/auth/forgot/question', methods=['POST'])
+def api_auth_forgot_question():
+    # [GUVENLIK SORUSU] Public: kullanici adina gore guvenlik sorusunu dondur. rgurler (rezerve admin) HARIC
+    # (admin parolasi yalniz .env ADMIN_SIFRE_RESET valfiyle sifirlanir). Kullanici varligi zaten /api/auth/exists
+    # ile aciga ciktigi icin soruyu dondurmek yeni bir sizinti degildir.
+    d = request.get_json(silent=True) or {}
+    _, u = _auth_ad_gecerli(d.get('username'))
+    if u == GX_ADMIN_KULLANICI:
+        return jsonify({"ok": False, "error": "Bu hesapta güvenlik sorusu tanımlı değil."}), 404
+    q = _auth_get_security_q(u)
+    if not q:
+        return jsonify({"ok": False, "error": "Bu hesapta güvenlik sorusu tanımlı değil. Lütfen yönetici ile iletişime geçin."}), 404
+    return jsonify({"ok": True, "question": q})
+
+@app.route('/api/auth/forgot/reset', methods=['POST'])
+def api_auth_forgot_reset():
+    # [GUVENLIK SORUSU] Public: guvenlik cevabi dogruysa parolayi sifirla + TUM oturumlari dusur. Hiz-sinirli
+    # (brute-force: kullanici basina 5 yanlis/15dk -> 429). rgurler HARIC.
+    d = request.get_json(silent=True) or {}
+    _, u = _auth_ad_gecerli(d.get('username'))
+    cevap = str(d.get('answer') or '')
+    yeni = str(d.get('new_password') or '')
+    if u == GX_ADMIN_KULLANICI:
+        return jsonify({"ok": False, "error": "Bu hesap için bu yol kapalı."}), 403
+    if _forgot_rate_limited(u):
+        return jsonify({"ok": False, "error": "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin."}), 429
+    if not _auth_verify_security(u, cevap):
+        _forgot_rate_register(u)
+        return jsonify({"ok": False, "error": "Güvenlik cevabı hatalı."}), 403
+    if len(yeni) < 6:
+        return jsonify({"ok": False, "error": "Yeni parola en az 6 karakter olmalı."}), 400
+    try:
+        _auth_set_password(u, yeni)
+        _auth_delete_all_sessions(u)   # sifirlanan hesabin tum acik oturumlarini kes
+    except Exception:
+        return jsonify({"ok": False, "error": "Parola sıfırlanamadı, tekrar deneyin."}), 500
+    _forgot_rate_clear(u)
+    return jsonify({"ok": True})
+
+@app.route('/api/auth/security-set', methods=['POST'])
+def api_auth_security_set():
+    # [GUVENLIK SORUSU] Oturumlu: kullanici KENDI guvenlik sorusu+cevabini duzenler; mevcut parola dogrulanir.
+    r = _auth_current()
+    if not r:
+        return jsonify({"ok": False, "error": "Oturum bulunamadı, lütfen tekrar giriş yapın."}), 401
+    d = request.get_json(silent=True) or {}
+    eski = str(d.get('old_password') or '')
+    sec_q = str(d.get('sec_q') or '').strip()
+    sec_a = str(d.get('sec_a') or '')
+    u = r["username"]
+    if not _auth_verify(u, eski):
+        return jsonify({"ok": False, "error": "Mevcut parola hatalı."}), 403
+    if not sec_q:
+        return jsonify({"ok": False, "error": "Güvenlik sorusu gerekli."}), 400
+    if len(_auth_norm_cevap(sec_a)) < 2:
+        return jsonify({"ok": False, "error": "Güvenlik cevabı en az 2 karakter olmalı."}), 400
+    try:
+        _auth_set_security(u, sec_q, sec_a)
+    except Exception:
+        return jsonify({"ok": False, "error": "Güncellenemedi, tekrar deneyin."}), 500
     _auth_touch(u)
     return jsonify({"ok": True})
 
