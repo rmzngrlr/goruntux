@@ -1187,7 +1187,7 @@ def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok"):
     return h
 
 ADMIN_PAGE = _asset_oku("pages/admin.html")
-HESAP_PAGE = _asset_oku("pages/hesap.html")
+AYARLAR_PAGE = _asset_oku("pages/ayarlar.html")
 
 @app.route('/login', methods=['GET'])
 def login_page():
@@ -1197,13 +1197,13 @@ def login_page():
 def admin_page():
     return Response(ADMIN_PAGE, mimetype='text/html; charset=utf-8')
 
-@app.route('/hesap', methods=['GET'])
-def hesap_page():
-    # [HESAP] Sifre/guvenlik + Kestirme + Kilavuz ayar sayfasi (sifre modali buraya tasindi).
-    # Auth gate (before_request) korur: girissiz -> login, kilitli -> LOCKED_PAGE (/hesap public DEGIL).
+@app.route('/ayarlar', methods=['GET'])
+def ayarlar_page():
+    # [AYARLAR] Sifre/guvenlik + Kestirme + Kilavuz ayar sayfasi (sifre modali buraya tasindi). URL=/ayarlar.
+    # Auth gate (before_request) korur: girissiz -> login, kilitli -> LOCKED_PAGE (/ayarlar public DEGIL).
     # __gxUser (xvidOn dahil) enjekte edilir -> Kestirme sekmesi SENKRON gizlenir/gosterilir (titreme yok),
     # tipki SPA'daki enjeksiyon gibi; onbellek user-agnostik kalir (kopya uzerine enjekte).
-    html = HESAP_PAGE
+    html = AYARLAR_PAGE
     try:
         row = _auth_current()
         ud = _auth_user_dict(row) if row else None

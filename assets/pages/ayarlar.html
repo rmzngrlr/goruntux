@@ -449,6 +449,22 @@
   try{
     fetch("/api/auth/me", { credentials:"same-origin" }).then(function(r){ return r.json(); }).then(hesapDoldur).catch(function(){});
   }catch(e){}
+  // [KILIT CANLI] Bagimsiz /ayarlar sayfasi panel gibi ~4sn auth yoklar: hesap kilitlenirse (admin) VEYA
+  // oturum biterse HEMEN reload -> sunucu gate kilitte LOCKED_PAGE, oturumsuzda login servis eder (hemen kilitlenir).
+  (function(){
+    setInterval(function(){
+      try{
+        fetch("/api/auth/me", { credentials:"same-origin" }).then(function(r){
+          if(r.status === 401){ location.reload(); return; }   // oturum tamamen bitti -> login
+          return r.json().then(function(d){
+            // /api/auth/me PUBLIC: kilitte 200 + locked:true doner (403 degil). locked VEYA oturum-kaybi -> reload
+            // -> sunucu gate kilitte LOCKED_PAGE, oturumsuzda login servis eder (hemen kilitlenir).
+            if(d && (d.locked || !d.loggedIn)){ location.reload(); }
+          }).catch(function(){});
+        }).catch(function(){});
+      }catch(e){}
+    }, 4000);
+  })();
   // hash degisirse (ileri/geri) sekmeyi guncelle
   window.addEventListener("hashchange", function(){
     var h = (location.hash || "").slice(1);
