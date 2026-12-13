@@ -23207,7 +23207,8 @@ LOCKED_PAGE = r'''<!doctype html>
 <title>GörüntüX — Hesap kilitli</title>
 <style>
   *{ box-sizing:border-box; }
-  html,body{ height:100%; }
+  /* height:100% KALDIRILDI: mobil hayalet-scroll (login ile ayni kok; bkz [[login-mobil-hayalet-scroll]]). Govde min-height:100dvh ile dinamik viewport'u doldurur; html'e taban rengi dvh desteksiz eski tarayici icin. */
+  html{ background-color:#15202b; }
   body{
     margin:0; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
     gap:22px; text-align:center; color:#ffffff;
