@@ -3260,7 +3260,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             setInterval(refreshStatus, 1500);
 
             // [ANLIK EKLENTI KALDIRMA NÖBETÇİSİ] bridge.js heartbeat (data-x-rapor-ping) ~1sn tazeler. Ayrı HIZLI
-            // nöbetçi (~1sn): kalp atışı GÖRÜLÜP sonra BAYATLAYINCA (>2.5sn) server poll'unu (1.5sn) BEKLEMEDEN
+            // nöbetçi (~1sn): kalp atışı GÖRÜLÜP sonra BAYATLAYINCA (>1.5sn) server poll'unu (1.5sn) BEKLEMEDEN
             // refreshStatus tetikler -> kutu anında kırmızı + admin'e "gitti" bildirimi. Transition başına TEK sefer.
             (function () {
                 var _hbGoruldu = false, _hbTetiklendi = false;
@@ -3268,7 +3268,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     try {
                         var p = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
                         if (p > 0) {
-                            if (Date.now() - p < 2500) { _hbGoruldu = true; _hbTetiklendi = false; }
+                            if (Date.now() - p < 1500) { _hbGoruldu = true; _hbTetiklendi = false; }
                             else if (_hbGoruldu && !_hbTetiklendi) { _hbTetiklendi = true; if (typeof refreshStatus === 'function') refreshStatus(); }
                         }
                     } catch (e) {}
@@ -7771,11 +7771,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // yalnızca eklenti chrome://extensions'tan kaldırılıp sayfa yenilenince işaret kaybolur.
                 const extInstalled = document.documentElement.getAttribute('data-x-rapor-installed') === 'true';
                 // [ANLIK KALDIRMA] bridge.js her 1sn data-x-rapor-ping tazeler (MV3 SW uykusundan BAĞIMSIZ).
-                // Ping VARSA otorite odur: taze(<2.5sn)=kurulu (sticky set), bayat=KALDIRILDI (sticky SIFIRLA ->
+                // Ping VARSA otorite odur: taze(<1.5sn)=kurulu (sticky set), bayat=KALDIRILDI (sticky SIFIRLA ->
                 // anında kırmızı). Ping YOKSA (eski eklenti / henüz yazılmadı) -> eski sticky+installed davranışı (geriye-uyum).
                 var _extPing = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
                 var _extPingVar = _extPing > 0;
-                var _extCanli = _extPingVar ? ((Date.now() - _extPing) < 2500) : extInstalled;
+                var _extCanli = _extPingVar ? ((Date.now() - _extPing) < 1500) : extInstalled;
                 if (_extCanli) { window.extReadySticky = true; }
                 else if (_extPingVar) { window.extReadySticky = false; }   // heartbeat durdu -> yapışkanı SIFIRLA
                 const connected = _extCanli || (!_extPingVar && (window.extReadySticky || !!data.is_connected));
