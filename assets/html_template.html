@@ -1121,8 +1121,27 @@
         .gx-sifre-body label { display: block; font-size: 12px; color: var(--text-secondary); margin: 0 0 11px; }
         .gx-sifre-body input { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 9px 11px; font-size: 14px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 9px; color: var(--text-primary); font-family: var(--font-family); }
         .gx-sifre-body input:focus { outline: none; border-color: var(--accent-color); }
-        .gx-sifre-goster { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-secondary); margin: 10px 0 0; cursor: pointer; user-select: none; }
-        .gx-sifre-goster input { display: inline-block; width: auto; margin: 0; padding: 0; cursor: pointer; accent-color: var(--accent-color); flex: none; }
+        .gx-sifre-goster { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); margin: 12px 0 0; cursor: pointer; user-select: none; }
+        .gx-sifre-goster input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+        .gx-sifre-goster .kutu { width: 17px; height: 17px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-input); flex: none; display: inline-flex; align-items: center; justify-content: center; transition: background 0.15s ease, border-color 0.15s ease; }
+        .gx-sifre-goster .kutu svg { width: 11px; height: 11px; opacity: 0; transition: opacity 0.12s ease; }
+        .gx-sifre-goster input:checked + .kutu { background: var(--accent-color); border-color: var(--accent-color); }
+        .gx-sifre-goster input:checked + .kutu svg { opacity: 1; }
+        /* [KESTIRME ANAHTARI] bolum: input + butonlar modal diliyle ayni (gx-sifre-ft button stilini ic bolumde yeniden tanimla). */
+        .gx-xvid-blok { margin-top: 6px; padding-top: 13px; border-top: 1px solid var(--border-color); }
+        .gx-xvid-baslik { font-size: 12.5px; font-weight: 700; color: var(--text-primary); margin: 0 0 3px; }
+        .gx-xvid-aciklama { font-size: 11.5px; color: var(--text-secondary); line-height: 1.5; margin: 0 0 9px; }
+        .gx-xvid-satir { display: flex; gap: 8px; align-items: stretch; }
+        .gx-xvid-key { flex: 1; min-width: 0; box-sizing: border-box; padding: 9px 11px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 0.2px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 9px; color: var(--text-primary); }
+        .gx-xvid-key:focus { outline: none; border-color: var(--accent-color); }
+        .gx-xvid-key::placeholder { font-family: var(--font-family); letter-spacing: 0; opacity: 0.6; }
+        .gx-xvid-btnlar { display: flex; gap: 8px; margin-top: 8px; }
+        .gx-xvid-btn { flex: none; padding: 8px 13px; font-size: 13px; font-weight: 600; border-radius: 9px; cursor: pointer; border: 1px solid var(--border-color); background: var(--bg-btn-secondary); color: var(--text-primary); font-family: var(--font-family); display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s ease, border-color 0.15s ease; white-space: nowrap; }
+        .gx-xvid-btn svg { width: 15px; height: 15px; flex: none; }
+        .gx-xvid-btn:hover { border-color: var(--accent-color); }
+        .gx-xvid-btn.olustur { flex: 1; }
+        .gx-xvid-btn.sil { color: var(--danger-color); }
+        .gx-xvid-btn.sil:hover { border-color: var(--danger-color); background: rgba(244,33,46,0.08); }
         .gx-sifre-msg { font-size: 12.5px; min-height: 16px; margin: 3px 0 0; line-height: 1.4; }
         .gx-sifre-msg.err { color: var(--danger-color); }
         .gx-sifre-msg.ok { color: var(--success-color); }
@@ -2410,13 +2429,17 @@
                     </ul>
 
                     <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">4b · iPhone (iOS) için Kestirme ile X video indirme</div>
-                    <div style="margin: 0 0 4px;">iPhone'da Chrome eklentisi çalışmaz; X videolarını bir <b>Kestirme (Shortcut)</b> ile indirirsin. <b>Bir kez</b> kurarsın, sonra X uygulamasının <b>Paylaş</b> menüsünden kullanırsın. Sunucu, paylaştığın tweet bağlantısındaki videoyu bulup <b>doğrudan mp4</b> olarak verir.</div>
+                    <div style="margin: 0 0 4px;">iPhone'da Chrome eklentisi çalışmaz; X videolarını bir <b>Kestirme (Shortcut)</b> ile indirirsin. <b>Bir kez</b> kurarsın, sonra X uygulamasının <b>Paylaş</b> menüsünden kullanırsın. Sunucu, paylaştığın tweet bağlantısındaki videoyu bulup <b>doğrudan mp4</b> olarak verir. Anahtar <b>hesabına bağlıdır</b> ve en çok <b>3 cihazda</b> kullanılabilir.</div>
                     <div style="margin: 8px 0 3px; font-weight: 700; color: var(--text-primary);">Kurulum (yalnızca ilk kez)</div>
                     <ol style="padding-left: 20px; margin: 0 0 6px;">
                         <li><b>Kestirmeler</b> (Shortcuts) uygulamasını aç → sağ üstten <b>+</b> ile <b>yeni kestirme</b> oluştur.</li>
-                        <li>Bir <b>“Metin”</b> eylemi ekle ve içine şunu yaz (anahtarı kendininkiyle değiştir):<br>
-                            <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;url=</code><br>
-                            yazının <b>hemen sonuna</b>, değişken olarak <b>Kestirme Girdisi</b>'ni (<i>Shortcut Input</i> / paylaşılan bağlantı) ekle. <i><code>ANAHTAR</code> = sana özel kişisel anahtar: bu panelde sağ üst <b>profil → Şifre değiştir → “Kestirme anahtarı”</b> bölümünden <b>Oluştur</b> deyip <b>Kopyala</b> ile al. (Anahtar hesabına bağlıdır; paylaşma.)</i></li>
+                        <li><b>“Cihaz Ayrıntılarını Al”</b> (<i>Get Device Details</i>) eylemini ekle → ayrıntı olarak <b>“Cihaz Adı”</b>nı seç. <i>(Her cihaz kendi adını gönderir; sunucu 3-cihaz sınırını buna göre uygular.)</i></li>
+                        <li>Bir <b>“Metin”</b> eylemi ekle; içine şu parçaları <b>sırayla</b> diz (anahtarı kendininkiyle değiştir):
+                            <br>1) sabit metin: <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;dev=</code>
+                            <br>2) değişken: <b>Cihaz Adı</b> (önceki adımdan)
+                            <br>3) sabit metin: <code>&amp;url=</code>
+                            <br>4) değişken: <b>Kestirme Girdisi</b> (<i>Shortcut Input</i> / paylaşılan bağlantı)
+                            <br><i><code>ANAHTAR</code> = sana özel kişisel anahtar: panelde sağ üst <b>profil → Şifre değiştir → “Kestirme anahtarı”</b> → <b>Oluştur</b> + <b>Kopyala</b>. Anahtar hesabına bağlıdır, paylaşma. <code>&amp;url=</code> en <b>sonda</b> kalmalı.</i></li>
                         <li><b>“URL İçeriğini Al”</b> (<i>Get Contents of URL</i>) eylemini ekle → girdisi olarak bir önceki <b>Metin</b>'i seç. (Sunucu otomatik en iyi mp4'e yönlendirir; başka ayar gerekmez.)</li>
                         <li><b>“Fotoğraf Albümüne Kaydet”</b> (veya <b>“Dosyalara Kaydet”</b>) eylemini ekle → girdisi: bir önceki adımın çıktısı.</li>
                         <li>Üstteki <b>(i)</b> simgesine dokun → <b>“Paylaşım Sayfasında Göster”</b>i <b>aç</b> (tür olarak <b>URL</b> seçili kalsın). Kestirmeye ad ver (ör. <b>“X Video İndir”</b>) ve kaydet.</li>
@@ -2424,10 +2447,10 @@
                     <div style="margin: 8px 0 3px; font-weight: 700; color: var(--text-primary);">Kullanım</div>
                     <ul style="padding-left: 20px; margin: 0 0 6px;">
                         <li>X uygulamasında videolu gönderi → <b>Paylaş</b> → listeden <b>“X Video İndir”</b> kestirmesini seç → video <b>Fotoğraflar'a</b> iner.</li>
-                        <li><b>Alternatif (Safari):</b> tweet bağlantısını kopyala, şu adresi aç — video doğrudan açılır/iner:<br>
-                            <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;url=<i>&lt;tweet-bağlantısı&gt;</i></code></li>
+                        <li><b>Alternatif (Safari):</b> tweet bağlantısını kopyala, şu adresi aç — video doğrudan açılır/iner (<code>safari</code> bir cihaz adı sayılır):<br>
+                            <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;dev=safari&amp;url=<i>&lt;tweet-bağlantısı&gt;</i></code></li>
                         <li>Gönderide <b>birden çok video</b> varsa adresin sonuna <code>&amp;n=1</code> (2. video), <code>&amp;n=2</code> … ekleyerek seç (0 tabanlı).</li>
-                        <li><b>403 “yetkisiz”</b> görürsen anahtar yanlış/eksik ya da iptal edilmiştir (ör. video indirme iznin kapalı). Panelden (<b>Şifre değiştir → Kestirme anahtarı</b>) güncel anahtarını al; sorun sürerse yöneticiye danış.</li>
+                        <li><b>403</b> görürsen: anahtar yanlış/eksik olabilir, <b>Kestirme erişimin kapalı</b> olabilir ya da <b>3-cihaz sınırını</b> aşmış olabilirsin. Panelden (<b>Şifre değiştir → Kestirme anahtarı</b>) güncel anahtarını al; erişim/cihaz sınırı için <b>yöneticiden</b> açmasını veya cihazlarını sıfırlamasını iste.</li>
                     </ul>
 
                     <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">5 · Diğer web sitelerinden yakalama (sağ tık)</div>
@@ -2469,22 +2492,22 @@
                 <label>Mevcut parola<input type="password" id="gx-sifre-eski" autocomplete="current-password" spellcheck="false"></label>
                 <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
                 <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
-                <label class="gx-sifre-goster"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)">Şifreleri göster</label>
+                <label class="gx-sifre-goster"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)"><span class="kutu"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.4l3 3 6-6.6"/></svg></span>Şifreleri göster</label>
                 <div id="gx-sifre-secblok">
                     <div style="margin-top:6px;padding-top:12px;border-top:1px solid rgba(128,128,128,0.22);font-size:12.5px;opacity:0.8;font-weight:600;">Güvenlik sorusu (şifre kurtarma için)</div>
                     <label>Güvenlik sorusu<input type="text" id="gx-sifre-soru" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
                     <label>Güvenlik cevabı<input type="text" id="gx-sifre-cevap" placeholder="Değiştirmek için yeni cevap yazın" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
                 </div>
-                <div id="gx-sifre-xvidblok" style="margin-top:6px;padding-top:12px;border-top:1px solid rgba(128,128,128,0.22);">
-                    <div style="font-size:12.5px;opacity:0.8;font-weight:600;margin-bottom:2px;">Kestirme anahtarı (iPhone video indirme)</div>
-                    <div style="font-size:11.5px;opacity:0.62;line-height:1.5;margin-bottom:7px;">iOS Kestirmesi bu kişisel anahtarla çalışır (kurulum: Kurulum ve Kullanım Kılavuzu → 4b). Anahtarını kimseyle paylaşma; yenilersen eski kestirme çalışmaz.</div>
-                    <div style="display:flex;gap:7px;align-items:center;">
-                        <input type="text" id="gx-sifre-xvid" readonly placeholder="Henüz anahtar yok — “Oluştur” a bas" style="flex:1;font-family:ui-monospace,Menlo,monospace;font-size:12px;" onclick="try{this.select();}catch(e){}">
-                        <button type="button" class="gx-sifre-no" onclick="gxXvidKopya()" style="padding:7px 11px;white-space:nowrap;">Kopyala</button>
+                <div id="gx-sifre-xvidblok" class="gx-xvid-blok">
+                    <div class="gx-xvid-baslik">Kestirme anahtarı (iPhone video indirme)</div>
+                    <div class="gx-xvid-aciklama">iOS Kestirmesi bu kişisel anahtarla çalışır (kurulum: Kurulum ve Kullanım Kılavuzu → 4b). En çok 3 cihazda kullanılabilir; anahtarını kimseyle paylaşma, yenilersen eski kestirme çalışmaz.</div>
+                    <div class="gx-xvid-satir">
+                        <input type="text" id="gx-sifre-xvid" class="gx-xvid-key" readonly placeholder="Henüz anahtar yok — “Oluştur”a bas" onclick="try{this.select();}catch(e){}">
+                        <button type="button" class="gx-xvid-btn gx-xvid-kopya" onclick="gxXvidKopya()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="9" height="9" rx="1.8"/><path d="M4 13V5a1.8 1.8 0 0 1 1.8-1.8H13"/></svg>Kopyala</button>
                     </div>
-                    <div style="display:flex;gap:7px;margin-top:7px;">
-                        <button type="button" class="gx-sifre-no" onclick="gxXvidYenile()" style="flex:1;">Oluştur / Yenile</button>
-                        <button type="button" class="gx-sifre-no" onclick="gxXvidSil()" style="flex:1;">Sil</button>
+                    <div class="gx-xvid-btnlar">
+                        <button type="button" class="gx-xvid-btn olustur" onclick="gxXvidYenile()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 6.5A6 6 0 1 0 16 10"/><path d="M16 3.5V7h-3.5"/></svg>Oluştur / Yenile</button>
+                        <button type="button" class="gx-xvid-btn sil" onclick="gxXvidSil()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6"/></svg>Sil</button>
                     </div>
                 </div>
                 <div class="gx-sifre-msg" id="gx-sifre-msg"></div>

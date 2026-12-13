@@ -219,12 +219,18 @@ def _auth_db_init():
             pass
         # [EKLENTI SURUM] Kullanicinin KULLANDIGI eklenti surumu (panel bildirir) + en son gorulme zamani.
         # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
-        # [KESTIRME ANAHTARI] xvid_key = kullanicinin kisisel iOS-kestirme (video indirme) anahtari (opak token).
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT"):
+        # [KESTIRME ANAHTARI] xvid_key = kisisel iOS-kestirme anahtari (opak token); xvid_enabled = admin'in
+        # ayri 'Kestirme' ac/kapat bayragi (Video Indirme izninden BAGIMSIZ; varsayilan KAPALI -> admin acar).
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
                 pass
+        # [KESTIRME CIHAZ] Tek anahtar -> en cok 3 CIHAZ (kestirme 'dev' adini gonderir). Her (kullanici,dev)
+        # ciftini say; admin kac cihaz kullanildigini gorur, yeni 4. cihaz reddedilir.
+        db.execute("""CREATE TABLE IF NOT EXISTS xvid_devices(
+            username TEXT, dev TEXT, first_seen REAL, last_seen REAL, cnt INTEGER DEFAULT 0,
+            PRIMARY KEY(username, dev))""")
         db.commit()
 
 def _row_locked(row):
@@ -254,6 +260,8 @@ def _auth_user_dict(row):
         "locked": _row_locked(row),
         "ext_version": _row_val(row, "ext_version", ""),
         "ext_seen": _row_val(row, "ext_seen", None),
+        "xvid_enabled": bool(_row_val(row, "xvid_enabled", 0)),   # [KESTIRME] admin ac/kapat bayragi
+        "has_xvid_key": bool(_row_val(row, "xvid_key", "")),      # kullanici anahtar uretmis mi
         "created": row["created"], "last_seen": row["last_seen"],
     }
 
@@ -316,16 +324,19 @@ def _auth_get_xvid_key(username):
 
 def _auth_set_xvid_key(username):
     # [KESTIRME ANAHTARI] Yeni rastgele anahtar uret + sakla (eskisini aninda gecersiz kilar). Opak, URL-guvenli.
+    # Yenileme kayitli CIHAZLARI da sifirlar (temiz sayfa: cihazlar yeni anahtarla tekrar kaydolur).
     key = secrets.token_urlsafe(24)
     with _AUTH_LOCK:
         _auth_db().execute("UPDATE users SET xvid_key=? WHERE username=?", (key, username))
+        _auth_db().execute("DELETE FROM xvid_devices WHERE username=?", (username,))
         _auth_db().commit()
     return key
 
 def _auth_clear_xvid_key(username):
-    # [KESTIRME ANAHTARI] Anahtari sil -> o kullanicinin kestirmesi calismaz olur.
+    # [KESTIRME ANAHTARI] Anahtari sil + kayitli cihazlari temizle -> o kullanicinin kestirmesi calismaz olur.
     with _AUTH_LOCK:
         _auth_db().execute("UPDATE users SET xvid_key='' WHERE username=?", (username,))
+        _auth_db().execute("DELETE FROM xvid_devices WHERE username=?", (username,))
         _auth_db().commit()
 
 def _auth_user_by_xvid_key(key):
@@ -336,6 +347,56 @@ def _auth_user_by_xvid_key(key):
         return None
     with _AUTH_LOCK:
         return _auth_db().execute("SELECT * FROM users WHERE xvid_key=?", (key,)).fetchone()
+
+def _auth_set_xvid_enabled(username, enabled):
+    # [KESTIRME ANAHTARI] Admin 'Kestirme' ac/kapat (Video Indirme izninden bagimsiz). Kapali -> anahtar calismaz.
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET xvid_enabled=? WHERE username=?", (1 if enabled else 0, username))
+        _auth_db().commit()
+
+_XVID_CIHAZ_LIMIT = 3   # [KESTIRME CIHAZ] bir kullanicinin tek anahtarla kullanabilecegi en cok cihaz sayisi
+
+def _xvid_norm_dev(dev):
+    # [KESTIRME CIHAZ] Cihaz adini sadelestir (bas/son bosluk, ic bosluk tekle, <=60). Bos -> "(bilinmeyen)".
+    d = " ".join(str(dev or "").strip().split())[:60]
+    return d or "(bilinmeyen)"
+
+def _xvid_device_count(username):
+    with _AUTH_LOCK:
+        r = _auth_db().execute("SELECT COUNT(*) AS n FROM xvid_devices WHERE username=?", (username,)).fetchone()
+    return (r["n"] if r else 0) or 0
+
+def _xvid_device_list(username):
+    with _AUTH_LOCK:
+        rows = _auth_db().execute(
+            "SELECT dev,last_seen,cnt FROM xvid_devices WHERE username=? ORDER BY last_seen DESC", (username,)).fetchall()
+    return [{"dev": r["dev"], "last_seen": r["last_seen"], "cnt": r["cnt"]} for r in rows]
+
+def _xvid_reset_devices(username):
+    # [KESTIRME CIHAZ] Admin bir kullanicinin kayitli cihazlarini sifirlar (slot'lari serbest birakir).
+    with _AUTH_LOCK:
+        _auth_db().execute("DELETE FROM xvid_devices WHERE username=?", (username,))
+        _auth_db().commit()
+
+def _xvid_touch_device(username, dev):
+    # [KESTIRME CIHAZ] Cihazi kaydet/guncelle + limit uygula. Donus: (izin_var_mi, guncel_cihaz_sayisi).
+    # Bilinen cihaz -> daima izin (last_seen tazele). Yeni cihaz -> limit dolmussa RED, degilse ekle.
+    now = time.time()
+    dev = _xvid_norm_dev(dev)
+    with _AUTH_LOCK:
+        db = _auth_db()
+        row = db.execute("SELECT 1 FROM xvid_devices WHERE username=? AND dev=?", (username, dev)).fetchone()
+        if row:
+            db.execute("UPDATE xvid_devices SET last_seen=?, cnt=cnt+1 WHERE username=? AND dev=?", (now, username, dev))
+            db.commit()
+            n = db.execute("SELECT COUNT(*) AS n FROM xvid_devices WHERE username=?", (username,)).fetchone()["n"]
+            return True, n
+        n = db.execute("SELECT COUNT(*) AS n FROM xvid_devices WHERE username=?", (username,)).fetchone()["n"]
+        if n >= _XVID_CIHAZ_LIMIT:
+            return False, n
+        db.execute("INSERT INTO xvid_devices(username,dev,first_seen,last_seen,cnt) VALUES(?,?,?,?,1)", (username, dev, now, now))
+        db.commit()
+        return True, n + 1
 
 def _auth_verify(username, password):
     # NOT: kilit kontrolu BURADA YOK -> kilitli hesap giris YAPABILIR (parolasi dogruysa). Panel erisimi
@@ -380,7 +441,15 @@ def _auth_set_perms(username, extension, download, videox):
 def _auth_list_users():
     with _AUTH_LOCK:
         rows = _auth_db().execute("SELECT * FROM users ORDER BY created ASC").fetchall()
-    return [_auth_user_dict(r) for r in rows]
+    out = []
+    for r in rows:
+        d = _auth_user_dict(r)
+        # [KESTIRME CIHAZ] admin: kac cihazda kullaniliyor + cihaz listesi (ad/son-gorulme/sayi)
+        d["xvid_dev_count"] = _xvid_device_count(r["username"])
+        d["xvid_dev_limit"] = _XVID_CIHAZ_LIMIT
+        d["xvid_devices"] = _xvid_device_list(r["username"])
+        out.append(d)
+    return out
 
 def _auth_delete_user(username):
     with _AUTH_LOCK:
@@ -1201,6 +1270,9 @@ def api_auth_me():
         "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
         "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
         "xvid_key": _row_val(r, "xvid_key", "") or "",        # [KESTIRME ANAHTARI] sahibine kendi anahtari (panelde goster/kopyala)
+        "xvid_enabled": bool(_row_val(r, "xvid_enabled", 0)) or bool(r["is_admin"]),  # kestirme acik mi (admin daima)
+        "xvid_dev_count": _xvid_device_count(r["username"]),  # kac cihazda kullaniliyor
+        "xvid_dev_limit": _XVID_CIHAZ_LIMIT,
     })
     return jsonify(out)
 
@@ -1346,6 +1418,34 @@ def api_admin_perms():
     _auth_set_perms(target, bool(d.get('extension')), bool(d.get('download')), bool(d.get('videox')))
     return jsonify({"ok": True})
 
+@app.route('/api/admin/users/xvid', methods=['POST'])
+def api_admin_xvid():
+    # [KESTIRME ANAHTARI] Admin: kullanicinin 'Kestirme' erisimini ac/kapat (Video Indirme izninden BAGIMSIZ).
+    u = _auth_current()
+    if not u or not u["is_admin"]:
+        return jsonify({"ok": False}), 403
+    d = request.get_json(silent=True) or {}
+    _, target = _auth_ad_gecerli(d.get('username'))
+    if not _auth_get_user(target):
+        return jsonify({"ok": False, "error": "Kullanıcı yok."}), 404
+    if target == GX_ADMIN_KULLANICI:
+        return jsonify({"ok": False, "error": "Admin kestirmesi daima açık."}), 400
+    _auth_set_xvid_enabled(target, bool(d.get('enabled')))
+    return jsonify({"ok": True})
+
+@app.route('/api/admin/users/xvid-reset', methods=['POST'])
+def api_admin_xvid_reset():
+    # [KESTIRME CIHAZ] Admin: kullanicinin kayitli kestirme cihazlarini sifirla (3 slot'u serbest birak).
+    u = _auth_current()
+    if not u or not u["is_admin"]:
+        return jsonify({"ok": False}), 403
+    d = request.get_json(silent=True) or {}
+    _, target = _auth_ad_gecerli(d.get('username'))
+    if not _auth_get_user(target):
+        return jsonify({"ok": False, "error": "Kullanıcı yok."}), 404
+    _xvid_reset_devices(target)
+    return jsonify({"ok": True})
+
 @app.route('/api/admin/users/lock', methods=['POST'])
 def api_admin_lock():
     u = _auth_current()
@@ -1446,12 +1546,24 @@ def api_x_video():
     _yetkili = False
     if _k:
         _u = _auth_user_by_xvid_key(_k)
-        if _u is not None and not _row_locked(_u) and (bool(_u["is_admin"]) or bool(_row_val(_u, "p_dl", 0))):
-            _yetkili = True
-        elif _xv_tok and hmac.compare_digest(_k, str(_xv_tok)):
-            _yetkili = True   # owner master token (.env)
-    elif not _xv_tok:
-        _yetkili = True       # dev/geri-uyum: hic koruma tanimli degil
+        if _u is not None and not _row_locked(_u):
+            if bool(_u["is_admin"]):
+                _yetkili = True   # admin: sinirsiz (cihaz sayilmaz)
+            elif bool(_row_val(_u, "xvid_enabled", 0)):
+                # [KESTIRME CIHAZ] 'Kestirme' ACIK -> tek anahtar en cok 3 CIHAZ; kestirme 'dev' adini gonderir.
+                _ok, _cnt = _xvid_touch_device(_u["username"], request.args.get('dev'))
+                if _ok:
+                    _yetkili = True
+                else:
+                    rr = jsonify({"error": "Cihaz sınırı aşıldı (en fazla 3 cihaz). Yöneticiden cihaz sıfırlaması isteyin."})
+                    rr.headers["Access-Control-Allow-Origin"] = "*"
+                    return rr, 403
+        if (not _yetkili) and _xv_tok and hmac.compare_digest(_k, str(_xv_tok)):
+            _yetkili = True   # owner master token (.env) -> sahip/geri-uyum
+    if (not _yetkili) and (not GX_AUTH_ZORUNLU):
+        _yetkili = True       # YALNIZ dev (GX_AUTH_ZORUNLU=0): acik erisim. Uretimde (auth zorunlu) bu dal
+                              # CALISMAZ -> gecerli kisisel anahtar / master token / admin yoksa 403 (token
+                              # TANIMLI OLMASA BILE kapali; eski 'X_VIDEO_TOKEN yoksa acik' acigini kapatir).
     if not _yetkili:
         rr = jsonify({"error": "yetkisiz"})
         rr.headers["Access-Control-Allow-Origin"] = "*"

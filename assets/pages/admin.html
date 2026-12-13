@@ -68,6 +68,10 @@
   td.c,th.c{ text-align:center; }
   .u{ font-weight:600; color:var(--text-primary); }
   .na{ color:var(--text-secondary); opacity:.5; }
+  /* [KESTIRME] sutun: ac/kapat toggle + 'x/3 cihaz' rozeti */
+  .xvcell{ display:inline-flex; align-items:center; gap:8px; }
+  .xvdev{ font-size:11px; font-weight:700; color:var(--text-secondary); background:rgba(255,255,255,0.06); border-radius:6px; padding:2px 6px; cursor:default; white-space:nowrap; }
+  .xvdev.dolu{ color:#fff; background:var(--err); }
   .adm{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--accent); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   .lk{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--err); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   .ev{ font-weight:600; font-variant-numeric:tabular-nums; }
@@ -159,9 +163,9 @@
       <table id="tbl">
         <thead><tr>
           <th>Kullanıcı</th><th>Son görülme</th><th class="c">Kullandığı sürüm</th>
-          <th class="c">Eklenti</th><th class="c">Video İndirme</th><th class="c">VideoX</th><th class="c"></th>
+          <th class="c">Eklenti</th><th class="c">Video İndirme</th><th class="c">VideoX</th><th class="c">Kestirme</th><th class="c"></th>
         </tr></thead>
-        <tbody id="rows"><tr><td colspan="7" class="empty">Yükleniyor...</td></tr></tbody>
+        <tbody id="rows"><tr><td colspan="8" class="empty">Yükleniyor...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -202,6 +206,8 @@
   var IK_ACIK = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 5.7-1.3\"/></svg>";
   var IK_SIL = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6\"/></svg>";
   var IK_SIL_BUYUK = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 6h11\"/><path d=\"M8 6V4.5h4V6\"/><path d=\"M6 6l.7 10h6.6L14 6\"/><path d=\"M8.6 9v4M11.4 9v4\"/></svg>";
+  var IK_YENILE = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15.5 6.5A6 6 0 1 0 16 10\"/><path d=\"M16 3.5V7h-3.5\"/></svg>";
+  var IK_YENILE_BUYUK = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15.5 6.5A6 6 0 1 0 16 10\"/><path d=\"M16 3.5V7h-3.5\"/></svg>";
   // [UI ONAY MODAL] native confirm() yerine panel-UI onay modali (admin temasiyla). axOnay(opts)->Promise<bool>.
   var _axov=document.getElementById("axov"), _axhd=document.getElementById("axhd"), _axico=document.getElementById("axico"),
       _axttl=document.getElementById("axttl"), _axmsg=document.getElementById("axmsg"),
@@ -244,13 +250,25 @@
     var id = "sw_" + user + "_" + key;
     return "<label class=\"sw\"><input type=\"checkbox\" id=\"" + esc(id) + "\" data-u=\"" + esc(user) + "\" data-k=\"" + esc(key) + "\"" + (val?" checked":"") + (disabled?" disabled":"") + "><span class=\"sl\"></span></label>";
   }
+  function tarihKisa(ts){ if(!ts){ return "-"; } try{ return new Date(ts*1000).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); }catch(e){ return "-"; } }
+  // [KESTIRME] ayri toggle (data-xvid -> /api/admin/users/xvid) + 'x/3 cihaz' rozeti (title: cihaz adlari+son gorulme)
+  function xvidToggleHtml(user, enabled, disabled){
+    return "<label class=\"sw\"><input type=\"checkbox\" data-xvid=\"" + esc(user) + "\"" + (enabled?" checked":"") + (disabled?" disabled":"") + "><span class=\"sl\"></span></label>";
+  }
+  function xvidHucre(u, kilitli){
+    var c = (u.xvid_dev_count||0), lim = (u.xvid_dev_limit||3);
+    var devs = (u.xvid_devices||[]);
+    var ttl = devs.length ? devs.map(function(x){ return x.dev + " — " + tarihKisa(x.last_seen); }).join("\n") : "Henüz cihaz kaydı yok";
+    return "<div class=\"xvcell\">" + xvidToggleHtml(u.username, u.xvid_enabled, kilitli)
+      + "<span class=\"xvdev" + (c>=lim?" dolu":"") + "\" title=\"" + esc(ttl) + "\">" + c + "/" + lim + "</span></div>";
+  }
   function cek(){
     fetch("/api/admin/users",{credentials:"same-origin"})
       .then(function(r){ if(r.status===403){ throw new Error("yetkisiz"); } return r.json(); })
       .then(function(d){
         if(!d || !d.ok){ throw new Error("veri yok"); }
         NOW = d.now || (Date.now()/1000);
-        if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
+        if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"8\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
         var sonSurum = d.ext_latest_version || "";   // sunucudaki EN GUNCEL eklenti damgasi (surum·hash)
         var html = "";
         d.users.forEach(function(u){
@@ -265,13 +283,14 @@
             + "<td class=\"c\">" + toggleHtml(u.username,"extension", u.perms.extension, permDis) + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"download", u.perms.download, permDis) : "<span class=\"na\">—</span>") + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"videox", u.perms.videox, permDis) : "<span class=\"na\">—</span>") + "</td>"
+            + "<td class=\"c\">" + (adm ? "<span class=\"na\">—</span>" : xvidHucre(u, kilitli)) + "</td>"
             + "<td class=\"c\">" + (adm ? "<span class=\"na\">—</span>" : ("<button class=\"gear\" data-gear=\"" + esc(u.username) + "\" data-locked=\"" + (kilitli?"1":"0") + "\" title=\"İşlemler\" aria-label=\"İşlemler\">" + GEAR + "</button>")) + "</td>"
             + "</tr>";
         });
         rows.innerHTML = html;
       })
       .catch(function(e){
-        rows.innerHTML = "<tr><td colspan=\"7\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
+        rows.innerHTML = "<tr><td colspan=\"8\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
       });
   }
   // [EKLENTI SURUM] Admin satirinda kullanicinin KULLANDIGI eklenti surumu: "surum·hash" -> yalniz surum numarasi
@@ -300,7 +319,15 @@
       .then(function(j){ apBildir((j&&j.ok)?((locked?"Kilitlendi: ":"Kilit açıldı: ")+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); cek(); })
       .catch(function(){ apBildir("Bağlantı hatası.","err"); });
   }
+  function xvidAcKapat(user, enabled){
+    // [KESTIRME] Admin 'Kestirme' erisimini ac/kapat (Video Indirme izninden bagimsiz).
+    fetch("/api/admin/users/xvid",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user, enabled:enabled})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ apBildir((j&&j.ok)?((enabled?"Kestirme açıldı: ":"Kestirme kapatıldı: ")+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); })
+      .catch(function(){ apBildir("Bağlantı hatası.","err"); });
+  }
   rows.addEventListener("change", function(ev){ var t=ev.target; if(!t||!t.dataset){ return; }
+    if(t.dataset.xvid){ xvidAcKapat(t.dataset.xvid, t.checked); return; }   // [KESTIRME] ayri toggle
     if(t.dataset.u){ perm(t.dataset.u, t.dataset.k === "extension"); }   // [BAGIMLILIK] eklenti degisince tabloyu yeniden ciz (indirme/videox goster/gizle)
   });
   // [AYAR MENUSU] Kilit + Sil tek cark butonu altinda. Menu fixed konumlu, body'ye bagli (karttaki overflow kirpamaz).
@@ -316,6 +343,7 @@
     gmenu.setAttribute("data-locked", locked?"1":"0");
     gmenu.innerHTML =
         "<button type=\"button\" data-mact=\"lock\">" + (locked?IK_ACIK:IK_KILIT) + (locked?"Kilidi aç":"Kilitle") + "</button>"
+      + "<button type=\"button\" data-mact=\"xvreset\">" + IK_YENILE + "Kestirme cihazlarını sıfırla</button>"
       + "<div class=\"sep\"></div>"
       + "<button type=\"button\" class=\"sil\" data-mact=\"del\">" + IK_SIL + "Sil</button>";
     gmenu.hidden = false;
@@ -343,6 +371,16 @@
     var act = b.getAttribute("data-mact");
     gmenuKapat();
     if(act==="lock"){ kilitle(user, !locked); return; }
+    if(act==="xvreset"){
+      axOnay({ title:"Kestirme cihazlarını sıfırla", message:user + " kullanıcısının kayıtlı kestirme cihazları silinsin mi?\n3 cihaz slotu boşalır; cihazlar tekrar kullanınca yeniden kaydolur.", okText:"Sıfırla", cancelText:"Vazgeç", danger:false, icon:IK_YENILE_BUYUK }).then(function(ok){
+        if(!ok){ return; }
+        fetch("/api/admin/users/xvid-reset",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user})})
+          .then(function(r){ return r.json(); })
+          .then(function(j){ apBildir((j&&j.ok)?("Cihazlar sıfırlandı: "+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); cek(); })
+          .catch(function(){ apBildir("Bağlantı hatası.","err"); });
+      });
+      return;
+    }
     if(act==="del"){
       axOnay({ title:"Kullanıcıyı sil", message:user + " kullanıcısı silinsin mi?\nBu işlem geri alınamaz; kullanıcının oturumu da kapanır.", okText:"Sil", cancelText:"Vazgeç", danger:true, icon:IK_SIL_BUYUK }).then(function(ok){
         if(!ok){ return; }
