@@ -22959,7 +22959,8 @@ LOGIN_PAGE = r'''<!doctype html>
     color-scheme: dark;
   }
   *{ box-sizing:border-box; }
-  html,body{ height:100%; }
+  /* height:100% KALDIRILDI: mobilde gövdeyi buyuk-viewport yuksekligine zorlayip hayalet scroll yaratiyordu. Govde min-height:100dvh ile dinamik viewport'u doldurur; html'e taban rengi dvh desteksiz eski tarayici icin. */
+  html{ background-color:#15202b; }
   body{
     margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center;
     padding:24px max(16px, env(safe-area-inset-left)) 24px max(16px, env(safe-area-inset-right));
