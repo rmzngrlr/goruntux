@@ -3275,19 +3275,22 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 }, 1000);
             })();
 
-            // [ANLIK YEŞİL/KIRMIZI — MutationObserver] bridge.js data-x-rapor-installed="true" yazar yazmaz
-            // (yüklenince/enjekte edilince) VEYA "false" yazar yazmaz (orphan -> eklenti gitti), POLL BEKLEMEDEN
-            // refreshStatus tetikle -> kutu ANINDA yeşile/kırmızıya döner (sürüm toast'ı kadar hızlı). ping değil
-            // SADECE installed izlenir (ping 700ms'de değişir -> gereksiz tetik olmasın). refreshStatus zaten
-            // installed OTORİTE mantığıyla yeniden render eder.
+            // [ANLIK YEŞİL/KIRMIZI + SÜRÜM — MutationObserver] bridge.js data-x-rapor-installed="true" yazar yazmaz
+            // (yüklenince/enjekte edilince) VEYA "false" yazar yazmaz (orphan -> eklenti gitti) VEYA sürüm damgası
+            // data-x-rapor-version gelir gelmez (SW'den async, bağlanmadan ~100-200ms sonra), POLL BEKLEMEDEN
+            // refreshStatus tetikle. Böylece: (1) kutu ANINDA yeşile/kırmızıya (sürüm toast'ı kadar hızlı);
+            // (2) sürüm damgası gelince refreshStatus -> ext-report _surDeg ile ANINDA sunucuya bildirilir ->
+            // ADMIN panelde eklenti sürümü hızlı düşer. ping İZLENMEZ (700ms'de değişir -> gereksiz tetik).
             (function () {
                 try {
-                    var _son = document.documentElement.getAttribute('data-x-rapor-installed');
+                    var _sonI = document.documentElement.getAttribute('data-x-rapor-installed');
+                    var _sonV = document.documentElement.getAttribute('data-x-rapor-version');
                     var _obs = new MutationObserver(function () {
-                        var _y = document.documentElement.getAttribute('data-x-rapor-installed');
-                        if (_y !== _son) { _son = _y; if (typeof refreshStatus === 'function') refreshStatus(); }
+                        var _yi = document.documentElement.getAttribute('data-x-rapor-installed');
+                        var _yv = document.documentElement.getAttribute('data-x-rapor-version');
+                        if (_yi !== _sonI || _yv !== _sonV) { _sonI = _yi; _sonV = _yv; if (typeof refreshStatus === 'function') refreshStatus(); }
                     });
-                    _obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-x-rapor-installed'] });
+                    _obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-x-rapor-installed', 'data-x-rapor-version'] });
                 } catch (e) {}
             })();
 

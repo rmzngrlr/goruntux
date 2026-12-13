@@ -456,16 +456,17 @@
   // [SIFRE] Admin kendi parolasini /ayarlar sayfasindan degistirir (profil menusundeki disli -> /ayarlar);
   // eski admin-ici sifre modali KALDIRILDI (ana panel ile birebir ayni akis).
   cek();
-  // [CANLI] Admin tablo ~5sn'de otomatik tazelenir (F5 YOK): kullanici kaydi, izin/kilit, eklenti SURUMU + son
-  // gorulme anlik yansir. Etkilesim sirasinda (gear menu / sifre modali / onay diyalogu acik) re-render ATLANIR
-  // -> acik menu/secim bozulmaz.
+  // [CANLI] Admin tablo ~2sn'de otomatik tazelenir (F5 YOK): kullanici kaydi, izin/kilit, eklenti SURUMU + son
+  // gorulme hizli yansir (kullanici istegi "eklenti surumu aninda dussun"; panel tarafi ext-report'u observer ile
+  // surum damgasi gelir gelmez gonderir -> admin ~2sn'de gorur). Etkilesim sirasinda (gear menu / sifre modali /
+  // onay diyalogu acik) re-render ATLANIR -> acik menu/secim bozulmaz. (DB sorgusu hafif; tek admin icin ucuz.)
   setInterval(function(){
     try {
       var gm = document.getElementById("gmenu"); if(gm && !gm.hidden){ return; }
       if(document.querySelector(".axov.acik")){ return; }
       cek();
     } catch(e){}
-  }, 5000);
+  }, 2000);
 })();
 </script>
 </body>
