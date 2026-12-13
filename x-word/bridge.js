@@ -3,7 +3,8 @@
 // 1. Mark that the extension is installed
 document.documentElement.setAttribute('data-x-rapor-installed', 'true');
 
-// [HEARTBEAT] Eklenti CANLI oldugu surece her 1sn documentElement'e taze zaman damgasi (data-x-rapor-ping) yaz.
+// [HEARTBEAT] Eklenti CANLI oldugu surece her ~700ms documentElement'e taze zaman damgasi (data-x-rapor-ping) yaz.
+// (Panel bayatlama esigi 1.5sn -> 700ms araligi ~2 ping/pencere saglar: jitter'a karsi daha saglam, yanlis "yok" titremesi azalir.)
 // Content script HER http(s) sayfasinda calisir, MV3 service worker uykusundan BAGIMSIZDIR.
 // ⚠KRITIK (eski bug'in koku): eklenti KALDIRILINCA/KAPANINCA icerik script'i "orphan" olur ama JS baglami
 // (setInterval) SAYFA YENILENENE DEK CALISMAYA DEVAM EDER -> naif versiyon ping atmayi surdurup paneli
@@ -19,7 +20,7 @@ document.documentElement.setAttribute('data-x-rapor-installed', 'true');
     try { document.documentElement.setAttribute('data-x-rapor-ping', String(Date.now())); } catch (e) {}
   }
   xRaporPing();
-  try { setInterval(xRaporPing, 1000); } catch (e) {}
+  try { setInterval(xRaporPing, 700); } catch (e) {}
 })();
 
 // Sürüm damgası = "1.0·<içerik-hash>" -> background.js'ten iste (hash SW dosya erişimi gerektirir;
