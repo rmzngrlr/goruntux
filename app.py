@@ -378,6 +378,13 @@ def _xvid_reset_devices(username):
         _auth_db().execute("DELETE FROM xvid_devices WHERE username=?", (username,))
         _auth_db().commit()
 
+def _xvid_remove_device(username, dev):
+    # [KESTIRME CIHAZ] Kullanici KENDI tek bir kayitli cihazini kaldirir (o slot serbest kalir).
+    dev = _xvid_norm_dev(dev)
+    with _AUTH_LOCK:
+        _auth_db().execute("DELETE FROM xvid_devices WHERE username=? AND dev=?", (username, dev))
+        _auth_db().commit()
+
 def _xvid_touch_device(username, dev):
     # [KESTIRME CIHAZ] Cihazi kaydet/guncelle + limit uygula. Donus: (izin_var_mi, guncel_cihaz_sayisi).
     # Bilinen cihaz -> daima izin (last_seen tazele). Yeni cihaz -> limit dolmussa RED, degilse ekle.
@@ -1273,6 +1280,7 @@ def api_auth_me():
         "xvid_enabled": bool(_row_val(r, "xvid_enabled", 0)) or bool(r["is_admin"]),  # kestirme acik mi (admin daima)
         "xvid_dev_count": _xvid_device_count(r["username"]),  # kac cihazda kullaniliyor
         "xvid_dev_limit": _XVID_CIHAZ_LIMIT,
+        "xvid_devices": _xvid_device_list(r["username"]),     # [KESTIRME CIHAZ] sahibine kendi cihaz listesi (modal: listele+sil)
     })
     return jsonify(out)
 
@@ -1386,6 +1394,20 @@ def api_auth_xvid_key_clear():
     except Exception:
         return jsonify({"ok": False, "error": "Silinemedi, tekrar deneyin."}), 500
     return jsonify({"ok": True})
+
+@app.route('/api/auth/xvid-device/remove', methods=['POST'])
+def api_auth_xvid_device_remove():
+    # [KESTIRME CIHAZ] Oturumlu: kullanici KENDI kayitli cihazlarindan birini kaldirir (o slot serbest kalir).
+    r = _auth_current()
+    if not r:
+        return jsonify({"ok": False, "error": "Oturum bulunamadı, lütfen tekrar giriş yapın."}), 401
+    d = request.get_json(silent=True) or {}
+    dev = str(d.get('dev') or '')
+    if not dev.strip():
+        return jsonify({"ok": False, "error": "Cihaz belirtilmedi."}), 400
+    _xvid_remove_device(r["username"], dev)
+    return jsonify({"ok": True, "devices": _xvid_device_list(r["username"]),
+                    "count": _xvid_device_count(r["username"]), "limit": _XVID_CIHAZ_LIMIT})
 
 @app.route('/api/auth/ext-report', methods=['POST'])
 def api_auth_ext_report():
@@ -1535,14 +1557,14 @@ def get_tweet_oembed():
 
 @app.route('/api/x-video', methods=['GET'])
 def api_x_video():
-    # [TOKEN] Mobil uc gizli token ile korunur (env X_VIDEO_TOKEN). iOS Kestirme URL'sine
-    # &key=<token> eklenir. Token env'de yoksa aciktir (dev/geri-uyum).
-    # [KISIYE OZEL ANAHTAR] Oncelik: (1) kisisel anahtar -> hesap KILITSIZ + 'download' izni acik (veya admin);
-    # (2) owner master token (env X_VIDEO_TOKEN) -> sahip kullanimi/geri-uyum; (3) env token HIC yoksa acik (dev).
+    # [KISIYE OZEL ANAHTAR - TEK YOL] Mobil uc YALNIZ kisiye ozel anahtarla korunur. Paylasimli
+    # X_VIDEO_TOKEN (master token) geri-uyum yolu KALDIRILDI (kullanici karari: yalnizca kisisel
+    # anahtarlar gecerli). iOS Kestirme URL'sine &key=<kisisel anahtar>&dev=<cihaz adi> eklenir.
+    #   - kisisel anahtar -> hesap KILITSIZ + 'Kestirme' ACIK (veya admin); admin=sinirsiz, digeri EN COK 3 cihaz.
+    #   - baska hicbir yol YOK (dev kolayligi haric: GX_AUTH_ZORUNLU=0 iken acik; uretimde auth zorunlu -> anahtarsiz 403).
     # Boylece giris yapmamis / yetkisi olmayan / kilitli biri kestirmeyi KULLANAMAZ; admin panelden izni kaparsa
-    # ya da hesabi kilitler/silerse o kisinin anahtari ANINDA calismaz.
+    # ya da hesabi kilitler/silerse / anahtari silerse o kisinin kestirmesi ANINDA calismaz.
     _k = (request.args.get('key') or request.headers.get('X-GX-Key') or '').strip()
-    _xv_tok = os.environ.get("X_VIDEO_TOKEN")
     _yetkili = False
     if _k:
         _u = _auth_user_by_xvid_key(_k)
@@ -1558,12 +1580,9 @@ def api_x_video():
                     rr = jsonify({"error": "Cihaz sınırı aşıldı (en fazla 3 cihaz). Yöneticiden cihaz sıfırlaması isteyin."})
                     rr.headers["Access-Control-Allow-Origin"] = "*"
                     return rr, 403
-        if (not _yetkili) and _xv_tok and hmac.compare_digest(_k, str(_xv_tok)):
-            _yetkili = True   # owner master token (.env) -> sahip/geri-uyum
     if (not _yetkili) and (not GX_AUTH_ZORUNLU):
         _yetkili = True       # YALNIZ dev (GX_AUTH_ZORUNLU=0): acik erisim. Uretimde (auth zorunlu) bu dal
-                              # CALISMAZ -> gecerli kisisel anahtar / master token / admin yoksa 403 (token
-                              # TANIMLI OLMASA BILE kapali; eski 'X_VIDEO_TOKEN yoksa acik' acigini kapatir).
+                              # CALISMAZ -> gecerli kisisel anahtar / admin yoksa 403 (paylasimli token ARTIK YOK).
     if not _yetkili:
         rr = jsonify({"error": "yetkisiz"})
         rr.headers["Access-Control-Allow-Origin"] = "*"

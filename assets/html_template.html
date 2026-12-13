@@ -1141,6 +1141,16 @@
         .gx-xvid-btn:hover { border-color: var(--accent-color); }
         .gx-xvid-btn.sil { color: var(--danger-color); }
         .gx-xvid-btn.sil:hover { border-color: var(--danger-color); background: rgba(244,33,46,0.08); }
+        /* [KESTIRME CIHAZ] Anahtari kullanan cihaz listesi (modal): kullanici tek tek kaldirabilir. */
+        .gx-xvid-cihazlar { margin-top: 11px; }
+        .gx-xvid-cihaz-bas { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px; }
+        .gx-xvid-cihaz-bos { font-size: 11.5px; color: var(--text-secondary); opacity: 0.72; line-height: 1.5; }
+        .gx-xvid-cihaz { display: flex; align-items: center; gap: 9px; padding: 7px 10px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 9px; margin-bottom: 6px; }
+        .gx-xvid-cihaz-ad { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .gx-xvid-cihaz-tar { flex: none; font-size: 11px; color: var(--text-secondary); }
+        .gx-xvid-cihaz-sil { flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease; }
+        .gx-xvid-cihaz-sil svg { width: 14px; height: 14px; }
+        .gx-xvid-cihaz-sil:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(244,33,46,0.08); }
         .gx-sifre-msg { font-size: 12.5px; min-height: 16px; margin: 3px 0 0; line-height: 1.4; }
         .gx-sifre-msg.err { color: var(--danger-color); }
         .gx-sifre-msg.ok { color: var(--success-color); }
@@ -2506,6 +2516,7 @@
                         <button type="button" class="gx-xvid-btn olustur" onclick="gxXvidYenile()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 6.5A6 6 0 1 0 16 10"/><path d="M16 3.5V7h-3.5"/></svg>Oluştur / Yenile</button>
                         <button type="button" class="gx-xvid-btn sil" onclick="gxXvidSil()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6"/></svg>Sil</button>
                     </div>
+                    <div id="gx-xvid-cihazlar" class="gx-xvid-cihazlar"></div>
                 </div>
                 <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
             </div>
@@ -7596,11 +7607,21 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             // [TITREME FIX] Guvenlik blogunu ACILISTAN ONCE (senkron) __gxUser'dan ayarla: admin'de gizli basla.
             // Yoksa modal gorundukten SONRA async /api/auth/me gizliyor -> yukseklik dusup yeniden ortalaniyor -> sicrama.
             try { var sb0 = document.getElementById("gx-sifre-secblok"); if (sb0) sb0.hidden = !!(window.__gxUser && window.__gxUser.isAdmin); } catch (e) {}
+            // [KESTIRME CIHAZ] Cihaz kutusunu SENKRON yer-tutucuyla doldur (eski icerik yanmasin + yukseklik otursun);
+            // admin'de kesin not, digerinde "Yukleniyor" -> async /api/auth/me gercek listeyi koyar.
+            try {
+                var cb0 = document.getElementById("gx-xvid-cihazlar");
+                if (cb0) {
+                    if (window.__gxUser && window.__gxUser.isAdmin) { gxXvidCihazlariDoldur(null, 0, (window.__gxXvidLimit || 3), true); }
+                    else { cb0.innerHTML = "<div class=\"gx-xvid-cihaz-bas\">Kullanan cihazlar</div><div class=\"gx-xvid-cihaz-bos\">Yükleniyor…</div>"; }
+                }
+            } catch (e) {}
             try {
                 fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
                     try { if (d && d.loggedIn) { var si = document.getElementById("gx-sifre-soru"); if (si) si.value = d.sec_q || ""; } } catch (e) {}
                     try { var xi = document.getElementById("gx-sifre-xvid"); if (xi) xi.value = (d && d.xvid_key) ? d.xvid_key : ""; } catch (e) {}
                     try { var sb = document.getElementById("gx-sifre-secblok"); if (sb) sb.hidden = !!(d && d.isAdmin); } catch (e) {}
+                    try { gxXvidCihazlariDoldur(d && d.xvid_devices, d && d.xvid_dev_count, d && d.xvid_dev_limit, !!(d && d.isAdmin)); } catch (e) {}  // [KESTIRME CIHAZ] kullanan cihazlari listele
                 }).catch(function () {});
             } catch (e) {}
             // [SIFRE GOSTER] her acilista toggle KAPALI (parolalar gizli) basla.
@@ -7690,6 +7711,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 .then(function (res) {
                     if (res.ok && res.d && res.d.ok && res.d.key) {
                         try { var xi = document.getElementById("gx-sifre-xvid"); if (xi) { xi.value = res.d.key; xi.focus(); xi.select(); } } catch (e) {}
+                        try { gxXvidCihazlariDoldur([], 0, window.__gxXvidLimit || 3, !!(window.__gxUser && window.__gxUser.isAdmin)); } catch (e) {}  // yenileme cihazlari temizler
                         gxXvidMesaj("Yeni anahtar hazır. Kestirmene yapıştır.", true);
                         try { showToast("Kestirme anahtarı oluşturuldu.", "success"); } catch (e) {}
                     } else { gxXvidMesaj((res.d && res.d.error) ? res.d.error : "Anahtar üretilemedi.", false); }
@@ -7703,6 +7725,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 .then(function (res) {
                     if (res.ok && res.d && res.d.ok) {
                         try { var xi = document.getElementById("gx-sifre-xvid"); if (xi) xi.value = ""; } catch (e) {}
+                        try { gxXvidCihazlariDoldur([], 0, window.__gxXvidLimit || 3, !!(window.__gxUser && window.__gxUser.isAdmin)); } catch (e) {}  // anahtar silince cihazlar da gider
                         gxXvidMesaj("Anahtar silindi. Kestirme artık çalışmaz.", true);
                         try { showToast("Kestirme anahtarı silindi.", "success"); } catch (e) {}
                     } else { gxXvidMesaj((res.d && res.d.error) ? res.d.error : "Silinemedi.", false); }
@@ -7723,6 +7746,60 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     xi.focus(); xi.select(); document.execCommand("copy"); tamam();
                 }
             } catch (e) { gxXvidMesaj("Kopyalanamadı; elle seçip kopyala.", false); }
+        }
+        function gxXvidTarih(ts) {
+            if (!ts) return "";
+            try { return new Date(ts * 1000).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+            catch (e) { return ""; }
+        }
+        function gxXvidCihazlariDoldur(list, count, limit, admin) {
+            // [KESTIRME CIHAZ] Anahtari kullanan cihazlari modalda listele; her biri tek tek kaldirilabilir.
+            // DOM ile kurulur (textContent) -> cihaz adi kullanici-girdisi, XSS'e karsi guvenli.
+            var box = document.getElementById("gx-xvid-cihazlar");
+            if (!box) return;
+            try { window.__gxXvidLimit = limit || 3; } catch (e) {}
+            box.innerHTML = "";
+            if (admin) {
+                var na = document.createElement("div"); na.className = "gx-xvid-cihaz-bos";
+                na.textContent = "Yönetici olarak Kestirme sınırsız cihazda çalışır; cihaz listesi tutulmaz.";
+                box.appendChild(na);
+                return;
+            }
+            list = list || [];
+            var bas = document.createElement("div");
+            bas.className = "gx-xvid-cihaz-bas";
+            bas.textContent = "Kullanan cihazlar — " + (count || 0) + "/" + (limit || 3);
+            box.appendChild(bas);
+            if (!list.length) {
+                var bos = document.createElement("div");
+                bos.className = "gx-xvid-cihaz-bos";
+                bos.textContent = "Henüz cihaz yok — kestirmeyi bir cihazda kullanınca burada görünür.";
+                box.appendChild(bos);
+                return;
+            }
+            list.forEach(function (c) {
+                var row = document.createElement("div"); row.className = "gx-xvid-cihaz";
+                var ad = document.createElement("span"); ad.className = "gx-xvid-cihaz-ad"; ad.textContent = c.dev || "(bilinmeyen)"; ad.title = c.dev || "(bilinmeyen)";
+                var tar = document.createElement("span"); tar.className = "gx-xvid-cihaz-tar"; tar.textContent = gxXvidTarih(c.last_seen);
+                var sil = document.createElement("button"); sil.type = "button"; sil.className = "gx-xvid-cihaz-sil"; sil.title = "Bu cihazı kaldır"; sil.setAttribute("aria-label", "Bu cihazı kaldır");
+                sil.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6"/></svg>';
+                sil.addEventListener("click", function () { gxXvidCihazSil(c.dev); });
+                row.appendChild(ad); row.appendChild(tar); row.appendChild(sil);
+                box.appendChild(row);
+            });
+        }
+        function gxXvidCihazSil(dev) {
+            // [KESTIRME CIHAZ] Kullanici KENDI bir cihazini kaldirir (o slot serbest kalir). Oturumlu uc.
+            gxXvidMesaj("Cihaz kaldırılıyor...");
+            fetch("/api/auth/xvid-device/remove", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dev: dev }) })
+                .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                .then(function (res) {
+                    if (res.ok && res.d && res.d.ok) {
+                        gxXvidCihazlariDoldur(res.d.devices, res.d.count, res.d.limit, false);
+                        gxXvidMesaj("Cihaz kaldırıldı.", true);
+                        try { showToast("Cihaz kaldırıldı.", "success"); } catch (e) {}
+                    } else { gxXvidMesaj((res.d && res.d.error) ? res.d.error : "Kaldırılamadı.", false); }
+                }).catch(function () { gxXvidMesaj("Bağlantı hatası. Tekrar deneyin.", false); });
         }
         function gxKilitUygula(kilitli) {
             // [KILIT] Panel ici tam-ekran kilit overlay'ini ac/kapat. Sayfa YENILENMEZ (eklenti toggle gibi anlik):
