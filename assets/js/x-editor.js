@@ -250,18 +250,24 @@
       try { xTikSeciliSenkron(d.links || []); } catch (e) {}
       if (d.goto) {
         try {
-          // [TIK GOTO + EDITOR] "Rapor'matik'e git" ederken editor ACIKsa ustte kalip Rapor'matik'i
-          // maskeliyordu; kullanici editoru elle kapatinca (x = editor+havuz) accumulatedLinks sifirlanip
-          // liste BOS gorunuyordu. FIX: goto'da YALNIZ editoru (XE.kapat = "-" ile ayni; havuz+kuyruk
-          // korunur, rapor aktif + oto-kayitli kalir) kapat -> Rapor'matik gorunur + kuyruk sag.
-          // Bayrak x_tik_goto_edkapat='0' -> eski davranis (editor kapanmaz).
-          var _edKapat = true; try { _edKapat = (localStorage.getItem('x_tik_goto_edkapat') !== '0'); } catch (e) {}
-          var _edM = document.getElementById('editorModal');
-          if (_edKapat && _edM && _edM.classList.contains('active') && window.XEditor && typeof window.XEditor.kapat === 'function') {
-            try { window.XEditor.kapat(); } catch (e) {}
+          // [TIK GOTO] Editor ACIKsa editore DOKUNMA (kullanici karari): editor kapatma/kucultme YOK ->
+          // rapor verisi+gorunum hic bolunmez. Tiklenen kuyruk (accumulatedLinks) zaten hazir; xTikSeciliSenkron
+          // onizlemeyi de cizdi. Rapor-kapatmada bile tik-kuyrugu KORUNUR (bkz _raporuKapatImpl re-seed), yani
+          // "ben raporu kapatinca tikledigim Rapor'matik'te gorunur". Burada yalniz "N eklendi" bildirimi veririz.
+          // Editor KAPALIYSA normal davranis: Rapor'matik sekmesine gec + onizlemeyi tazele.
+          var _edM = document.getElementById("editorModal");
+          var _edAcik = !!(_edM && _edM.classList.contains("active"));
+          if (_edAcik) {
+            try {
+              var _n = (d.links || []).length;
+              if (_n && typeof window.showToast === "function") {
+                window.showToast(_n + " gönderi Rapor'matik listesine eklendi.", "success");
+              }
+            } catch (e) {}
+          } else {
+            if (typeof switchTab === "function") switchTab("tab-auto");
+            if (typeof updateLinksPreview === "function") updateLinksPreview();
           }
-          if (typeof switchTab === "function") switchTab('tab-auto');
-          if (typeof updateLinksPreview === "function") updateLinksPreview();   // kuyrugu garanti ciz (idempotent)
         } catch (e) {}
       }
     });

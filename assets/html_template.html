@@ -5803,7 +5803,13 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 window.__xEditorOverlay = { byLink: {}, style: null }; window.__xManualClusters = [];
                 try { if (window.XLocalImages && window.XLocalImages.clear) { await window.XLocalImages.clear(); } } catch (e) {}
                 try { if (window.XEditor) { window.XEditor.belge = { stil: {}, birimler: [] }; window.XEditor._dirty = false; if (window.XEditor.kapat) window.XEditor.kapat(true); } } catch (e) {}
-                window.accumulatedLinks = [];
+                // [TIK KUYRUK KORU] Rapor kapanirken accumulatedLinks i BOSALTMA; o an X te TIKLI olanlardan
+                // (window.xWidgetTikLinks; kapatmada sifirlanmaz) yeniden tohumla -> kullanici raporu kapatinca
+                // tikledikleri Rapormatik sekmesinde gorunur (kullanici karari). Tik yoksa [] (eski davranis).
+                // Basla dan sonra xWidgetTikLinks zaten [] dir -> tuketilen tikler geri gelmez.
+                // Bayrak x_rapor_kapat_tik_koru = "0" -> eski davranis (bos).
+                var _tikKoru = true; try { _tikKoru = (localStorage.getItem('x_rapor_kapat_tik_koru') !== '0'); } catch (e) {}
+                window.accumulatedLinks = (_tikKoru && Array.isArray(window.xWidgetTikLinks)) ? window.xWidgetTikLinks.slice() : [];
                 var inputEl = document.getElementById('tweet_links_input');
                 if (inputEl) { inputEl.value = ''; if (typeof updateLinksPreview === 'function') { updateLinksPreview(); } if (typeof autoResizeTextarea === 'function') { autoResizeTextarea(inputEl); } }
                 window.lastManuelListJson = null; window.__xPoolDirty = false;
