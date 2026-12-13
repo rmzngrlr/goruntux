@@ -4,11 +4,18 @@
 document.documentElement.setAttribute('data-x-rapor-installed', 'true');
 
 // [HEARTBEAT] Eklenti CANLI oldugu surece her 1sn documentElement'e taze zaman damgasi (data-x-rapor-ping) yaz.
-// Content script (bu dosya) HER http(s) sayfasinda calisir ve MV3 service worker uykusundan BAGIMSIZDIR;
-// yalnizca eklenti KALDIRILINCA/KAPANINCA durur. Panel bu damganin bayatlamasiyla (>2.5sn) eklentinin
-// gittigini ANINDA (sayfa yenilemeden) anlar -> durum kutusu kirmizi + sunucuya "gitti" bildirimi (admin "yok").
+// Content script HER http(s) sayfasinda calisir, MV3 service worker uykusundan BAGIMSIZDIR.
+// ⚠KRITIK (eski bug'in koku): eklenti KALDIRILINCA/KAPANINCA icerik script'i "orphan" olur ama JS baglami
+// (setInterval) SAYFA YENILENENE DEK CALISMAYA DEVAM EDER -> naif versiyon ping atmayi surdurup paneli
+// YANILTIR (yesil kalir, ancak F5'te duzelir). Orphan'da chrome.runtime.id UNDEFINED olur (ya da erisim throw).
+// COZUM: her ping'te canliligi DENETLE -> eklenti gittiyse ping'i GUNCELLEME (bayatlar) -> panel staleness'tan
+// (>2.5sn) ANINDA (sayfa yenilemeden) anlar: kutu kirmizi + sunucuya present:false (admin "yok").
 (function () {
+  function xEklentiCanli() {
+    try { return !!(chrome && chrome.runtime && chrome.runtime.id); } catch (e) { return false; }
+  }
   function xRaporPing() {
+    if (!xEklentiCanli()) return;   // orphan (eklenti gitti) -> ping bayatlasin, panel anlasin
     try { document.documentElement.setAttribute('data-x-rapor-ping', String(Date.now())); } catch (e) {}
   }
   xRaporPing();
