@@ -424,12 +424,17 @@ def _auth_touch(username):
     except Exception:
         pass
 
-def _auth_set_ext_version(username, version):
+def _auth_set_ext_version(username, version, present=True):
     # Panel, kullanicinin KULLANDIGI eklenti surumunu (data-x-rapor-version "surum·hash") bildirir -> admin gorur.
+    # present=False -> eklenti KALDIRILDI/kapandi (panel heartbeat bayatladi): surumu TEMIZLE ama ext_seen'i
+    # (son gorulme ani) KORU -> admin "yok" / "cevrimdisi (son: X)" gosterir.
     v = (version or "").strip()[:80]
     try:
         with _AUTH_LOCK:
-            _auth_db().execute("UPDATE users SET ext_version=?, ext_seen=? WHERE username=?", (v, time.time(), username))
+            if present:
+                _auth_db().execute("UPDATE users SET ext_version=?, ext_seen=? WHERE username=?", (v, time.time(), username))
+            else:
+                _auth_db().execute("UPDATE users SET ext_version='' WHERE username=?", (username,))
             _auth_db().commit()
     except Exception:
         pass
@@ -1195,7 +1200,10 @@ def login_page():
 
 @app.route('/admin', methods=['GET'])
 def admin_page():
-    return Response(ADMIN_PAGE, mimetype='text/html; charset=utf-8')
+    # [SURUM TOAST] __gxAppBuild (yuklenisteki CANLI kod surumu) enjekte -> admin sayfasi da deploy sonrasi
+    # "Yeni surum hazir" toast'i gosterir (panel X_APP_SURUM davranisiyla ayni). Onbellek user-agnostik.
+    html = ADMIN_PAGE.replace("</head>", "<script>window.__gxAppBuild=" + json.dumps(UYGULAMA_SURUMU) + ";</script></head>", 1)
+    return Response(html, mimetype='text/html; charset=utf-8')
 
 @app.route('/ayarlar', methods=['GET'])
 def ayarlar_page():
@@ -1212,7 +1220,7 @@ def ayarlar_page():
                                "perms": ud["perms"], "xvidOn": bool(ud.get("xvid_enabled", 0)) or bool(ud["is_admin"])})
         else:
             veri = '{"loggedIn":false}'
-        html = html.replace("</head>", "<script>window.__gxUser=" + veri + ";</script></head>", 1)
+        html = html.replace("</head>", "<script>window.__gxUser=" + veri + ";window.__gxAppBuild=" + json.dumps(UYGULAMA_SURUMU) + ";</script></head>", 1)
     except Exception:
         pass
     return Response(html, mimetype='text/html; charset=utf-8')
@@ -1437,7 +1445,8 @@ def api_auth_ext_report():
     if not r:
         return jsonify({"ok": False}), 401
     d = request.get_json(silent=True) or {}
-    _auth_set_ext_version(r["username"], str(d.get('version') or ''))
+    # present=False -> panel heartbeat'i (data-x-rapor-ping) bayatladi = eklenti gitti. Varsayilan True (geriye-uyum).
+    _auth_set_ext_version(r["username"], str(d.get('version') or ''), bool(d.get('present', True)))
     return jsonify({"ok": True})
 
 @app.route('/api/admin/users', methods=['GET'])
@@ -1445,7 +1454,7 @@ def api_admin_users():
     u = _auth_current()
     if not u or not u["is_admin"]:
         return jsonify({"ok": False}), 403
-    return jsonify({"ok": True, "users": _auth_list_users(), "now": time.time(), "ext_latest_version": EKLENTI_SURUMU})
+    return jsonify({"ok": True, "users": _auth_list_users(), "now": time.time(), "ext_latest_version": EKLENTI_SURUMU, "app_build": UYGULAMA_SURUMU})
 
 @app.route('/api/admin/users/perms', methods=['POST'])
 def api_admin_perms():

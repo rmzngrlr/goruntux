@@ -451,6 +451,23 @@
   }catch(e){}
   // [KILIT CANLI] Bagimsiz /ayarlar sayfasi panel gibi ~4sn auth yoklar: hesap kilitlenirse (admin) VEYA
   // oturum biterse HEMEN reload -> sunucu gate kilitte LOCKED_PAGE, oturumsuzda login servis eder (hemen kilitlenir).
+  // [SÜRÜM TOAST] Yüklü kod sürümü (window.__gxAppBuild) ile sunucunun CANLI app_build'i farklıysa -> yeni
+  // sürüm deploy edilmiş -> "Yeni sürüm hazır — yenileyin" toast'ı (tıkla=reload). Panel/admin ile aynı fikir.
+  var __gxSurumToastGosterildi = false;
+  function gxSurumKontrol(canli){
+    try{
+      var taban = (window.__gxAppBuild || "").toString();
+      canli = (canli || "").toString();
+      if(!taban || !canli || canli === taban || __gxSurumToastGosterildi){ return; }
+      __gxSurumToastGosterildi = true;
+      var t = document.createElement("div");
+      t.id = "gx-surum-toast"; t.title = "Yenilemek için tıklayın";
+      t.innerHTML = "<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"vertical-align:-2px;margin-right:7px\"><path d=\"M13.6 8a5.6 5.6 0 1 1-1.7-4\"/><path d=\"M13.6 2.4v3.2h-3.2\"/></svg>Yeni sürüm hazır — yenileyin";
+      t.style.cssText = "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;background:#1f6feb;color:#fff;padding:11px 18px;border-radius:12px;font:600 13px system-ui,-apple-system,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45);cursor:pointer;display:flex;align-items:center;";
+      t.onclick = function(){ try{ location.reload(); }catch(e){} };
+      document.body.appendChild(t);
+    }catch(e){}
+  }
   (function(){
     setInterval(function(){
       try{
@@ -459,7 +476,8 @@
           return r.json().then(function(d){
             // /api/auth/me PUBLIC: kilitte 200 + locked:true doner (403 degil). locked VEYA oturum-kaybi -> reload
             // -> sunucu gate kilitte LOCKED_PAGE, oturumsuzda login servis eder (hemen kilitlenir).
-            if(d && (d.locked || !d.loggedIn)){ location.reload(); }
+            if(d && (d.locked || !d.loggedIn)){ location.reload(); return; }
+            gxSurumKontrol(d && d.app_build);   // yeni sürüm deploy -> toast
           }).catch(function(){});
         }).catch(function(){});
       }catch(e){}

@@ -3259,6 +3259,22 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             refreshStatus();
             setInterval(refreshStatus, 1500);
 
+            // [ANLIK EKLENTI KALDIRMA NÖBETÇİSİ] bridge.js heartbeat (data-x-rapor-ping) ~1sn tazeler. Ayrı HIZLI
+            // nöbetçi (~1sn): kalp atışı GÖRÜLÜP sonra BAYATLAYINCA (>2.5sn) server poll'unu (1.5sn) BEKLEMEDEN
+            // refreshStatus tetikler -> kutu anında kırmızı + admin'e "gitti" bildirimi. Transition başına TEK sefer.
+            (function () {
+                var _hbGoruldu = false, _hbTetiklendi = false;
+                setInterval(function () {
+                    try {
+                        var p = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
+                        if (p > 0) {
+                            if (Date.now() - p < 2500) { _hbGoruldu = true; _hbTetiklendi = false; }
+                            else if (_hbGoruldu && !_hbTetiklendi) { _hbTetiklendi = true; if (typeof refreshStatus === 'function') refreshStatus(); }
+                        }
+                    } catch (e) {}
+                }, 1000);
+            })();
+
             // [VERİ KAYBI FİX — Katman 2] Oto-kayıt debounce penceresinde (~1.5-3sn) yazılan içerik, F5/kapanış
             // tüm zamanlayıcıları öldürdüğü için snapshot'a HİÇ ulaşmadan kaybolurdu (unload-flush YOKTU, #11/#12).
             // Sayfa gizlenince/kapanınca bekleyen oto-kaydı HEMEN flush et (overlay sayfa belleğinde dururken).
@@ -7754,9 +7770,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // göründükten sonra, tarama sürsün ya da SW uykuya dalsın, panel "bekleniyor"a DÜŞMEZ;
                 // yalnızca eklenti chrome://extensions'tan kaldırılıp sayfa yenilenince işaret kaybolur.
                 const extInstalled = document.documentElement.getAttribute('data-x-rapor-installed') === 'true';
-                // Bir kez "kurulu" gördüysek bu sayfa oturumu boyunca hazır kabul et (asla geri düşmesin).
-                if (extInstalled) { window.extReadySticky = true; }
-                const connected = window.extReadySticky || extInstalled || !!data.is_connected;
+                // [ANLIK KALDIRMA] bridge.js her 1sn data-x-rapor-ping tazeler (MV3 SW uykusundan BAĞIMSIZ).
+                // Ping VARSA otorite odur: taze(<2.5sn)=kurulu (sticky set), bayat=KALDIRILDI (sticky SIFIRLA ->
+                // anında kırmızı). Ping YOKSA (eski eklenti / henüz yazılmadı) -> eski sticky+installed davranışı (geriye-uyum).
+                var _extPing = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
+                var _extPingVar = _extPing > 0;
+                var _extCanli = _extPingVar ? ((Date.now() - _extPing) < 2500) : extInstalled;
+                if (_extCanli) { window.extReadySticky = true; }
+                else if (_extPingVar) { window.extReadySticky = false; }   // heartbeat durdu -> yapışkanı SIFIRLA
+                const connected = _extCanli || (!_extPingVar && (window.extReadySticky || !!data.is_connected));
                 window.extensionConnected = connected;
 
                 // --- Eklenti surum karsilastirmasi (kurulu vs sunucunun en guncel'i) ---
@@ -7773,16 +7795,31 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 window.extensionInstalledVersion = kuruluSurum;
                 window.extensionLatestVersion = sonSurum;
 
-                // [EKLENTI SURUM BILDIRIMI] Kullanicinin KULLANDIGI eklenti surumunu sunucuya bildir ->
-                // admin panelde "hangi kullanici hangi surum" gorunur. Yalniz DOLU + DEGISTIGINDE (spam yok).
+                // [EKLENTI VARLIK BILDIRIMI] Kullanicinin eklentisini sunucuya bildir -> admin panelde "hangi
+                // kullanici hangi surum / cevrimici mi" gorunur. BAGLIYKEN: surum degisince VEYA ~20sn'de bir
+                // (ext_seen taze kalsin -> admin "canli"). BAGLI DEGILKEN (heartbeat bayat -> connected=false):
+                // bir kez present:false -> sunucu surumu temizler, admin "yok" gosterir.
                 try {
-                    if (kuruluSurum && kuruluSurum !== window.__gxSonBildirilenSurum) {
-                        window.__gxSonBildirilenSurum = kuruluSurum;
+                    var _extSimdi = Date.now();
+                    if (connected) {
+                        var _surDeg = (kuruluSurum && kuruluSurum !== window.__gxSonBildirilenSurum);
+                        var _periyot = (!window.__gxSonExtRapor || (_extSimdi - window.__gxSonExtRapor) > 20000);
+                        if (kuruluSurum && (_surDeg || _periyot)) {
+                            window.__gxSonBildirilenSurum = kuruluSurum;
+                            window.__gxSonExtRapor = _extSimdi;
+                            window.__gxExtYoklukBildirildi = false;
+                            fetch('/api/auth/ext-report', {
+                                method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+                                body: JSON.stringify({ version: kuruluSurum, present: true })
+                            }).catch(function () {});
+                        }
+                    } else if (!window.__gxExtYoklukBildirildi) {
+                        // Eklenti gitti (heartbeat bayat) -> admin'e BIR KEZ "yok" bildir (present:false).
+                        window.__gxExtYoklukBildirildi = true;
+                        window.__gxSonBildirilenSurum = '';
                         fetch('/api/auth/ext-report', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            credentials: 'same-origin',
-                            body: JSON.stringify({ version: kuruluSurum })
+                            method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+                            body: JSON.stringify({ version: '', present: false })
                         }).catch(function () {});
                     }
                 } catch (_eSurBildir) {}

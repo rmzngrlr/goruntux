@@ -3,6 +3,18 @@
 // 1. Mark that the extension is installed
 document.documentElement.setAttribute('data-x-rapor-installed', 'true');
 
+// [HEARTBEAT] Eklenti CANLI oldugu surece her 1sn documentElement'e taze zaman damgasi (data-x-rapor-ping) yaz.
+// Content script (bu dosya) HER http(s) sayfasinda calisir ve MV3 service worker uykusundan BAGIMSIZDIR;
+// yalnizca eklenti KALDIRILINCA/KAPANINCA durur. Panel bu damganin bayatlamasiyla (>2.5sn) eklentinin
+// gittigini ANINDA (sayfa yenilemeden) anlar -> durum kutusu kirmizi + sunucuya "gitti" bildirimi (admin "yok").
+(function () {
+  function xRaporPing() {
+    try { document.documentElement.setAttribute('data-x-rapor-ping', String(Date.now())); } catch (e) {}
+  }
+  xRaporPing();
+  try { setInterval(xRaporPing, 1000); } catch (e) {}
+})();
+
 // Sürüm damgası = "1.0·<içerik-hash>" -> background.js'ten iste (hash SW dosya erişimi gerektirir;
 // content script getManifest ile sadece "1.0"ı bilir). SENKRON "1.0" yazımı KALDIRILDI: hash'siz "1.0"
 // sunucunun "1.0·hash"i ile bir an FARKLI görünüp yanıltıcı "güncelle" flaşına yol açıyordu. Damga

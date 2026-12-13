@@ -262,12 +262,30 @@
     return "<div class=\"xvcell\">" + xvidToggleHtml(u.username, u.xvid_enabled, kilitli)
       + "<span class=\"xvdev" + (c>=lim?" dolu":"") + "\" title=\"" + esc(ttl) + "\">" + c + "/" + lim + "</span></div>";
   }
+  // [SÜRÜM TOAST] Yüklü kod sürümü (window.__gxAppBuild) ile sunucunun CANLI app_build'i farklıysa -> yeni
+  // sürüm deploy edilmiş -> "Yeni sürüm hazır — yenileyin" toast'ı (tıkla=reload). Panel X_APP_SURUM ile aynı fikir.
+  var __gxSurumToastGosterildi = false;
+  function gxSurumKontrol(canli){
+    try{
+      var taban = (window.__gxAppBuild || "").toString();
+      canli = (canli || "").toString();
+      if(!taban || !canli || canli === taban || __gxSurumToastGosterildi){ return; }
+      __gxSurumToastGosterildi = true;
+      var t = document.createElement("div");
+      t.id = "gx-surum-toast"; t.title = "Yenilemek için tıklayın";
+      t.innerHTML = "<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"vertical-align:-2px;margin-right:7px\"><path d=\"M13.6 8a5.6 5.6 0 1 1-1.7-4\"/><path d=\"M13.6 2.4v3.2h-3.2\"/></svg>Yeni sürüm hazır — yenileyin";
+      t.style.cssText = "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;background:#1f6feb;color:#fff;padding:11px 18px;border-radius:12px;font:600 13px system-ui,-apple-system,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45);cursor:pointer;display:flex;align-items:center;";
+      t.onclick = function(){ try{ location.reload(); }catch(e){} };
+      document.body.appendChild(t);
+    }catch(e){}
+  }
   function cek(){
     fetch("/api/admin/users",{credentials:"same-origin"})
       .then(function(r){ if(r.status===403){ throw new Error("yetkisiz"); } return r.json(); })
       .then(function(d){
         if(!d || !d.ok){ throw new Error("veri yok"); }
         NOW = d.now || (Date.now()/1000);
+        gxSurumKontrol(d.app_build);
         if(!d.users || !d.users.length){ rows.innerHTML = "<tr><td colspan=\"8\" class=\"empty\">Henüz kullanıcı yok.</td></tr>"; return; }
         var sonSurum = d.ext_latest_version || "";   // sunucudaki EN GUNCEL eklenti damgasi (surum·hash)
         var html = "";
@@ -297,10 +315,18 @@
   // gosterilir + guncel/eski rozeti (tam-string sunucu damgasiyla kiyas). Hic bildirilmedi -> "yok".
   function eklentiSurum(u, sonSurum){
     var v = (u.ext_version || "").trim();
-    if(!v){ return "<span class=\"na\" title=\"Bu kullanıcı panelinde eklentisini henüz göstermedi\">yok</span>"; }
+    if(!v){ return "<span class=\"na\" title=\"Bu kullanıcı panelinde eklentisi aktif değil (kaldırıldı/kapalı ya da hiç göstermedi)\">yok</span>"; }
     var man = v.split("·")[0];   // "11.2·abc" -> "11.2"
-    var guncel = !!(sonSurum && v === sonSurum);
     var ttl = "Eklenti en son görülme: " + sonGorulme(u.ext_seen);
+    // [ÇEVRIMDIŞI] Panel bağlıyken ~20sn'de bir ext_seen'i tazeler (heartbeat). ext_seen > 60sn bayatsa panel
+    // artık bildirmiyor (sekme kapalı / bağlantı koptu) -> sürüm dolu olsa bile "çevrimdışı". (Eklenti panel
+    // AÇIKKEN kaldırılırsa panel present:false bildirir -> ext_version boşalır -> yukarıda "yok".)
+    var cevrimdisi = (u.ext_seen && (NOW - u.ext_seen) > 60);
+    if(cevrimdisi){
+      return "<span class=\"ev\" title=\"" + esc(ttl) + "\">" + esc(man) + "</span>"
+        + " <span class=\"evb eski\" title=\"Panel artık bildirmiyor (sekme kapalı olabilir)\">çevrimdışı</span>";
+    }
+    var guncel = !!(sonSurum && v === sonSurum);
     return "<span class=\"ev\" title=\"" + esc(ttl) + "\">" + esc(man) + "</span>"
       + " <span class=\"evb " + (guncel?"ok":"eski") + "\">" + (guncel?"güncel":"eski") + "</span>";
   }
