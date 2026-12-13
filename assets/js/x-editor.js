@@ -248,7 +248,22 @@
       var d = ev.data;
       if (!d || d.type !== "X_RAPOR_SECILEN_LINKLER") return;
       try { xTikSeciliSenkron(d.links || []); } catch (e) {}
-      if (d.goto) { try { if (typeof switchTab === "function") switchTab('tab-auto'); } catch (e) {} }
+      if (d.goto) {
+        try {
+          // [TIK GOTO + EDITOR] "Rapor'matik'e git" ederken editor ACIKsa ustte kalip Rapor'matik'i
+          // maskeliyordu; kullanici editoru elle kapatinca (x = editor+havuz) accumulatedLinks sifirlanip
+          // liste BOS gorunuyordu. FIX: goto'da YALNIZ editoru (XE.kapat = "-" ile ayni; havuz+kuyruk
+          // korunur, rapor aktif + oto-kayitli kalir) kapat -> Rapor'matik gorunur + kuyruk sag.
+          // Bayrak x_tik_goto_edkapat='0' -> eski davranis (editor kapanmaz).
+          var _edKapat = true; try { _edKapat = (localStorage.getItem('x_tik_goto_edkapat') !== '0'); } catch (e) {}
+          var _edM = document.getElementById('editorModal');
+          if (_edKapat && _edM && _edM.classList.contains('active') && window.XEditor && typeof window.XEditor.kapat === 'function') {
+            try { window.XEditor.kapat(); } catch (e) {}
+          }
+          if (typeof switchTab === "function") switchTab('tab-auto');
+          if (typeof updateLinksPreview === "function") updateLinksPreview();   // kuyrugu garanti ciz (idempotent)
+        } catch (e) {}
+      }
     });
   } catch (e) {}
   function xTikSeciliSenkron(yeni) {
