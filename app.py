@@ -461,8 +461,20 @@ def _auth_gate():
     if p == "/admin" or p.startswith("/api/admin/"):
         if not user:
             return _auth_login_redirect() if p == "/admin" else (jsonify({"error": "giris gerekli"}), 401)
-        if _row_locked(user) or not user["is_admin"]:
-            return ("Yetkisiz", 403)
+        # Kilitli: API -> JSON 403; /admin sayfasi -> tam-ekran kilit bildirimi (admin de olsa).
+        if _row_locked(user):
+            if p.startswith("/api/"):
+                return jsonify({"error": "Hesabınız kilitli.", "locked": True, "loggedIn": True}), 403
+            return Response(LOCKED_PAGE, mimetype="text/html")
+        # Admin degil: API -> JSON 403; /admin sayfasi -> kilit ekrani tarzinda sik "erisim yok" sayfasi.
+        if not user["is_admin"]:
+            if p.startswith("/api/"):
+                return (jsonify({"error": "Yetkisiz"}), 403)
+            return Response(_erisim_yok_sayfa(
+                "Bu sayfaya erişim izniniz yok.",
+                "Yönetim paneline yalnızca yöneticiler erişebilir.",
+                "Yetkisiz erişim"
+            ), mimetype="text/html", status=403)
         return None
     if user:
         # [KILIT] Kilitli hesap girisli kalir ama panele/SPA'ya GIREMEZ: sayfa istegi -> tam-ekran kilit
@@ -13424,6 +13436,16 @@ VIDEOX_TRANSFORM_JS = r'''
 
 @app.route('/videox', methods=['GET'])
 def videox_sayfa():
+    # [VIDEOX IZIN] Gate zaten giris+kilit kontrolunu yapti; burada yalniz videox izni (p_vx) sart.
+    # Izin yoksa (admin muaf) -> kilit ekrani tarzinda sik "erisim yok" sayfasi + GörüntüX'e dön.
+    if GX_AUTH_ZORUNLU:
+        u = _auth_current()
+        if u is not None and not u["is_admin"] and not _row_val(u, "p_vx", 0):
+            return Response(_erisim_yok_sayfa(
+                "Bu sayfaya erişim izniniz yok.",
+                "VideoX'i kullanma yetkiniz bulunmuyor. Erişim için yöneticinizle iletişime geçebilirsiniz.",
+                "Erişim izni yok"
+            ), mimetype="text/html", status=403)
     return _main_page(True)
 
 @app.route('/videox-transform.js', methods=['GET'])
@@ -23232,12 +23254,75 @@ LOCKED_PAGE = r'''<!doctype html>
 </html>
 '''
 
+# ===================== ERISIM YOK (yetkisiz) sayfasi =====================
+# Kilit ekrani (LOCKED_PAGE) tarzinda sik, ortali, scroll'suz "erisim izniniz yok" sayfasi + "GörüntüX'e dön"
+# butonu (-> /). Kullanimlar: (1) videox izni olmayan kullanici /videox'u acinca, (2) admin olmayan kullanici /admin'e.
+# Mobil-scroll guvenli: html,body{height:100%} YOK (login'deki hayalet-scroll'un ayni koku); govde min-height:100dvh.
+_ERISIM_YOK_SABLON = r'''<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GörüntüX — Erişim yok</title>
+<style>
+  *{ box-sizing:border-box; }
+  html{ background-color:#15202b; }
+  body{
+    margin:0; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:22px; text-align:center; color:#ffffff;
+    padding:28px max(18px, env(safe-area-inset-left)) 28px max(18px, env(safe-area-inset-right));
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background-color:#15202b;
+    background-image:
+      radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.12) 0%, transparent 60%),
+      radial-gradient(900px 640px at 100% 0%, rgba(243,33,46,0.08) 0%, transparent 55%),
+      linear-gradient(180deg, #15202b 0%, #0e1621 100%);
+    background-attachment:fixed; background-repeat:no-repeat;
+  }
+  .logo{ width:76px; height:76px; display:block; filter:drop-shadow(0 8px 24px rgba(29,155,240,0.35)); }
+  h1{ margin:0; font-size:clamp(2rem, 8vw, 2.6rem); font-weight:800; letter-spacing:-0.025em; }
+  .box{ display:flex; flex-direction:column; align-items:center; gap:14px; max-width:460px; }
+  .badge{ display:inline-flex; align-items:center; gap:9px; padding:9px 16px; border-radius:99px;
+          background:rgba(243,33,46,0.14); border:1px solid rgba(243,33,46,0.42); color:#ff5a63;
+          font-weight:700; font-size:14px; letter-spacing:.01em; }
+  .badge svg{ width:17px; height:17px; }
+  .info{ margin:0; font-size:17px; font-weight:700; color:#ffffff; }
+  .sub{ margin:0; font-size:14px; color:#8899a6; }
+  .don{ margin-top:6px; display:inline-flex; align-items:center; gap:8px; padding:12px 24px; border-radius:12px;
+        border:0; background:#1d9bf0; color:#ffffff; font-weight:700; font-size:14px; font-family:inherit;
+        text-decoration:none; cursor:pointer; transition:opacity .15s ease; }
+  .don:hover{ opacity:.9; }
+  .don svg{ width:17px; height:17px; }
+</style>
+</head>
+<body>
+  <svg class="logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 12V9.5H12"/><path d="M20 9.5h2.5V12"/><path d="M22.5 20v2.5H20"/><path d="M12 22.5H9.5V20"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>
+  <h1>GörüntüX</h1>
+  <div class="box">
+    <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>__BADGE__</div>
+    <p class="info">__BASLIK__</p>
+    <p class="sub">__ACIKLAMA__</p>
+    <a class="don" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 5 5 12 12 19"/></svg>GörüntüX'e dön</a>
+  </div>
+</body>
+</html>
+'''
+
+def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok"):
+    h = _ERISIM_YOK_SABLON
+    h = h.replace("__BADGE__", badge)
+    h = h.replace("__BASLIK__", baslik)
+    h = h.replace("__ACIKLAMA__", aciklama)
+    return h
+
 ADMIN_PAGE = r'''<!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GörüntüX — Yönetim</title>
+<!-- Sekme ikonu: mavili GörüntüX ikonu + sag-alt amber admin kalkani rozeti (yonetim sekmesi ayirt edici). -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d9bf0'/%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 12V9h3'/%3E%3Cpath d='M20 9h3v3'/%3E%3Cpath d='M23 20v3h-3'/%3E%3Cpath d='M12 23H9v-3'/%3E%3Cpath d='M13 13l6 6M19 13l-6 6'/%3E%3C/g%3E%3Ccircle cx='23.5' cy='23.5' r='8.4' fill='%23f59e0b' stroke='%230a0e17' stroke-width='1.3'/%3E%3Cpath d='M23.5 19.3 L27 20.7 V23.5 C27 25.9 25.4 27.3 23.5 28.1 C21.6 27.3 20 25.9 20 23.5 V20.7 Z' fill='%23ffffff'/%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
