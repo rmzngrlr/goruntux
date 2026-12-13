@@ -103,7 +103,7 @@
 </head>
 <body>
   <div class="wrap">
-    <a href="/" class="hback"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l-5 5 5 5"/></svg>Panele dön</a>
+    <a href="/" class="hback" id="hback"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l-5 5 5 5"/></svg>Panele dön</a>
     <header class="hhead">
       <span class="hhead-ico"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10"/><path d="M6 9.5l4 3.5 4-3.5"/><path d="M4.5 16.5h11"/></svg></span>
       <div>
@@ -428,6 +428,24 @@
       try{ var sk = document.querySelector('.hsec[data-sec="kestirme"]'); if(sk && !sk.hidden){ hSecGoster("guvenlik"); } }catch(e){}
     }
   }
+  // [PANELE DÖN] "Önceki sayfaya dön" davranışı: /ayarlar panelden de admin'den de açılabilir -> her zaman '/'
+  // yerine GELİNEN sayfaya dön. Sekme nav'ı replaceState kullanır (geçmişe push YOK) -> history.back() güvenle
+  // önceki SAYFAYA gider (sekme değişimine takılmaz). Güvenlik: yalnız aynı-site + /ayarlar-DIŞI referrer varsa
+  // geri git; yoksa (doğrudan açılış / dış site / geçmiş yok) panele (/) düş. href="/" JS'siz fallback kalır.
+  (function(){
+    var hb = document.getElementById("hback");
+    if(!hb) return;
+    hb.addEventListener("click", function(ev){
+      ev.preventDefault();
+      try{
+        var ref = document.referrer || "";
+        var ayniSite = ref.indexOf(location.origin) === 0;
+        var refYol = ayniSite ? ref.slice(location.origin.length).split(/[?#]/)[0] : "";
+        if(window.history.length > 1 && ayniSite && refYol !== "/ayarlar"){ window.history.back(); }
+        else{ window.location.href = "/"; }
+      }catch(e){ window.location.href = "/"; }
+    });
+  })();
   // [ILK GORUNUM] senkron __gxUser gate + hash'e gore baslangic sekmesi
   (function(){
     var on = !!(window.__gxUser && window.__gxUser.xvidOn);
