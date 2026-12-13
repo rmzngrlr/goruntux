@@ -1110,6 +1110,13 @@
         /* Nav marka ikonu kalkan/cikis ile AYNI boyut (17px, .gx-prof-item svg'den miras). Dolu kare
            kalkip line-mark olunca ayri buyutme (eski 19/20px) gereksiz -> uc ikon ayni boyut. */
         .gx-prof-item.gx-videox:hover, .gx-prof-item.gx-goruntux:hover { background: rgba(255,255,255,0.1); }
+        /* [VIDEOX MOBIL] Mobilde (+mobil PWA) eklenti yok -> VideoX'e geçiş anlamsız: profil kartındaki VideoX linkini + ayracını gizle. Reveal JS inline display yazar -> !important ezer. (#gx-prof-videox yalnız GörüntüX panelinde var.) */
+        html.x-mobile #gx-prof-videox, html.x-mobile #gx-prof-sep { display: none !important; }
+        /* [VIDEOX MOBIL] /videox link'le mobilde açılırsa (izinli kullanıcı) tam-ekran "Masaüstü Gerekli" (Rapor'matik auto-mobile-block gibi). #vx-mobile-block YALNIZ video_mode'da render edilir; yalnız html.x-mobile'da görünür. */
+        #vx-mobile-block { display: none; }
+        html.x-mobile #vx-mobile-block { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: fixed; inset: 0; z-index: 2147483000; padding: 40px 24px; background: var(--bg-primary); }
+        #vx-mobile-block .vx-mobil-don { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 10px 20px; border-radius: 999px; background: var(--bg-input); color: var(--text-primary); border: 1px solid var(--border-color); font-size: 14px; font-weight: 600; text-decoration: none; }
+        #vx-mobile-block .vx-mobil-don:hover { background: var(--bg-card); }
         .gx-prof-item.gx-cikis { color: var(--danger-color); }
         .gx-prof-item.gx-cikis:hover { background: var(--danger-glow); }
         /* [KILIT OVERLAY] Panel icinde tam-ekran kilit bildirimi (LOCKED_PAGE ile AYNI gorunum). DAIMA dark.
@@ -1565,6 +1572,15 @@
 <body>
     <!-- [FLASH ONLE 2] Tam-reload geri-yukleme OPAK ortusu. CSS yalniz html.x-ed-restore-alt iken gosterir (alt-editor restore); normalde display:none. -->
     <div id="x-ed-cover"></div>
+    {% if video_mode %}<!-- [VIDEOX MOBIL] VideoX tarayıcı eklentisi gerektirir; mobil cihazda çalışmaz -> link'le açılırsa tam-ekran "Masaüstü Gerekli" uyarısı (yalnız html.x-mobile'da görünür; CSS #vx-mobile-block). Rapor'matik auto-mobile-block ile aynı üslup. -->
+    <div id="vx-mobile-block">
+        <div style="font-size:66px; line-height:1; margin-bottom:22px;">💻</div>
+        <h3 style="font-size:22px; font-weight:700; color:var(--text-primary); margin:0 0 16px;">Masaüstü Bilgisayar Gerekli</h3>
+        <p style="max-width:470px; margin:0 auto 20px; font-size:14px; line-height:1.75; color:var(--text-secondary);">
+            <b>VideoX</b>'in video yakalama ve indirme işlemleri bir <b>tarayıcı eklentisine</b> ihtiyaç duyar. Mobil cihazlar eklenti desteğine sahip olmadığından, VideoX'i yalnızca bilgisayarınızdaki bir masaüstü tarayıcıdan (Chrome, Edge, Brave vb.) kullanabilirsiniz.
+        </p>
+        <a href="/" class="vx-mobil-don">← GörüntüX'e dön</a>
+    </div>{% endif %}
     <!-- Mobil tespiti: <html>'e x-mobile sınıfı ekle (UA; iPadOS 'masaüstü' UA -> dokunmatik+Mac kalıbı).
          Body'den ÖNCE çalışır -> CSS anında uygular, FLASH olmaz. YALNIZ Otomatik(eklenti) sekmesini etkiler. -->
     <script>(function(){try{var ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile|BlackBerry|webOS/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints&&navigator.maxTouchPoints>1)){document.documentElement.classList.add('x-mobile');}}catch(e){}})();</script>
