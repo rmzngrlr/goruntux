@@ -1293,14 +1293,27 @@ EKLENTI_SURUMU = (_ES_MANIFEST + "·" + _EH_ICERIK) if (_ES_MANIFEST and _EH_ICE
 
 
 def _uygulama_surumu_hesapla():
-    # Uygulamanin (panel+editor) o anki KOD surumu. app.py baytlarinin hash'i ->
-    # HER rebuild/deploy'da (herhangi bir kod degisikligi) otomatik degisir; elle bump GEREKMEZ.
-    # Her sey tek dosyada (HTML_TEMPLATE + X_EDITOR_JS + LOCAL_DOCX_JS hepsi app.py) oldugundan
-    # bu hash her turlu kod degisikligini (editor dahil) yakalar. Istemci yukluyken bu degeri
-    # dondurur (window.X_APP_SURUM); /api/status canli degeri verir -> fark = yeni surum deploy edildi.
+    # Uygulamanin (panel+editor) o anki KOD surumu. app.py + assets/ baytlarinin hash'i ->
+    # HER rebuild/deploy'da (herhangi bir kod VEYA asset degisikligi) otomatik degisir; elle bump GEREKMEZ.
+    # [REFACTOR] Gomulu HTML/CSS/JS (HTML_TEMPLATE, X_EDITOR_JS...) artik assets/ altinda dosyada ->
+    # app.py tek basina hash'lenseydi asset degisiklikleri surumu bump'lamaz, istemci BAYAT editor/panel
+    # alirdi (saha-bug'i). Bu yuzden assets/ icerigi de hash'e KATILIR (relpath-sirali, deterministik).
+    # Istemci yukluyken bu degeri dondurur (window.X_APP_SURUM); /api/status canli degeri verir -> fark = yeni surum.
     try:
+        h = hashlib.md5()
         with open(__file__, "rb") as f:
-            return hashlib.md5(f.read()).hexdigest()[:10]
+            h.update(f.read())
+        _ak = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+        if os.path.isdir(_ak):
+            _yollar = []
+            for _kok, _dzn, _dsy in os.walk(_ak):
+                for _ad in _dsy:
+                    _yollar.append(os.path.join(_kok, _ad))
+            for _rel in sorted(os.path.relpath(_p, _ak) for _p in _yollar):
+                h.update(_rel.encode("utf-8"))
+                with open(os.path.join(_ak, _rel), "rb") as f:
+                    h.update(f.read())
+        return h.hexdigest()[:10]
     except Exception as e:
         print(f"[uygulama_surum] app.py okunamadi: {e}", flush=True)
         try:
@@ -1325,6 +1338,16 @@ def eklenti_zip_olustur():
                 zip_file.write(file_path, arcname)
     zip_buffer.seek(0)
     return zip_buffer.getvalue()
+
+# ----------------- ASSET YUKLEYICI (gomulu HTML/CSS/JS artik assets/ altinda dosyada) -----------------
+# [REFACTOR] Dev gomulu string sabitleri (HTML_TEMPLATE, X_EDITOR_JS, sayfalar...) assets/ altina tasindi;
+# app.py artik merkez yonetici (route + auth + is mantigi). Sabitler import aninda BIR KEZ bellege yuklenir
+# (istek-basi disk I/O YOK) -> servis mantigi + perf birebir ayni. Yol __file__'e gore: yerel ve container
+# (/app) ikisinde de calisir, cwd'ye bagli DEGIL. newline="" -> bayt-birebir (satir-sonu cevirisi yok).
+_ASSET_KOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+def _asset_oku(rel):
+    with open(os.path.join(_ASSET_KOK, rel), encoding="utf-8", newline="") as f:
+        return f.read()
 
 # ----------------- WEB FRONTEND ROUTE -----------------
 HTML_TEMPLATE = """
@@ -22956,358 +22979,18 @@ def _main_page(video_mode=False):
     return html
 
 # ===================== /login + /admin SAYFALARI (ham sunulur; Jinja DEGIL) =====================
-LOGIN_PAGE = r'''<!doctype html>
-<html lang="tr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>GörüntüX — Giriş</title>
-<style>
-  :root{
-    /* GörüntüX teması (X gece paleti) — DAİMA dark. */
-    --fg: #ffffff;
-    --muted: #8899a6;
-    --card-bg: #192734;
-    --card-bd: #38444d;
-    --card-sh: 0 10px 40px -12px rgba(0,0,0,0.6);
-    --input-bg: #15202b;
-    --input-bd: #38444d;
-    --btn-bg: #1d9bf0;
-    --btn-bg-hover: #1a8cd8;
-    --btn-fg: #ffffff;
-    --accent: #1d9bf0;
-    --ring: rgba(29,155,240,0.55);
-    --radius: 0.75rem;
-    color-scheme: dark;
-  }
-  *{ box-sizing:border-box; }
-  /* height:100% KALDIRILDI: mobilde gövdeyi buyuk-viewport yuksekligine zorlayip hayalet scroll yaratiyordu. Govde min-height:100dvh ile dinamik viewport'u doldurur; html'e taban rengi dvh desteksiz eski tarayici icin. */
-  html{ background-color:#15202b; }
-  body{
-    margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center;
-    padding:24px max(16px, env(safe-area-inset-left)) 24px max(16px, env(safe-area-inset-right));
-    color:var(--fg);
-    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    background-color: #15202b;
-    background-image:
-      radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.12) 0%, transparent 60%),
-      radial-gradient(900px 640px at 100% 0%, rgba(29,155,240,0.07) 0%, transparent 55%),
-      linear-gradient(180deg, #15202b 0%, #0e1621 100%);
-    background-attachment: fixed; background-repeat:no-repeat;
-  }
-  .wrap{ width:100%; max-width:560px; }
-  .head{ text-align:center; margin-bottom:32px; }
-  .head h1{ margin:0 0 8px; font-size:clamp(1.9rem, 7vw, 2.25rem); font-weight:800; letter-spacing:-0.025em; color:var(--fg); }
-  .head p{ margin:0; color:var(--muted); font-size:1rem; }
-  .card{
-    background:var(--card-bg); border:1px solid var(--card-bd); box-shadow:var(--card-sh);
-    border-radius:16px; padding:24px;
-  }
-  .err{ display:flex; align-items:center; gap:8px; padding:12px; margin-bottom:16px;
-        background:hsl(0 84% 60% / 0.12); color:hsl(0 90% 76%); border-radius:12px; font-size:14px; }
-  .err svg{ flex:none; }
-  .step{ display:flex; flex-direction:column; gap:16px; }
-  label{ font-size:13.5px; font-weight:600; color:var(--muted); margin-bottom:-8px; }
-  input{
-    width:100%; padding:13px 16px; border-radius:var(--radius); border:1px solid var(--input-bd);
-    background:var(--input-bg); color:var(--fg); font-size:16px; transition:box-shadow .12s, border-color .12s;
-  }
-  input::placeholder{ color:hsl(215 20% 55%); }
-  input:focus{ outline:none; border-color:transparent; box-shadow:0 0 0 2px var(--ring); }
-  .pwrap{ position:relative; }
-  .pwrap input{ padding-right:48px; }
-  .eye{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:38px; height:38px;
-        border:0; background:transparent; color:var(--muted); cursor:pointer; border-radius:10px;
-        display:flex; align-items:center; justify-content:center; }
-  .eye:hover{ color:var(--fg); }
-  .btn{
-    width:100%; padding:14px; border:0; border-radius:var(--radius); cursor:pointer;
-    background:var(--btn-bg); color:var(--btn-fg); font-size:16px; font-weight:700;
-    display:flex; align-items:center; justify-content:center; gap:8px; transition:opacity .12s, transform .05s;
-  }
-  .btn:hover{ opacity:.9; }
-  .btn:active{ transform:scale(.995); }
-  .btn:disabled{ opacity:.5; cursor:default; }
-  .who{ display:flex; align-items:center; gap:12px; }
-  .iconbtn{ width:36px; height:36px; border:0; background:transparent; color:var(--muted); cursor:pointer;
-            border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
-  .iconbtn:hover{ background:hsla(0,0%,100%,0.06); color:var(--fg); }
-  .avatar{ width:40px; height:40px; border-radius:50%; flex:none; display:flex; align-items:center;
-           justify-content:center; font-weight:700; font-size:16px; color:var(--btn-fg); background:var(--btn-bg); }
-  .who .uname{ font-weight:700; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .hint{ font-size:12px; color:var(--muted); margin-top:-8px; }
-  .foot{ text-align:center; margin:24px 0 0; color:var(--muted); font-size:14px; }
-  .foot a{ color:var(--accent); font-weight:600; text-decoration:none; cursor:pointer; }
-  .foot a:hover{ text-decoration:underline; }
-  [hidden]{ display:none !important; }
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="head">
-      <h1>GörüntüX</h1>
-      <p id="sub">Panele erişmek için giriş yapın.</p>
-    </div>
-    <div class="card">
-      <div id="err" class="err" hidden>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        <span id="errtx"></span>
-      </div>
-
-      <form id="step1" class="step">
-        <label for="u">Kullanıcı Adı</label>
-        <input id="u" name="username" placeholder="Kullanıcı adınız" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-        <button class="btn" type="submit">
-          <span id="s1btn">Devam</span>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </button>
-      </form>
-
-      <form id="step2" class="step" hidden>
-        <div class="who">
-          <button class="iconbtn" type="button" id="back" aria-label="Geri">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-          </button>
-          <div class="avatar" id="av">?</div>
-          <div class="uname" id="uname"></div>
-        </div>
-        <label for="p">Parola</label>
-        <div class="pwrap">
-          <input id="p" name="password" type="password" placeholder="••••••" autocomplete="current-password" required>
-          <button class="eye" type="button" id="eye" aria-label="Parolayı göster">
-            <svg id="eyeicon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-        </div>
-        <div id="phint" class="hint" hidden>En az 6 karakter.</div>
-        <button class="btn" type="submit"><span id="s2btn">Giriş Yap</span></button>
-      </form>
-    </div>
-    <p class="foot" id="foot">Hesabınız yok mu? <a id="toggle">Kayıt Ol</a></p>
-  </div>
-<script>
-(function(){
-  var mode = "login";        // login | register
-  var el = function(id){ return document.getElementById(id); };
-  var errBox = el("err"), errTx = el("errtx");
-  var step1 = el("step1"), step2 = el("step2");
-  var uInput = el("u"), pInput = el("p");
-  var foot = el("foot"), toggle = el("toggle");
-  var busy = false;
-
-  function hata(msg){ if(!msg){ errBox.hidden = true; return; } errTx.textContent = msg; errBox.hidden = false; }
-
-  function modDegis(m){
-    mode = m;
-    hata("");
-    el("sub").textContent = (m === "login") ? "Panele erişmek için giriş yapın." : "Yeni hesap oluşturun.";
-    el("s2btn").textContent = (m === "login") ? "Giriş Yap" : "Kayıt Ol";
-    el("phint").hidden = (m === "login");
-    pInput.setAttribute("autocomplete", (m === "login") ? "current-password" : "new-password");
-    foot.innerHTML = (m === "login")
-      ? "Hesabınız yok mu? <a id=\"toggle\">Kayıt Ol</a>"
-      : "Zaten hesabınız var mı? <a id=\"toggle\">Giriş Yap</a>";
-    el("toggle").onclick = function(){ modDegis(m === "login" ? "register" : "login"); };
-    adim(1);
-  }
-
-  function adim(n){
-    hata("");
-    if(n === 1){
-      step2.hidden = true; step1.hidden = false; foot.hidden = false;
-      setTimeout(function(){ try{ uInput.focus(); }catch(e){} }, 20);
-    } else {
-      var u = uInput.value.trim();
-      el("uname").textContent = u;
-      el("av").textContent = (u.charAt(0) || "?").toUpperCase();
-      step1.hidden = true; step2.hidden = false; foot.hidden = true;
-      pInput.value = "";
-      setTimeout(function(){ try{ pInput.focus(); }catch(e){} }, 20);
-    }
-  }
-
-  // Zaten girişliyse panele gönder.
-  try{ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){ if(d && d.loggedIn){ try{var _o=document.getElementById("gx-acil");if(_o)_o.style.display="flex";}catch(e){} location.replace("/"); } }).catch(function(){}); }catch(e){}
-
-  var s1busy = false;
-  step1.addEventListener("submit", function(ev){
-    ev.preventDefault();
-    if(s1busy){ return; }
-    var u = uInput.value.trim();
-    if(!u){ hata("Kullanıcı adı gerekli."); return; }
-    s1busy = true; hata("");
-    var btn = el("s1btn"); var eski = btn.textContent; btn.textContent = "Kontrol...";
-    fetch("/api/auth/exists?username=" + encodeURIComponent(u), {credentials:"same-origin"})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        s1busy = false; btn.textContent = eski;
-        if(d && d.valid === false){ hata("Kullanıcı adı 3-32 karakter olmalı (harf, rakam, . _ -)."); return; }
-        if(mode === "login"){
-          if(d && d.exists){ adim(2); }
-          else { hata("Bu kullanıcı adı bulunamadı. Hesabınız yoksa Kayıt Ol."); }
-        } else {
-          if(d && (d.exists || d.reserved)){ hata("Bu kullanıcı adı zaten alınmış."); }
-          else { adim(2); }
-        }
-      })
-      .catch(function(){ s1busy = false; btn.textContent = eski; hata("Bağlantı hatası."); });
-  });
-
-  el("back").onclick = function(){ adim(1); };
-
-  el("eye").onclick = function(){
-    var show = pInput.type === "password";
-    pInput.type = show ? "text" : "password";
-    el("eye").setAttribute("aria-label", show ? "Parolayı gizle" : "Parolayı göster");
-    el("eyeicon").innerHTML = show
-      ? "<path d=\"M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24\"></path><line x1=\"1\" y1=\"1\" x2=\"23\" y2=\"23\"></line>"
-      : "<path d=\"M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z\"></path><circle cx=\"12\" cy=\"12\" r=\"3\"></circle>";
-    try{ pInput.focus(); }catch(e){}
-  };
-
-  step2.addEventListener("submit", function(ev){
-    ev.preventDefault();
-    if(busy){ return; }
-    var u = uInput.value.trim();
-    var p = pInput.value;
-    if(!p){ hata("Parola gerekli."); return; }
-    if(mode === "register" && p.length < 6){ hata("Parola en az 6 karakter olmalı."); return; }
-    busy = true; hata("");
-    var sbtn = el("s2btn"); var eski = sbtn.textContent; sbtn.textContent = "Lütfen bekleyin...";
-    var url = (mode === "login") ? "/api/auth/login" : "/api/auth/register";
-    fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body:JSON.stringify({username:u, password:p})})
-      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
-      .then(function(res){
-        if(res.ok && res.j && res.j.ok){ if(res.j.locked){ location.replace("/"); return; } try{var _o=document.getElementById("gx-acil");if(_o)_o.style.display="flex";}catch(e){} location.replace("/"); return; }
-        busy = false; sbtn.textContent = eski;
-        hata((res.j && res.j.error) ? res.j.error : "İşlem başarısız.");
-      })
-      .catch(function(){ busy = false; sbtn.textContent = eski; hata("Bağlantı hatası."); });
-  });
-
-  el("toggle").onclick = function(){ modDegis(mode === "login" ? "register" : "login"); };
-})();
-</script>
-<style>@keyframes gxspin{to{transform:rotate(360deg)}}</style>
-<div id="gx-acil" style="position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:#15202b;color:#fff;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <div style="width:42px;height:42px;border:3px solid rgba(29,155,240,0.22);border-top-color:#1d9bf0;border-radius:50%;animation:gxspin 0.8s linear infinite;"></div>
-  <div style="color:#8899a6;">Panel açılıyor…</div>
-</div>
-</body>
-</html>
-'''
+LOGIN_PAGE = _asset_oku("pages/login.html")
 
 # [KILIT] Kilitli hesabin PANEL yerine gordugu tam-ekran bildirim sayfasi (before_request gate servis eder).
 # Giris yapabilir ama panele giremez. ~4sn /api/auth/me yoklar: kilit kalkinca (veya oturum dususe) reload ->
 # gate panele/login'e yonlendirir. Ham r''' (apostrof serbest, '''  KULLANMA; JS cift-tirnak).
-LOCKED_PAGE = r'''<!doctype html>
-<html lang="tr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>GörüntüX — Hesap kilitli</title>
-<style>
-  *{ box-sizing:border-box; }
-  /* height:100% KALDIRILDI: mobil hayalet-scroll (login ile ayni kok; bkz [[login-mobil-hayalet-scroll]]). Govde min-height:100dvh ile dinamik viewport'u doldurur; html'e taban rengi dvh desteksiz eski tarayici icin. */
-  html{ background-color:#15202b; }
-  body{
-    margin:0; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:22px; text-align:center; color:#ffffff;
-    padding:28px max(18px, env(safe-area-inset-left)) 28px max(18px, env(safe-area-inset-right));
-    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    background-color:#15202b;
-    background-image:
-      radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.12) 0%, transparent 60%),
-      radial-gradient(900px 640px at 100% 0%, rgba(243,33,46,0.08) 0%, transparent 55%),
-      linear-gradient(180deg, #15202b 0%, #0e1621 100%);
-    background-attachment:fixed; background-repeat:no-repeat;
-  }
-  .logo{ width:76px; height:76px; display:block; filter:drop-shadow(0 8px 24px rgba(29,155,240,0.35)); }
-  h1{ margin:0; font-size:clamp(2rem, 8vw, 2.6rem); font-weight:800; letter-spacing:-0.025em; }
-  .lock{ display:flex; flex-direction:column; align-items:center; gap:14px; max-width:460px; }
-  .badge{ display:inline-flex; align-items:center; gap:9px; padding:9px 16px; border-radius:99px;
-          background:rgba(243,33,46,0.14); border:1px solid rgba(243,33,46,0.42); color:#ff5a63;
-          font-weight:700; font-size:14px; letter-spacing:.01em; }
-  .badge svg{ width:17px; height:17px; }
-  .info{ margin:0; font-size:17px; font-weight:700; color:#ffffff; }
-  .sub{ margin:0; font-size:14px; color:#8899a6; }
-  .cikis{ margin-top:6px; padding:12px 24px; border-radius:12px; border:1px solid #38444d;
-          background:rgba(255,255,255,0.05); color:#ffffff; font-weight:600; font-size:14px;
-          font-family:inherit; cursor:pointer; transition:background .15s ease; }
-  .cikis:hover{ background:rgba(255,255,255,0.1); }
-</style>
-</head>
-<body>
-  <svg class="logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 12V9.5H12"/><path d="M20 9.5h2.5V12"/><path d="M22.5 20v2.5H20"/><path d="M12 22.5H9.5V20"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>
-  <h1>GörüntüX</h1>
-  <div class="lock">
-    <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Hesap kilitli</div>
-    <p class="info">Hesabınız yönetici tarafından kilitlendi.</p>
-    <p class="sub">Panel erişiminiz geçici olarak durduruldu. Erişiminiz yeniden açıldığında bu sayfa kendiliğinden panele dönecektir. Sorularınız için yöneticinizle iletişime geçebilirsiniz.</p>
-    <button type="button" class="cikis" onclick="_cikisYap()">Çıkış yap</button>
-  </div>
-<script>
-  function _cikisYap(){ fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"}).then(function(){ location.replace("/login"); }).catch(function(){ location.replace("/login"); }); }
-  // Kilit CANLI: ~4sn /api/auth/me yokla. Kilit kalkinca (veya oturum dususe) reload -> gate panele/login'e atar.
-  function _kilitYokla(){ fetch("/api/auth/me",{credentials:"same-origin"}).then(function(r){ return r.json(); }).then(function(d){ if(!(d && d.loggedIn && d.locked)){ location.reload(); } }).catch(function(){}); }
-  setInterval(_kilitYokla, 4000);
-</script>
-</body>
-</html>
-'''
+LOCKED_PAGE = _asset_oku("pages/locked.html")
 
 # ===================== ERISIM YOK (yetkisiz) sayfasi =====================
 # Kilit ekrani (LOCKED_PAGE) tarzinda sik, ortali, scroll'suz "erisim izniniz yok" sayfasi + "GörüntüX'e dön"
 # butonu (-> /). Kullanimlar: (1) videox izni olmayan kullanici /videox'u acinca, (2) admin olmayan kullanici /admin'e.
 # Mobil-scroll guvenli: html,body{height:100%} YOK (login'deki hayalet-scroll'un ayni koku); govde min-height:100dvh.
-_ERISIM_YOK_SABLON = r'''<!doctype html>
-<html lang="tr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>GörüntüX — Erişim yok</title>
-<style>
-  *{ box-sizing:border-box; }
-  html{ background-color:#15202b; }
-  body{
-    margin:0; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:22px; text-align:center; color:#ffffff;
-    padding:28px max(18px, env(safe-area-inset-left)) 28px max(18px, env(safe-area-inset-right));
-    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    background-color:#15202b;
-    background-image:
-      radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.12) 0%, transparent 60%),
-      radial-gradient(900px 640px at 100% 0%, rgba(243,33,46,0.08) 0%, transparent 55%),
-      linear-gradient(180deg, #15202b 0%, #0e1621 100%);
-    background-attachment:fixed; background-repeat:no-repeat;
-  }
-  .logo{ width:76px; height:76px; display:block; filter:drop-shadow(0 8px 24px rgba(29,155,240,0.35)); }
-  h1{ margin:0; font-size:clamp(2rem, 8vw, 2.6rem); font-weight:800; letter-spacing:-0.025em; }
-  .box{ display:flex; flex-direction:column; align-items:center; gap:14px; max-width:460px; }
-  .badge{ display:inline-flex; align-items:center; gap:9px; padding:9px 16px; border-radius:99px;
-          background:rgba(243,33,46,0.14); border:1px solid rgba(243,33,46,0.42); color:#ff5a63;
-          font-weight:700; font-size:14px; letter-spacing:.01em; }
-  .badge svg{ width:17px; height:17px; }
-  .info{ margin:0; font-size:17px; font-weight:700; color:#ffffff; }
-  .sub{ margin:0; font-size:14px; color:#8899a6; }
-  .don{ margin-top:6px; display:inline-flex; align-items:center; gap:8px; padding:12px 24px; border-radius:12px;
-        border:0; background:#1d9bf0; color:#ffffff; font-weight:700; font-size:14px; font-family:inherit;
-        text-decoration:none; cursor:pointer; transition:opacity .15s ease; }
-  .don:hover{ opacity:.9; }
-  .don svg{ width:17px; height:17px; }
-</style>
-</head>
-<body>
-  <svg class="logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 12V9.5H12"/><path d="M20 9.5h2.5V12"/><path d="M22.5 20v2.5H20"/><path d="M12 22.5H9.5V20"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>
-  <h1>GörüntüX</h1>
-  <div class="box">
-    <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>__BADGE__</div>
-    <p class="info">__BASLIK__</p>
-    <p class="sub">__ACIKLAMA__</p>
-    <a class="don" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 5 5 12 12 19"/></svg>GörüntüX'e dön</a>
-  </div>
-</body>
-</html>
-'''
+_ERISIM_YOK_SABLON = _asset_oku("pages/erisim-yok.html")
 
 def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok"):
     h = _ERISIM_YOK_SABLON
@@ -25048,169 +24731,7 @@ def extension_log():
 
 
 # ----------------- TESHIS SAYFASI (kalici, sifre korumali) -----------------
-TESHIS_PAGE = r'''<!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GörüntüX Teşhis</title>
-<style>
- body{margin:0;background:#0e141f;color:#e7e9ea;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;}
- header{position:sticky;top:0;background:#111a2b;padding:10px 14px;border-bottom:1px solid #22304a;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:5;}
- header b{font-size:14px;color:#fff;}
- button{background:#1d9bf0;color:#fff;border:none;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer;}
- button:hover{filter:brightness(1.12);}
- button.sec{background:#2a3a55;}
- button:disabled{opacity:.5;cursor:default;}
- #durum{color:#8899a6;margin-left:auto;font-size:12px;}
- .ozet{padding:8px 14px;background:#0d1626;border-bottom:1px solid #182236;display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:#aeb9c7;}
- .ozet b{color:#e7e9ea;}
- .meter{display:inline-block;width:120px;height:7px;background:#22304a;border-radius:4px;overflow:hidden;vertical-align:middle;margin:0 4px;}
- .meter>i{display:block;height:100%;background:#1d9bf0;}
- .ozet .uyari{color:#ff8a8a;}
- .rapor-ac{color:#1d9bf0;cursor:pointer;text-decoration:underline;}
- #raporlar{padding:4px 14px 10px;border-bottom:1px solid #182236;display:none;}
- table{width:100%;border-collapse:collapse;font-size:12px;}
- th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #182236;}
- th{color:#5a6b85;font-weight:400;}
- td .big{color:#f0a35e;font-weight:700;}
- .olc{background:#2a3a55;padding:2px 8px;font-size:11px;}
- #liste{padding-bottom:60px;}
- .satir{padding:4px 14px;border-bottom:1px solid #182236;white-space:pre-wrap;word-break:break-all;}
- .satir .t{color:#5a6b85;margin-right:10px;}
- .satir.err{color:#ff8a8a;}
- .satir.op{color:#7ee6a8;}
- .bos{padding:20px 14px;color:#8899a6;}
- #giris{min-height:72vh;display:flex;align-items:center;justify-content:center;}
- #giris .box{background:#111a2b;border:1px solid #22304a;border-radius:10px;padding:22px 20px;width:300px;max-width:90vw;}
- #giris h2{margin:0 0 4px;font-size:15px;color:#fff;}
- #giris p{margin:0 0 14px;color:#8899a6;font-size:12px;}
- #giris input{width:100%;background:#0e141f;border:1px solid #22304a;color:#e7e9ea;border-radius:6px;padding:9px 11px;font:inherit;margin-bottom:10px;}
- #giris .hata{color:#ff8a8a;font-size:12px;margin-top:8px;display:none;}
- .kopya-ok{background:#113a22 !important;color:#7ee6a8 !important;}
-</style></head>
-<body>
-<div id="giris"><div class="box">
-  <h2>GörüntüX Teşhis</h2>
-  <p>Şifre korumalı tanı paneli.</p>
-  <input id="sifre" type="password" placeholder="Teşhis şifresi" autocomplete="off">
-  <button id="giris-btn" style="width:100%;">Giriş</button>
-  <div class="hata" id="giris-hata">Şifre yanlış.</div>
-</div></div>
-<div id="panel" style="display:none;">
- <header>
-  <b>GörüntüX Teşhis</b>
-  <button id="yenile">Yenile</button>
-  <button class="sec" id="otobtn">Oto: AÇIK</button>
-  <button class="sec" id="kopbtn">Kopyala</button>
-  <button class="sec" id="indbtn">İndir</button>
-  <button class="sec" id="havbtn">Havuz</button>
-  <button class="sec" id="tembtn">Temizle</button>
-  <button class="sec" id="cikbtn">Çıkış</button>
-  <span id="durum">bekleniyor...</span>
- </header>
- <div class="ozet" id="ozet"></div>
- <div id="raporlar"></div>
- <div id="havuz" style="display:none;padding:4px 14px 10px;border-bottom:1px solid #182236;"></div>
- <div id="liste"></div>
-</div>
-<script>
-var K=''; try{ K=localStorage.getItem('x_teshis_k')||''; }catch(e){}
-var oto=true, sonVeri=null, sonDepo=null, sonMetas=[], _poll=null;
-function $(id){ return document.getElementById(id); }
-function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function fmtB(n){ if(!(n>0)) return '0 B'; var u=['B','KB','MB','GB']; var i=Math.floor(Math.log(n)/Math.log(1024)); i=Math.min(i,3); return (n/Math.pow(1024,i)).toFixed(i?1:0)+' '+u[i]; }
-function fmtT(t){ try{ return new Date(t*1000).toLocaleTimeString('tr-TR'); }catch(e){ return ''; } }
-async function veri(){ try{ var r=await fetch('/api/teshis/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:K}),cache:'no-store'}); if(r.status===403) return {ok:false}; return await r.json(); }catch(e){ return {ok:false,hata:String(e&&e.message||e)}; } }
-async function giris(){ K=$('sifre').value||''; var d=await veri(); if(d&&d.ok){ try{ localStorage.setItem('x_teshis_k',K); }catch(e){} $('giris').style.display='none'; $('panel').style.display='block'; $('giris-hata').style.display='none'; basla(); } else { $('giris-hata').style.display='block'; } }
-function cikis(){ try{ localStorage.removeItem('x_teshis_k'); }catch(e){} K=''; if(_poll) clearInterval(_poll); $('panel').style.display='none'; $('giris').style.display='flex'; }
-function logClass(l){ if(l.lvl==='error') return 'err'; var m=l.msg||''; if(m.indexOf('[openRapor]')>=0||m.indexOf('[merge]')>=0) return 'op'; return ''; }
-function renderLog(logs){ logs=logs||[]; var lst=$('liste'); if(!logs.length){ lst.innerHTML='<div class="bos">Henüz log yok. Bir rapor açmayı/birleştirmeyi dene; aşamalar burada belirir.</div>'; return; } lst.innerHTML=logs.map(function(l){ return '<div class="satir '+logClass(l)+'"><span class="t">'+esc(fmtT(l.t))+'</span>'+esc(l.msg||'')+'</div>'; }).join(''); if(oto) window.scrollTo(0, document.body.scrollHeight); }
-async function depolama(){ try{ if(navigator.storage&&navigator.storage.estimate){ var e=await navigator.storage.estimate(); sonDepo={u:e.usage||0,q:e.quota||0}; } else { sonDepo=null; } }catch(e){ sonDepo=null; } }
-function ozetCiz(){
-  var h=''; if(sonDepo){ var p=sonDepo.q?Math.min(100,Math.round(sonDepo.u/sonDepo.q*100)):0; h+='<span>Depolama: <b>'+fmtB(sonDepo.u)+'</b> / '+fmtB(sonDepo.q)+' <span class="meter"><i style="width:'+p+'%;'+(p>85?'background:#ff8a8a;':'')+'"></i></span> <b'+(p>85?' class="uyari"':'')+'>%'+p+'</b>'+(p>85?' (dolmak üzere!)':'')+'</span>'; } else { h+='<span>Depolama: <b>—</b></span>'; }
-  var toplam=sonMetas.reduce(function(a,m){ return a+(m.itemCount||0); },0);
-  h+='<span>Raporlar: <b>'+sonMetas.length+'</b> ('+toplam+' öğe) <span class="rapor-ac" id="rap-ac">listele ▾</span></span>';
-  $('ozet').innerHTML=h;
-  var ra=$('rap-ac'); if(ra) ra.addEventListener('click', function(){ var r=$('raporlar'); var acik=r.style.display!=='none'; r.style.display=acik?'none':'block'; ra.textContent=acik?'listele ▾':'gizle ▴'; if(!acik) raporlarCiz(); });
-}
-function idbMetas(){ return new Promise(function(resolve){ try{ var rq=indexedDB.open('goruntux_saved_reports'); rq.onsuccess=function(){ var db=rq.result; try{ var g=db.transaction('meta','readonly').objectStore('meta').getAll(); g.onsuccess=function(){ resolve(g.result||[]); db.close(); }; g.onerror=function(){ resolve([]); db.close(); }; }catch(e){ resolve([]); try{db.close();}catch(_){} } }; rq.onerror=function(){ resolve([]); }; }catch(e){ resolve([]); } }); }
-function idbDataBoyut(id){ return new Promise(function(resolve){ try{ var rq=indexedDB.open('goruntux_saved_reports'); rq.onsuccess=function(){ var db=rq.result; try{ var g=db.transaction('data','readonly').objectStore('data').get(id); g.onsuccess=function(){ var d=g.result||{}; var imgN=d.images?Object.keys(d.images).length:0; var blobN=(d.blob&&d.blob.size)||0; var imgB=0; try{ for(var k in d.images){ if(d.images[k]&&d.images[k].dataUrl) imgB+=d.images[k].dataUrl.length; } }catch(e){} resolve({imgN:imgN,blobN:blobN,imgB:imgB}); db.close(); }; g.onerror=function(){ resolve(null); db.close(); }; }catch(e){ resolve(null); try{db.close();}catch(_){} } }; rq.onerror=function(){ resolve(null); }; }catch(e){ resolve(null); } }); }
-// [TEŞHİS] Kayıtlı raporun NIHAI item'ları (snapItems = editör overlay sonrası group_override + h2_override).
-function idbDataItems(id){ return new Promise(function(resolve){ try{ var rq=indexedDB.open('goruntux_saved_reports'); rq.onsuccess=function(){ var db=rq.result; try{ var g=db.transaction('data','readonly').objectStore('data').get(id); g.onsuccess=function(){ var d=g.result||{}; resolve(d.items||[]); db.close(); }; g.onerror=function(){ resolve([]); db.close(); }; }catch(e){ resolve([]); try{db.close();}catch(_){} } }; rq.onerror=function(){ resolve([]); }; }catch(e){ resolve([]); } }); }
-async function raporDok(id){
-  var box=$('havuz'); box.style.display='block'; box.innerHTML='<div class="bos">Rapor ogeleri okunuyor...</div>';
-  var its=await idbDataItems(id);
-  if(!its.length){ box.innerHTML='<div class="bos">Bu raporda oge yok (ya da snapItems bos).</div>'; return; }
-  var h='<div style="color:#8899a6;font-size:12px;margin:2px 0 6px;">Kayitli rapor NIHAI ogeleri ('+its.length+') &mdash; editor overlay SONRASI group_override + h2_override. Ayni sayfa webshot = AYNI group_override + h2_override YOK olmali.</div>';
-  h+='<table><thead><tr><th>#</th><th>Baslik</th><th>group_override</th><th>h2_override</th><th>normalize</th></tr></thead><tbody>';
-  h+=its.map(function(it,i){ var go=it.group_override||''; var h2=(it.h2_override!=null)?('"'+it.h2_override+'"'):'(yok)'; var h2bos=(it.h2_override!=null && String(it.h2_override)===''); return '<tr><td>'+(i+1)+'</td><td>'+esc(it.title||'(bos)')+'</td><td'+(go?'':' style="color:#ff8a8a;"')+'>'+esc(go||'(BOS)')+'</td><td'+(h2bos?' style="color:#ff8a8a;"':'')+'>'+esc(h2)+'</td><td style="color:#8899a6;word-break:break-all;">'+esc(hvNormKey(it.link))+'</td></tr>'; }).join('');
-  h+='</tbody></table>';
-  box.innerHTML=h;
-  // [KOPYALANABİLİR] dök özetini sunucu log'una da yaz -> Kopyala ile metin olarak alınır.
-  try{ var sum=its.map(function(it,i){ var h2=(it.h2_override!=null)?('"'+it.h2_override+'"'):'(yok)'; return '#'+(i+1)+' title='+(it.title||'(bos)')+' go='+(it.group_override||'(BOS)')+' h2ov='+h2; }).join('  ||  '); fetch('/api/teshis/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg:'[dok] '+its.length+' oge -> '+sum, lvl:'info'})}); }catch(e){}
-}
-function raporlarCiz(){
-  var metas=sonMetas.slice().sort(function(a,b){ return (b.itemCount||0)-(a.itemCount||0); });
-  if(!metas.length){ $('raporlar').innerHTML='<div class="bos">Kayıtlı rapor yok.</div>'; return; }
-  var h='<table><thead><tr><th>Ad</th><th>Öğe</th><th>Tarih</th><th>Boyut</th></tr></thead><tbody>';
-  h+=metas.map(function(m){ var big=(m.itemCount||0)>=150; var t=''; try{ t=new Date(m.updatedAt||0).toLocaleDateString('tr-TR'); }catch(e){} return '<tr><td>'+esc(m.name||'(adsız)')+'</td><td>'+(big?'<span class="big">'+(m.itemCount||0)+'</span>':(m.itemCount||0))+'</td><td>'+esc(t)+'</td><td><button class="olc" data-id="'+esc(m.id)+'">ölç</button> <button class="olc dok" data-id="'+esc(m.id)+'">dök</button> <span id="bz-'+esc(m.id)+'"></span></td></tr>'; }).join('');
-  h+='</tbody></table><div class="bos" style="padding:6px 0 0;">150+ öğe = büyük rapor (turuncu). "ölç" = görsel/blob boyutu. "dök" = o raporun NIHAI öğelerini (group_override + h2_override) Havuz alanına döker (gruplama teşhisi).</div>';
-  $('raporlar').innerHTML=h;
-  Array.prototype.forEach.call(document.querySelectorAll('.olc:not(.dok)'), function(b){ b.addEventListener('click', async function(){ var id=b.getAttribute('data-id'); var sp=$('bz-'+id); if(sp) sp.textContent='okunuyor...'; b.disabled=true; var r=await idbDataBoyut(id); if(sp) sp.textContent=r?(r.imgN+' görsel ~'+fmtB(r.imgB)+(r.blobN?' + blob '+fmtB(r.blobN):'')):'okunamadı'; b.disabled=false; }); });
-  Array.prototype.forEach.call(document.querySelectorAll('.dok'), function(b){ b.addEventListener('click', function(){ raporDok(b.getAttribute('data-id')); }); });
-}
-function metinUret(){
-  var L=['GörüntüX Teşhis — '+new Date().toLocaleString('tr-TR')];
-  if(sonDepo){ var p=sonDepo.q?Math.round(sonDepo.u/sonDepo.q*100):0; L.push('Depolama: '+fmtB(sonDepo.u)+' / '+fmtB(sonDepo.q)+' (%'+p+')'); }
-  L.push('Raporlar: '+sonMetas.length);
-  sonMetas.slice().sort(function(a,b){ return (b.itemCount||0)-(a.itemCount||0); }).forEach(function(m){ L.push('  - '+(m.name||'(adsız)')+' : '+(m.itemCount||0)+' öğe'); });
-  L.push('--- LOG ---');
-  (sonVeri&&sonVeri.logs||[]).forEach(function(l){ L.push((fmtT(l.t)||'')+' '+(l.lvl==='error'?'[HATA] ':'')+(l.msg||'')); });
-  return L.join('\n');
-}
-async function kopyala(){
-  var txt=metinUret(), btn=$('kopbtn');
-  try{ await navigator.clipboard.writeText(txt); }catch(e){ try{ var ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }catch(_){} }
-  var eski=btn.textContent; btn.textContent='Kopyalandı ✓'; btn.classList.add('kopya-ok'); setTimeout(function(){ btn.textContent=eski; btn.classList.remove('kopya-ok'); },1400);
-}
-function indir(){ try{ var txt=metinUret(); var b=new Blob([txt],{type:'text/plain'}); var u=URL.createObjectURL(b); var a=document.createElement('a'); a.href=u; a.download='goruntux-teshis-'+Date.now()+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },1500); }catch(e){} }
-async function tur(){ var d=await veri(); if(d&&d.ok){ sonVeri=d; renderLog(d.logs); $('durum').textContent=(d.logs?d.logs.length:0)+' satır — '+new Date().toLocaleTimeString('tr-TR'); } else if(d&&!d.ok){ cikis(); } }
-async function basla(){ await depolama(); sonMetas=await idbMetas(); ozetCiz(); await tur(); if(_poll) clearInterval(_poll); _poll=setInterval(tur,1500); }
-// [HAVUZ TEŞHİS] Bu tarayıcının havuz öğelerini göster (webshot gruplama + link teşhisi).
-// client_id localStorage'tan (panel ile aynı origin) -> /api/status manuel_list. AYNI sayfadan
-// webshot SS = AYNI grup anahtarı + AYNI normalize kök olmalı; değilse gruplama/ezme sorunu görünür.
-function hvDecodeU(link){ try{ var s=String(link||''); if(s.toLowerCase().indexOf('xmanual://')===0){ var i=s.indexOf('?u='); if(i!==-1) return decodeURIComponent(s.slice(i+3)); } }catch(e){} return ''; }
-function hvNormKey(link){ var s=String(link||'').split('#')[0].split('?')[0].trim().toLowerCase(); s=s.replace(/\/embed$/,''); if(s.length>1 && s.charAt(s.length-1)==='/') s=s.slice(0,-1); return s; }
-// [GÖRSEL TEŞHİS] Yerel görsel IndexedDB (goruntux_local_images/images) ANAHTARLARI -> havuz öğesinin görseli
-// gerçekten IndexedDB'de mi (kalıcı mı) yoksa kayıp mı, kesin görmek için.
-function idbLocalImageKeys(){ return new Promise(function(resolve){ try{ var rq=indexedDB.open('goruntux_local_images'); rq.onsuccess=function(){ var db=rq.result; try{ if(!db.objectStoreNames.contains('images')){ resolve({}); db.close(); return; } var g=db.transaction('images','readonly').objectStore('images').getAllKeys(); g.onsuccess=function(){ var m={}; (g.result||[]).forEach(function(k){ m[k]=1; }); resolve(m); db.close(); }; g.onerror=function(){ resolve({}); db.close(); }; }catch(e){ resolve({}); try{db.close();}catch(_){} } }; rq.onerror=function(){ resolve({}); }; }catch(e){ resolve({}); } }); }
-async function havuzGetir(){
-  var box=$('havuz'); box.style.display='block'; box.innerHTML='<div class="bos">Havuz + görsel okunuyor...</div>';
-  var cid=''; try{ cid=localStorage.getItem('x_client_id')||''; }catch(e){}
-  var url='/api/status'+(cid?('?client_id='+encodeURIComponent(cid)):'');
-  var items=[];
-  try{ var r=await fetch(url,{cache:'no-store'}); var d=await r.json(); items=(d&&d.manuel_list)||[]; }catch(e){ box.innerHTML='<div class="bos">Havuz okunamadi: '+esc(String(e&&e.message||e))+'</div>'; return; }
-  var idb={}; try{ idb=await idbLocalImageKeys(); }catch(e){}
-  var idbN=Object.keys(idb).length;
-  if(!items.length){ box.innerHTML='<div class="bos">Havuz bos (client_id='+esc(cid||'?')+'). IndexedDB yerel görsel sayısı: '+idbN+'.</div>'; return; }
-  var eksik=0; items.forEach(function(it){ if(!idb[hvNormKey(it.link)]) eksik++; });
-  var h='<div style="font-size:12px;margin:2px 0 6px;color:#8899a6;">Havuz: <b style="color:#e7e9ea;">'+items.length+'</b> oge · IndexedDB yerel görsel: <b style="color:#e7e9ea;">'+idbN+'</b> · IDB görseli <b'+(eksik?' style="color:#ff8a8a;"':' style="color:#7ee6a8;"')+'>EKSİK: '+eksik+'</b> (client_id='+esc(cid||'?')+')<br>YOK = havuzda öğe var ama görseli IndexedDB,de yok (KAYIP). </div>';
-  h+='<table><thead><tr><th>#</th><th>Baslik</th><th>grup</th><th>normalize anahtar (IDB key)</th><th>IDB görsel</th><th>Srv</th><th>Gercek URL(?u=)</th></tr></thead><tbody>';
-  h+=items.map(function(it){ var go=it.group||''; var idbVar=!!idb[hvNormKey(it.link)]; var srv=!!it.has_image; return '<tr><td>'+it.index+'</td><td>'+esc(it.title||'(bos)')+'</td><td'+(go?'':' style="color:#ff8a8a;"')+'>'+esc(go||'(BOS)')+'</td><td style="color:#8899a6;word-break:break-all;">'+esc(hvNormKey(it.link))+'</td><td'+(idbVar?' style="color:#7ee6a8;"':' style="color:#ff8a8a;font-weight:700;"')+'>'+(idbVar?'VAR':'YOK ✖')+'</td><td style="color:'+(srv?'#f0a35e':'#5a6b85')+';">'+(srv?'VAR':'-')+'</td><td style="color:#7ee6a8;word-break:break-all;">'+esc(hvDecodeU(it.link))+'</td></tr>'; }).join('');
-  h+='</tbody></table>';
-  box.innerHTML=h;
-  try{ fetch('/api/teshis/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg:'[havuz] '+items.length+' oge | IndexedDB gorsel='+idbN+' | IDB-EKSIK='+eksik, lvl:(eksik?'error':'info')})}); }catch(e){}
-}
-$('havbtn').addEventListener('click', havuzGetir);
-$('giris-btn').addEventListener('click', giris);
-$('sifre').addEventListener('keydown', function(e){ if(e.key==='Enter') giris(); });
-$('yenile').addEventListener('click', basla);
-$('otobtn').addEventListener('click', function(){ oto=!oto; $('otobtn').textContent='Oto: '+(oto?'AÇIK':'KAPALI'); });
-$('kopbtn').addEventListener('click', kopyala);
-$('indbtn').addEventListener('click', indir);
-$('tembtn').addEventListener('click', async function(){ try{ await fetch('/api/teshis/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:K})}); }catch(e){} tur(); });
-$('cikbtn').addEventListener('click', cikis);
-if(K){ (async function(){ var d=await veri(); if(d&&d.ok){ $('giris').style.display='none'; $('panel').style.display='block'; basla(); } })(); }
-</script>
-</body></html>'''
+TESHIS_PAGE = _asset_oku("pages/teshis.html")
 
 # [Faz 2.5] /pdfeditor KALDIRILDI: PDF metin duzenleme birlesik Rapor Editorune tasindi
 # (window.XPdfMetin motoru + _gdKur 'metinduz' araci). /vendor + pdf.js + /pdfjs KALDI
@@ -25220,80 +24741,7 @@ if(K){ (async function(){ var d=await veri(); if(d&&d.ok){ $('giris').style.disp
 # (eklentinin GERCEK veri akisi: ucuncu-taraf izleyici yok; veri yalniz bu sunucuya rapor icin gider).
 # ⚠Web Store'a gondermeden ONCE asagidaki [BURAYA ILETISIM E-POSTANIZI YAZIN] kismini doldur.
 # render_template_string DEGIL (Jinja'ya sokma; CSS { } ve HTML olduğu gibi gitsin).
-GIZLILIK_PAGE = r'''<!doctype html>
-<html lang="tr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GörüntüX — Gizlilik Politikası</title>
-<style>
-  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1a1a1a; --muted:#555; --line:#e3e3e3; --accent:#1d9bf0; }
-  @media (prefers-color-scheme: dark){ :root{ --bg:#15202b; --fg:#e7e9ea; --muted:#9aa6b2; --line:#2b3947; } }
-  body{ margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; }
-  main{ max-width:760px; margin:0 auto; padding:40px 20px 80px; }
-  h1{ font-size:28px; margin:0 0 4px; }
-  .tarih{ color:var(--muted); font-size:14px; margin-bottom:28px; }
-  h2{ font-size:19px; margin:34px 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }
-  p,li{ color:var(--fg); }
-  .muted{ color:var(--muted); }
-  ul{ padding-left:22px; }
-  li{ margin:6px 0; }
-  a{ color:var(--accent); }
-  code{ background:rgba(127,127,127,.15); padding:1px 5px; border-radius:4px; font-size:14px; }
-  .kutu{ border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin:18px 0; }
-</style>
-</head>
-<body>
-<main>
-  <h1>GörüntüX — Gizlilik Politikası</h1>
-  <div class="tarih">Son güncelleme: 11 Aralık 2026</div>
-
-  <p>GörüntüX, X (Twitter), Instagram, Facebook, TikTok ve YouTube gönderilerinin ekran görüntüsünü alıp Word raporuna dönüştüren bir tarayıcı eklentisidir. Bu politika, eklentinin hangi verileri işlediğini ve işlemediğini açıklar.</p>
-
-  <div class="kutu">
-    <strong>Kısaca:</strong> GörüntüX yalnızca <strong>sizin bizzat yakalamayı seçtiğiniz</strong> herkese açık gönderilerin ekran görüntülerini ve bağlantılarını işler; bunları yalnızca <strong>operatörün kendi sunucusuna</strong> (rapor oluşturmak için) gönderir. Üçüncü taraf izleyici, reklam veya veri satışı <strong>yoktur</strong>.
-  </div>
-
-  <h2>Topladığımız veriler</h2>
-  <ul>
-    <li><strong>Yakaladığınız içerik:</strong> Yalnızca sizin eklenti üzerinden yakalamayı seçtiğiniz, herkese açık sosyal medya gönderilerinin ekran görüntüleri ve bu gönderilerin bağlantıları (URL).</li>
-    <li><strong>Çalışma durumu:</strong> İşlem kuyruğu, rapor taslakları ve eklenti ayarları — bunlar <strong>cihazınızda yerel olarak</strong> (<code>chrome.storage.local</code>) saklanır.</li>
-    <li><strong>Hesap bilgileri (yalnızca giriş için):</strong> Kullanıcı adınız, parolanızın <strong>geri döndürülemez özeti (hash)</strong> ve oturumunuzu açık tutan bir <strong>oturum çerezi</strong>. Bunlar yalnızca <strong>erişim denetimi</strong> (giriş ve yetki yönetimi) amacıyla operatörün sunucusunda tutulur. Parolanız <strong>açık metin olarak asla saklanmaz</strong>.</li>
-  </ul>
-
-  <h2>TOPLAMADIĞIMIZ veriler</h2>
-  <ul>
-    <li>Tarama geçmişiniz, ziyaret ettiğiniz siteler (yakalamadığınız sayfalar).</li>
-    <li>Başka sitelere ait şifreleriniz, çerezleriniz veya form verileriniz. (GörüntüX girişiniz için yalnızca kullanıcı adı + parola özeti + kendi oturum çerezimiz tutulur — yukarıya bakın.)</li>
-    <li>Ad, e-posta, telefon, konum gibi kişisel kimlik bilgileri.</li>
-    <li>Tuş kaydı, fare takibi veya davranışsal izleme.</li>
-  </ul>
-
-  <h2>Verilerin kullanımı ve paylaşımı</h2>
-  <p>Yakaladığınız ekran görüntüleri ve bağlantılar, yalnızca <strong>raporun oluşturulması</strong> amacıyla operatörün kendi sunucusuna (<code>goruntux.rgmedya.tr</code>) iletilir. Veriler:</p>
-  <ul>
-    <li>Üçüncü taraflarla <strong>paylaşılmaz</strong>.</li>
-    <li><strong>Satılmaz</strong> ve reklam amacıyla kullanılmaz.</li>
-    <li>Eklentinin temel işlevi (rapor üretimi) dışında hiçbir amaçla kullanılmaz.</li>
-    <li><strong>Hesap bilgileriniz</strong> (kullanıcı adı, parola özeti, oturum çerezi) yalnızca giriş ve yetki denetimi için kullanılır; üçüncü taraflarla paylaşılmaz, satılmaz. Oluşturduğunuz <strong>raporlar/içerikler sunucuda kalıcı olarak saklanmaz</strong>.</li>
-  </ul>
-
-  <h2>İzinler neden gerekli?</h2>
-  <ul>
-    <li><strong>Ekran görüntüsü / sekme erişimi:</strong> Yalnızca yakalama anında aktif sekmenin görünür alanını görüntülemek için.</li>
-    <li><strong>Depolama:</strong> Rapor taslaklarını ve ayarları cihazınızda tutmak için.</li>
-    <li><strong>Site erişimi:</strong> Gönderileri yakalayabilmek için desteklenen sosyal platformlarda ve yakalamayı başlattığınız sayfalarda çalışmak için.</li>
-  </ul>
-
-  <h2>Veri saklama ve silme</h2>
-  <p>Cihazınızdaki yerel veriler, eklentiyi kaldırdığınızda veya tarayıcı verilerini temizlediğinizde silinir. Sunucuya gönderilen rapor içeriklerinin silinmesi için aşağıdaki iletişim adresinden talepte bulunabilirsiniz.</p>
-
-  <h2>İletişim</h2>
-  <p class="muted">Sorularınız için: <a href="mailto:rg.ramazangurler@gmail.com">rg.ramazangurler@gmail.com</a></p>
-</main>
-</body>
-</html>
-'''
+GIZLILIK_PAGE = _asset_oku("pages/gizlilik.html")
 
 @app.route('/gizlilik', methods=['GET'])
 def gizlilik_page():
