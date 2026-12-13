@@ -319,6 +319,34 @@
         rows.innerHTML = "<tr><td colspan=\"8\" class=\"empty\">" + (e.message==="yetkisiz"?"Bu sayfaya erişim yetkiniz yok.":"Liste alınamadı.") + "</td></tr>";
       });
   }
+  // [EKLENTI VARLIK — ADMIN KENDI] Eklenti varligini sunucuya ESKIDEN yalniz PANEL (html_template) ext-report
+  // ile bildiriyordu. Admin sayfasi (panel sekmesi KAPALIYKEN) acikken eklentiyi Uzantilar sayfasindan acip
+  // kapatirsan kendi satirin guncellenmezdi. COZUM: admin sayfasi da kendi bridge isaretlerinden (bridge.js
+  // server_origin'de de kosar) ayni ext-report protokolunu gonderir. connected: installed='false'->false;
+  // ping taze VEYA (installed='true' + henuz ping yok=inject ani)->true; installed='true'+bayat ping->false
+  // (ESKI bridge backstop). Bagli->surum degisince/~20sn present:true; degil->bir kez present:false.
+  function adminExtRapor(){
+    try {
+      var de = document.documentElement;
+      var inst = de.getAttribute('data-x-rapor-installed');
+      var ping = parseInt(de.getAttribute('data-x-rapor-ping') || '0', 10);
+      var pingTaze = (ping > 0) && ((Date.now() - ping) < 1500);
+      var connected = (inst === 'false') ? false : (pingTaze || (inst === 'true' && ping === 0));
+      var sur = de.getAttribute('data-x-rapor-version') || '';
+      var simdi = Date.now();
+      if (connected) {
+        var surDeg = (sur && sur !== window.__axSonSur);
+        var periyot = (!window.__axSonRapor || (simdi - window.__axSonRapor) > 20000);
+        if (sur && (surDeg || periyot)) {
+          window.__axSonSur = sur; window.__axSonRapor = simdi; window.__axYoklukBildirildi = false;
+          fetch('/api/auth/ext-report', { method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({ version: sur, present: true }) }).catch(function(){});
+        }
+      } else if (!window.__axYoklukBildirildi) {
+        window.__axYoklukBildirildi = true; window.__axSonSur = '';
+        fetch('/api/auth/ext-report', { method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({ version:'', present:false }) }).catch(function(){});
+      }
+    } catch(e){}
+  }
   // [EKLENTI SURUM] Admin satirinda kullanicinin KULLANDIGI eklenti surumu: "surum·hash" -> yalniz surum numarasi
   // gosterilir + guncel/eski rozeti (tam-string sunucu damgasiyla kiyas). Hic bildirilmedi -> "yok".
   function eklentiSurum(u, sonSurum){
@@ -456,17 +484,40 @@
   // [SIFRE] Admin kendi parolasini /ayarlar sayfasindan degistirir (profil menusundeki disli -> /ayarlar);
   // eski admin-ici sifre modali KALDIRILDI (ana panel ile birebir ayni akis).
   cek();
+  adminExtRapor();   // ilk acilista kendi eklenti durumunu bildir
   // [CANLI] Admin tablo ~2sn'de otomatik tazelenir (F5 YOK): kullanici kaydi, izin/kilit, eklenti SURUMU + son
   // gorulme hizli yansir (kullanici istegi "eklenti surumu aninda dussun"; panel tarafi ext-report'u observer ile
   // surum damgasi gelir gelmez gonderir -> admin ~2sn'de gorur). Etkilesim sirasinda (gear menu / sifre modali /
   // onay diyalogu acik) re-render ATLANIR -> acik menu/secim bozulmaz. (DB sorgusu hafif; tek admin icin ucuz.)
+  // adminExtRapor HER ZAMAN calisir (menu acik olsa bile) -> ext_seen taze kalir, admin kendi satirinda
+  // "cevrimdisi"ya dusmez.
   setInterval(function(){
     try {
+      adminExtRapor();
       var gm = document.getElementById("gmenu"); if(gm && !gm.hidden){ return; }
       if(document.querySelector(".axov.acik")){ return; }
       cek();
     } catch(e){}
   }, 2000);
+  // [ANLIK TOGGLE] Uzantilar sayfasindan acip kapatma: bridge data-x-rapor-installed 'true'/'false' (enable'da
+  // background re-inject, disable'da orphan) VEYA surum damgasi degisince -> HEMEN kendi durumunu bildir +
+  // tabloyu tazele -> admin kendi satirinda toggle'i ~aninda gorur (2sn poll'u beklemeden).
+  (function(){
+    try {
+      var de = document.documentElement;
+      var sI = de.getAttribute('data-x-rapor-installed');
+      var sV = de.getAttribute('data-x-rapor-version');
+      var obs = new MutationObserver(function(){
+        var yI = de.getAttribute('data-x-rapor-installed');
+        var yV = de.getAttribute('data-x-rapor-version');
+        if (yI !== sI || yV !== sV) {
+          sI = yI; sV = yV; adminExtRapor();
+          try { var gm = document.getElementById("gmenu"); var ov = document.querySelector(".axov.acik"); if((!gm || gm.hidden) && !ov){ cek(); } } catch(e){}
+        }
+      });
+      obs.observe(de, { attributes:true, attributeFilter:['data-x-rapor-installed','data-x-rapor-version'] });
+    } catch(e){}
+  })();
 })();
 </script>
 </body>
