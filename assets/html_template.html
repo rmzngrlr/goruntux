@@ -2442,13 +2442,11 @@
                     <div style="margin: 8px 0 3px; font-weight: 700; color: var(--text-primary);">Kurulum (yalnızca ilk kez)</div>
                     <ol style="padding-left: 20px; margin: 0 0 6px;">
                         <li><b>Kestirmeler</b> (Shortcuts) uygulamasını aç → sağ üstten <b>+</b> ile <b>yeni kestirme</b> oluştur.</li>
-                        <li><b>“Aygıt Ayrıntılarını Al”</b> (<i>Get Device Details</i>; iOS Türkçesinde “Cihaz” değil <b>“Aygıt”</b>) eylemini ekle → mavi ayrıntıya dokun → <b>“Aygıt Adı”</b>nı seç. <i>(Her cihaz kendi adını otomatik gönderir; sunucu 3-cihaz sınırını buna göre uygular. Bu eylemi bulamazsan ATLA: aşağıda <code>&amp;dev=</code>'den sonra değişken yerine elle kısa bir ad yaz — ör. <code>iPhone</code> — ve her cihazda farklı yaz.)</i></li>
-                        <li>Bir <b>“Metin”</b> eylemi ekle; içine şu parçaları <b>sırayla</b> diz (anahtarı kendininkiyle değiştir):
-                            <br>1) sabit metin: <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;dev=</code>
-                            <br>2) değişken: <b>Aygıt Adı</b> (önceki adımdan) <i>— ya da elle kısa bir ad, ör. <code>iPhone</code></i>
-                            <br>3) sabit metin: <code>&amp;url=</code>
-                            <br>4) değişken: <b>Kestirme Girdisi</b> (<i>Shortcut Input</i> / paylaşılan bağlantı)
-                            <br><i><code>ANAHTAR</code> = sana özel kişisel anahtar: panelde sağ üst <b>profil → Şifre değiştir → “Kestirme anahtarı”</b> → <b>Oluştur</b> + <b>Kopyala</b>. Anahtar hesabına bağlıdır, paylaşma. <code>&amp;url=</code> en <b>sonda</b> kalmalı.</i></li>
+                        <li>Bir <b>“Metin”</b> eylemi ekle; içine şu <b>iki</b> parçayı <b>sırayla</b> diz (anahtarı kendininkiyle değiştir):
+                            <br>1) sabit metin: <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;dev=iPhone&amp;url=</code>
+                            <br>2) değişken: <b>Kestirme Girdisi</b> (<i>Shortcut Input</i> / paylaşılan bağlantı)
+                            <br><i><code>ANAHTAR</code> = sana özel kişisel anahtar: panelde sağ üst <b>profil → Şifre değiştir → “Kestirme anahtarı”</b> → <b>Oluştur</b> + <b>Kopyala</b>. Anahtar hesabına bağlıdır, paylaşma.</i>
+                            <br><b>⚠ Çok önemli:</b> <code>&amp;dev=</code>'den sonra <b>boşluksuz tek bir kelime</b> yaz (ör. <code>iPhone</code>). <b>“Aygıt Adı” gibi boşluklu adlar URL'yi kırar; video inmez.</b> Her cihazda farklı tek kelime kullan (telefonda <code>iPhone</code>, tablette <code>iPad</code>) → 3-cihaz sınırı buna göre sayılır. <code>&amp;url=</code> en <b>sonda</b> kalmalı; <code>ANAHTAR</code> ile <code>&amp;dev=</code> arasına da boşluk koyma.</li>
                         <li><b>“URL İçeriğini Al”</b> (<i>Get Contents of URL</i>) eylemini ekle → girdisi olarak bir önceki <b>Metin</b>'i seç. (Sunucu otomatik en iyi mp4'e yönlendirir; başka ayar gerekmez.)</li>
                         <li><b>“Fotoğraf Albümüne Kaydet”</b> (veya <b>“Dosyalara Kaydet”</b>) eylemini ekle → girdisi: bir önceki adımın çıktısı.</li>
                         <li>Üstteki <b>(i)</b> simgesine dokun → <b>“Paylaşım Sayfasında Göster”</b>i <b>aç</b> (tür olarak <b>URL</b> seçili kalsın). Kestirmeye ad ver (ör. <b>“X Video İndir”</b>) ve kaydet.</li>
