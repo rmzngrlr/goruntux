@@ -163,7 +163,7 @@
       <table id="tbl">
         <thead><tr>
           <th>Kullanıcı</th><th>Son görülme</th><th class="c">Kullandığı sürüm</th>
-          <th class="c">Eklenti</th><th class="c">Video İndirme</th><th class="c">VideoX</th><th class="c">Kestirme</th><th class="c"></th>
+          <th class="c">Eklenti</th><th class="c">Video İndirme</th><th class="c">Kestirme</th><th class="c">VideoX</th><th class="c"></th>
         </tr></thead>
         <tbody id="rows"><tr><td colspan="8" class="empty">Yükleniyor...</td></tr></tbody>
       </table>
@@ -282,8 +282,8 @@
             + "<td class=\"c\">" + eklentiSurum(u, sonSurum) + "</td>"
             + "<td class=\"c\">" + toggleHtml(u.username,"extension", u.perms.extension, permDis) + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"download", u.perms.download, permDis) : "<span class=\"na\">—</span>") + "</td>"
+            + "<td class=\"c\">" + (adm ? xvidToggleHtml(u.username, true, true) : xvidHucre(u, kilitli)) + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"videox", u.perms.videox, permDis) : "<span class=\"na\">—</span>") + "</td>"
-            + "<td class=\"c\">" + (adm ? "<span class=\"na\">—</span>" : xvidHucre(u, kilitli)) + "</td>"
             + "<td class=\"c\">" + (adm ? "<span class=\"na\">—</span>" : ("<button class=\"gear\" data-gear=\"" + esc(u.username) + "\" data-locked=\"" + (kilitli?"1":"0") + "\" title=\"İşlemler\" aria-label=\"İşlemler\">" + GEAR + "</button>")) + "</td>"
             + "</tr>";
         });

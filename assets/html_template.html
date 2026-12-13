@@ -1131,15 +1131,14 @@
         .gx-xvid-blok { margin-top: 6px; padding-top: 13px; border-top: 1px solid var(--border-color); }
         .gx-xvid-baslik { font-size: 12.5px; font-weight: 700; color: var(--text-primary); margin: 0 0 3px; }
         .gx-xvid-aciklama { font-size: 11.5px; color: var(--text-secondary); line-height: 1.5; margin: 0 0 9px; }
-        .gx-xvid-satir { display: flex; gap: 8px; align-items: stretch; }
-        .gx-xvid-key { flex: 1; min-width: 0; box-sizing: border-box; padding: 9px 11px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 0.2px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 9px; color: var(--text-primary); }
+        /* [HIZA] 2-kolon grid: col1(1fr)=token alani == "Olustur/Yenile"; col2(auto, PAYLASIMLI)=Kopyala == Sil (genis olan belirler). */
+        .gx-xvid-grid { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
+        .gx-xvid-key { min-width: 0; box-sizing: border-box; padding: 9px 11px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 0.2px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 9px; color: var(--text-primary); }
         .gx-xvid-key:focus { outline: none; border-color: var(--accent-color); }
         .gx-xvid-key::placeholder { font-family: var(--font-family); letter-spacing: 0; opacity: 0.6; }
-        .gx-xvid-btnlar { display: flex; gap: 8px; margin-top: 8px; }
-        .gx-xvid-btn { flex: none; padding: 8px 13px; font-size: 13px; font-weight: 600; border-radius: 9px; cursor: pointer; border: 1px solid var(--border-color); background: var(--bg-btn-secondary); color: var(--text-primary); font-family: var(--font-family); display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s ease, border-color 0.15s ease; white-space: nowrap; }
+        .gx-xvid-btn { padding: 8px 13px; font-size: 13px; font-weight: 600; border-radius: 9px; cursor: pointer; border: 1px solid var(--border-color); background: var(--bg-btn-secondary); color: var(--text-primary); font-family: var(--font-family); display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s ease, border-color 0.15s ease; white-space: nowrap; }
         .gx-xvid-btn svg { width: 15px; height: 15px; flex: none; }
         .gx-xvid-btn:hover { border-color: var(--accent-color); }
-        .gx-xvid-btn.olustur { flex: 1; }
         .gx-xvid-btn.sil { color: var(--danger-color); }
         .gx-xvid-btn.sil:hover { border-color: var(--danger-color); background: rgba(244,33,46,0.08); }
         .gx-sifre-msg { font-size: 12.5px; min-height: 16px; margin: 3px 0 0; line-height: 1.4; }
@@ -2501,11 +2500,9 @@
                 <div id="gx-sifre-xvidblok" class="gx-xvid-blok">
                     <div class="gx-xvid-baslik">Kestirme anahtarı (iPhone video indirme)</div>
                     <div class="gx-xvid-aciklama">iOS Kestirmesi bu kişisel anahtarla çalışır (kurulum: Kurulum ve Kullanım Kılavuzu → 4b). En çok 3 cihazda kullanılabilir; anahtarını kimseyle paylaşma, yenilersen eski kestirme çalışmaz.</div>
-                    <div class="gx-xvid-satir">
+                    <div class="gx-xvid-grid">
                         <input type="text" id="gx-sifre-xvid" class="gx-xvid-key" readonly placeholder="Henüz anahtar yok — “Oluştur”a bas" onclick="try{this.select();}catch(e){}">
                         <button type="button" class="gx-xvid-btn gx-xvid-kopya" onclick="gxXvidKopya()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="9" height="9" rx="1.8"/><path d="M4 13V5a1.8 1.8 0 0 1 1.8-1.8H13"/></svg>Kopyala</button>
-                    </div>
-                    <div class="gx-xvid-btnlar">
                         <button type="button" class="gx-xvid-btn olustur" onclick="gxXvidYenile()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 6.5A6 6 0 1 0 16 10"/><path d="M16 3.5V7h-3.5"/></svg>Oluştur / Yenile</button>
                         <button type="button" class="gx-xvid-btn sil" onclick="gxXvidSil()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6"/></svg>Sil</button>
                     </div>
@@ -7596,7 +7593,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             // [KESTIRME ANAHTARI] anahtar alanini temizle; [GUVENLIK SORUSU] admin (rgurler) 'sifremi unuttum'
             // kullanamadigi icin guvenlik-sorusu blogu admin'de GIZLENIR. Ikisi de /api/auth/me ile ayarlanir.
             try { document.getElementById("gx-sifre-xvid").value = ""; } catch (e) {}
-            try { var sb0 = document.getElementById("gx-sifre-secblok"); if (sb0) sb0.hidden = false; } catch (e) {}
+            // [TITREME FIX] Guvenlik blogunu ACILISTAN ONCE (senkron) __gxUser'dan ayarla: admin'de gizli basla.
+            // Yoksa modal gorundukten SONRA async /api/auth/me gizliyor -> yukseklik dusup yeniden ortalaniyor -> sicrama.
+            try { var sb0 = document.getElementById("gx-sifre-secblok"); if (sb0) sb0.hidden = !!(window.__gxUser && window.__gxUser.isAdmin); } catch (e) {}
             try {
                 fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
                     try { if (d && d.loggedIn) { var si = document.getElementById("gx-sifre-soru"); if (si) si.value = d.sec_q || ""; } } catch (e) {}
