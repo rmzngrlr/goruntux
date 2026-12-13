@@ -2416,7 +2416,7 @@
                         <li><b>Kestirmeler</b> (Shortcuts) uygulamasını aç → sağ üstten <b>+</b> ile <b>yeni kestirme</b> oluştur.</li>
                         <li>Bir <b>“Metin”</b> eylemi ekle ve içine şunu yaz (anahtarı kendininkiyle değiştir):<br>
                             <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;url=</code><br>
-                            yazının <b>hemen sonuna</b>, değişken olarak <b>Kestirme Girdisi</b>'ni (<i>Shortcut Input</i> / paylaşılan bağlantı) ekle. <i><code>ANAHTAR</code> = sana verilen gizli anahtar — yönetici <code>.env</code> içindeki <code>X_VIDEO_TOKEN</code> değerini verir.</i></li>
+                            yazının <b>hemen sonuna</b>, değişken olarak <b>Kestirme Girdisi</b>'ni (<i>Shortcut Input</i> / paylaşılan bağlantı) ekle. <i><code>ANAHTAR</code> = sana özel kişisel anahtar: bu panelde sağ üst <b>profil → Şifre değiştir → “Kestirme anahtarı”</b> bölümünden <b>Oluştur</b> deyip <b>Kopyala</b> ile al. (Anahtar hesabına bağlıdır; paylaşma.)</i></li>
                         <li><b>“URL İçeriğini Al”</b> (<i>Get Contents of URL</i>) eylemini ekle → girdisi olarak bir önceki <b>Metin</b>'i seç. (Sunucu otomatik en iyi mp4'e yönlendirir; başka ayar gerekmez.)</li>
                         <li><b>“Fotoğraf Albümüne Kaydet”</b> (veya <b>“Dosyalara Kaydet”</b>) eylemini ekle → girdisi: bir önceki adımın çıktısı.</li>
                         <li>Üstteki <b>(i)</b> simgesine dokun → <b>“Paylaşım Sayfasında Göster”</b>i <b>aç</b> (tür olarak <b>URL</b> seçili kalsın). Kestirmeye ad ver (ör. <b>“X Video İndir”</b>) ve kaydet.</li>
@@ -2427,7 +2427,7 @@
                         <li><b>Alternatif (Safari):</b> tweet bağlantısını kopyala, şu adresi aç — video doğrudan açılır/iner:<br>
                             <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;url=<i>&lt;tweet-bağlantısı&gt;</i></code></li>
                         <li>Gönderide <b>birden çok video</b> varsa adresin sonuna <code>&amp;n=1</code> (2. video), <code>&amp;n=2</code> … ekleyerek seç (0 tabanlı).</li>
-                        <li><b>403 “yetkisiz”</b> görürsen <code>key</code> (anahtar) yanlış ya da eksiktir — yöneticiden doğru anahtarı al.</li>
+                        <li><b>403 “yetkisiz”</b> görürsen anahtar yanlış/eksik ya da iptal edilmiştir (ör. video indirme iznin kapalı). Panelden (<b>Şifre değiştir → Kestirme anahtarı</b>) güncel anahtarını al; sorun sürerse yöneticiye danış.</li>
                     </ul>
 
                     <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">5 · Diğer web sitelerinden yakalama (sağ tık)</div>
@@ -2470,9 +2470,23 @@
                 <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
                 <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
                 <label class="gx-sifre-goster"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)">Şifreleri göster</label>
-                <div style="margin-top:6px;padding-top:12px;border-top:1px solid rgba(128,128,128,0.22);font-size:12.5px;opacity:0.8;font-weight:600;">Güvenlik sorusu (şifre kurtarma için)</div>
-                <label>Güvenlik sorusu<input type="text" id="gx-sifre-soru" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-                <label>Güvenlik cevabı<input type="text" id="gx-sifre-cevap" placeholder="Değiştirmek için yeni cevap yazın" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                <div id="gx-sifre-secblok">
+                    <div style="margin-top:6px;padding-top:12px;border-top:1px solid rgba(128,128,128,0.22);font-size:12.5px;opacity:0.8;font-weight:600;">Güvenlik sorusu (şifre kurtarma için)</div>
+                    <label>Güvenlik sorusu<input type="text" id="gx-sifre-soru" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                    <label>Güvenlik cevabı<input type="text" id="gx-sifre-cevap" placeholder="Değiştirmek için yeni cevap yazın" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                </div>
+                <div id="gx-sifre-xvidblok" style="margin-top:6px;padding-top:12px;border-top:1px solid rgba(128,128,128,0.22);">
+                    <div style="font-size:12.5px;opacity:0.8;font-weight:600;margin-bottom:2px;">Kestirme anahtarı (iPhone video indirme)</div>
+                    <div style="font-size:11.5px;opacity:0.62;line-height:1.5;margin-bottom:7px;">iOS Kestirmesi bu kişisel anahtarla çalışır (kurulum: Kurulum ve Kullanım Kılavuzu → 4b). Anahtarını kimseyle paylaşma; yenilersen eski kestirme çalışmaz.</div>
+                    <div style="display:flex;gap:7px;align-items:center;">
+                        <input type="text" id="gx-sifre-xvid" readonly placeholder="Henüz anahtar yok — “Oluştur” a bas" style="flex:1;font-family:ui-monospace,Menlo,monospace;font-size:12px;" onclick="try{this.select();}catch(e){}">
+                        <button type="button" class="gx-sifre-no" onclick="gxXvidKopya()" style="padding:7px 11px;white-space:nowrap;">Kopyala</button>
+                    </div>
+                    <div style="display:flex;gap:7px;margin-top:7px;">
+                        <button type="button" class="gx-sifre-no" onclick="gxXvidYenile()" style="flex:1;">Oluştur / Yenile</button>
+                        <button type="button" class="gx-sifre-no" onclick="gxXvidSil()" style="flex:1;">Sil</button>
+                    </div>
+                </div>
                 <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
             </div>
             <div class="gx-sifre-ft">
@@ -7556,9 +7570,15 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             // [GUVENLIK SORUSU] Q/A alanlarini temizle; mevcut soruyu /api/auth/me'den onden doldur (cevap hash'li -> bos).
             try { document.getElementById("gx-sifre-soru").value = ""; } catch (e) {}
             try { document.getElementById("gx-sifre-cevap").value = ""; } catch (e) {}
+            // [KESTIRME ANAHTARI] anahtar alanini temizle; [GUVENLIK SORUSU] admin (rgurler) 'sifremi unuttum'
+            // kullanamadigi icin guvenlik-sorusu blogu admin'de GIZLENIR. Ikisi de /api/auth/me ile ayarlanir.
+            try { document.getElementById("gx-sifre-xvid").value = ""; } catch (e) {}
+            try { var sb0 = document.getElementById("gx-sifre-secblok"); if (sb0) sb0.hidden = false; } catch (e) {}
             try {
                 fetch("/api/auth/me", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
                     try { if (d && d.loggedIn) { var si = document.getElementById("gx-sifre-soru"); if (si) si.value = d.sec_q || ""; } } catch (e) {}
+                    try { var xi = document.getElementById("gx-sifre-xvid"); if (xi) xi.value = (d && d.xvid_key) ? d.xvid_key : ""; } catch (e) {}
+                    try { var sb = document.getElementById("gx-sifre-secblok"); if (sb) sb.hidden = !!(d && d.isAdmin); } catch (e) {}
                 }).catch(function () {});
             } catch (e) {}
             // [SIFRE GOSTER] her acilista toggle KAPALI (parolalar gizli) basla.
@@ -7635,6 +7655,52 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 else { hata("Bağlantı hatası. Lütfen tekrar deneyin."); }
                 if (btn) btn.disabled = false;
             });
+        }
+        function gxXvidMesaj(t, ok) {
+            var m = document.getElementById("gx-sifre-msg");
+            if (m) { m.textContent = t; m.className = "gx-sifre-msg" + (ok === true ? " ok" : (ok === false ? " err" : "")); }
+        }
+        function gxXvidYenile() {
+            // [KESTIRME ANAHTARI] Yeni anahtar uret/yenile (eskisi aninda gecersiz). Oturumlu uc.
+            gxXvidMesaj("Anahtar oluşturuluyor...");
+            fetch("/api/auth/xvid-key/rotate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}" })
+                .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                .then(function (res) {
+                    if (res.ok && res.d && res.d.ok && res.d.key) {
+                        try { var xi = document.getElementById("gx-sifre-xvid"); if (xi) { xi.value = res.d.key; xi.focus(); xi.select(); } } catch (e) {}
+                        gxXvidMesaj("Yeni anahtar hazır. Kestirmene yapıştır.", true);
+                        try { showToast("Kestirme anahtarı oluşturuldu.", "success"); } catch (e) {}
+                    } else { gxXvidMesaj((res.d && res.d.error) ? res.d.error : "Anahtar üretilemedi.", false); }
+                }).catch(function () { gxXvidMesaj("Bağlantı hatası. Tekrar deneyin.", false); });
+        }
+        function gxXvidSil() {
+            // [KESTIRME ANAHTARI] Anahtari sil -> kestirme calismaz olur.
+            gxXvidMesaj("Siliniyor...");
+            fetch("/api/auth/xvid-key/clear", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}" })
+                .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                .then(function (res) {
+                    if (res.ok && res.d && res.d.ok) {
+                        try { var xi = document.getElementById("gx-sifre-xvid"); if (xi) xi.value = ""; } catch (e) {}
+                        gxXvidMesaj("Anahtar silindi. Kestirme artık çalışmaz.", true);
+                        try { showToast("Kestirme anahtarı silindi.", "success"); } catch (e) {}
+                    } else { gxXvidMesaj((res.d && res.d.error) ? res.d.error : "Silinemedi.", false); }
+                }).catch(function () { gxXvidMesaj("Bağlantı hatası. Tekrar deneyin.", false); });
+        }
+        function gxXvidKopya() {
+            // [KESTIRME ANAHTARI] Anahtari panoya kopyala (clipboard API -> execCommand fallback).
+            var xi = document.getElementById("gx-sifre-xvid");
+            var val = xi ? (xi.value || "") : "";
+            if (!val) { gxXvidMesaj("Önce bir anahtar oluştur.", false); return; }
+            function tamam() { gxXvidMesaj("Anahtar kopyalandı.", true); try { showToast("Kopyalandı.", "success"); } catch (e) {} }
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(val).then(tamam).catch(function () {
+                        try { xi.focus(); xi.select(); document.execCommand("copy"); tamam(); } catch (e2) { gxXvidMesaj("Kopyalanamadı; elle seçip kopyala.", false); }
+                    });
+                } else {
+                    xi.focus(); xi.select(); document.execCommand("copy"); tamam();
+                }
+            } catch (e) { gxXvidMesaj("Kopyalanamadı; elle seçip kopyala.", false); }
         }
         function gxKilitUygula(kilitli) {
             // [KILIT] Panel ici tam-ekran kilit overlay'ini ac/kapat. Sayfa YENILENMEZ (eklenti toggle gibi anlik):

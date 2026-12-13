@@ -219,7 +219,8 @@ def _auth_db_init():
             pass
         # [EKLENTI SURUM] Kullanicinin KULLANDIGI eklenti surumu (panel bildirir) + en son gorulme zamani.
         # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT"):
+        # [KESTIRME ANAHTARI] xvid_key = kullanicinin kisisel iOS-kestirme (video indirme) anahtari (opak token).
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
@@ -305,6 +306,36 @@ def _auth_verify_security(username, cevap):
         return check_password_hash(h, _auth_norm_cevap(cevap))
     except Exception:
         return False
+
+def _auth_get_xvid_key(username):
+    # [KESTIRME ANAHTARI] Kullanicinin kisisel iOS-kestirme (video indirme) anahtari; yoksa "".
+    r = _auth_get_user(username)
+    if not r:
+        return ""
+    return _row_val(r, "xvid_key", "") or ""
+
+def _auth_set_xvid_key(username):
+    # [KESTIRME ANAHTARI] Yeni rastgele anahtar uret + sakla (eskisini aninda gecersiz kilar). Opak, URL-guvenli.
+    key = secrets.token_urlsafe(24)
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET xvid_key=? WHERE username=?", (key, username))
+        _auth_db().commit()
+    return key
+
+def _auth_clear_xvid_key(username):
+    # [KESTIRME ANAHTARI] Anahtari sil -> o kullanicinin kestirmesi calismaz olur.
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET xvid_key='' WHERE username=?", (username,))
+        _auth_db().commit()
+
+def _auth_user_by_xvid_key(key):
+    # [KESTIRME ANAHTARI] Anahtardan kullaniciyi coz (x-video uc dogrulamasi). Bos/kisa anahtar ASLA eslesmez
+    # (bos xvid_key'li satirlari yanlislikla acmamak icin >=16 kati; secrets token ~32 karakter).
+    key = (key or "").strip()
+    if len(key) < 16:
+        return None
+    with _AUTH_LOCK:
+        return _auth_db().execute("SELECT * FROM users WHERE xvid_key=?", (key,)).fetchone()
 
 def _auth_verify(username, password):
     # NOT: kilit kontrolu BURADA YOK -> kilitli hesap giris YAPABILIR (parolasi dogruysa). Panel erisimi
@@ -1169,6 +1200,7 @@ def api_auth_me():
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"])},
         "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
         "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
+        "xvid_key": _row_val(r, "xvid_key", "") or "",        # [KESTIRME ANAHTARI] sahibine kendi anahtari (panelde goster/kopyala)
     })
     return jsonify(out)
 
@@ -1256,6 +1288,31 @@ def api_auth_security_set():
     except Exception:
         return jsonify({"ok": False, "error": "Güncellenemedi, tekrar deneyin."}), 500
     _auth_touch(u)
+    return jsonify({"ok": True})
+
+@app.route('/api/auth/xvid-key/rotate', methods=['POST'])
+def api_auth_xvid_key_rotate():
+    # [KESTIRME ANAHTARI] Oturumlu: kullanici KENDI kestirme anahtarini uretir/yeniler (eskisi aninda gecersiz).
+    # Oturum sart (kapi public degil) -> yalnizca giris yapmis kullanici anahtar alir.
+    r = _auth_current()
+    if not r:
+        return jsonify({"ok": False, "error": "Oturum bulunamadı, lütfen tekrar giriş yapın."}), 401
+    try:
+        key = _auth_set_xvid_key(r["username"])
+    except Exception:
+        return jsonify({"ok": False, "error": "Anahtar üretilemedi, tekrar deneyin."}), 500
+    return jsonify({"ok": True, "key": key})
+
+@app.route('/api/auth/xvid-key/clear', methods=['POST'])
+def api_auth_xvid_key_clear():
+    # [KESTIRME ANAHTARI] Oturumlu: kullanici kendi kestirme anahtarini siler (kestirmesi calismaz olur).
+    r = _auth_current()
+    if not r:
+        return jsonify({"ok": False, "error": "Oturum bulunamadı, lütfen tekrar giriş yapın."}), 401
+    try:
+        _auth_clear_xvid_key(r["username"])
+    except Exception:
+        return jsonify({"ok": False, "error": "Silinemedi, tekrar deneyin."}), 500
     return jsonify({"ok": True})
 
 @app.route('/api/auth/ext-report', methods=['POST'])
@@ -1380,13 +1437,25 @@ def get_tweet_oembed():
 def api_x_video():
     # [TOKEN] Mobil uc gizli token ile korunur (env X_VIDEO_TOKEN). iOS Kestirme URL'sine
     # &key=<token> eklenir. Token env'de yoksa aciktir (dev/geri-uyum).
+    # [KISIYE OZEL ANAHTAR] Oncelik: (1) kisisel anahtar -> hesap KILITSIZ + 'download' izni acik (veya admin);
+    # (2) owner master token (env X_VIDEO_TOKEN) -> sahip kullanimi/geri-uyum; (3) env token HIC yoksa acik (dev).
+    # Boylece giris yapmamis / yetkisi olmayan / kilitli biri kestirmeyi KULLANAMAZ; admin panelden izni kaparsa
+    # ya da hesabi kilitler/silerse o kisinin anahtari ANINDA calismaz.
+    _k = (request.args.get('key') or request.headers.get('X-GX-Key') or '').strip()
     _xv_tok = os.environ.get("X_VIDEO_TOKEN")
-    if _xv_tok:
-        _k = (request.args.get('key') or request.headers.get('X-GX-Key') or '').strip()
-        if not hmac.compare_digest(_k, str(_xv_tok)):
-            rr = jsonify({"error": "yetkisiz"})
-            rr.headers["Access-Control-Allow-Origin"] = "*"
-            return rr, 403
+    _yetkili = False
+    if _k:
+        _u = _auth_user_by_xvid_key(_k)
+        if _u is not None and not _row_locked(_u) and (bool(_u["is_admin"]) or bool(_row_val(_u, "p_dl", 0))):
+            _yetkili = True
+        elif _xv_tok and hmac.compare_digest(_k, str(_xv_tok)):
+            _yetkili = True   # owner master token (.env)
+    elif not _xv_tok:
+        _yetkili = True       # dev/geri-uyum: hic koruma tanimli degil
+    if not _yetkili:
+        rr = jsonify({"error": "yetkisiz"})
+        rr.headers["Access-Control-Allow-Origin"] = "*"
+        return rr, 403
     tid = (request.args.get('id') or '').strip()
     if not tid:
         m = re.search(r'/status/(\d+)', request.args.get('url') or '')
