@@ -2405,8 +2405,29 @@
                         <li><b>X (Twitter)</b> üzerinde videolu bir gönderide, aksiyon satırındaki <b>indirme (↓)</b> düğmesine bas; video <b>mp4</b> olarak cihazına iner.</li>
                         <li>İnen videolar İndirilenler içindeki <b>“GörüntüX - Videolar”</b> klasörüne toplanır (eklenti klasörüyle karışmaz).</li>
                         <li>Bir gönderide <b>birden çok video</b> varsa düğme hepsini listeler; istediğini seçip indirirsin.</li>
-                        <li>Masaüstünde video <b>doğrudan</b> iner; mobilde (iOS) indirme <b>Kestirme</b> ile tamamlanır.</li>
+                        <li>Masaüstünde video <b>doğrudan</b> iner; <b>iPhone (iOS)</b> için aşağıdaki <b>Kestirme</b> kurulumunu kullan (bkz. <b>4b</b>).</li>
                         <li>Bu özellik <b>indirme izni</b> ister; düğme görünmüyorsa yöneticiden indirme iznini açmasını iste.</li>
+                    </ul>
+
+                    <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">4b · iPhone (iOS) için Kestirme ile X video indirme</div>
+                    <div style="margin: 0 0 4px;">iPhone'da Chrome eklentisi çalışmaz; X videolarını bir <b>Kestirme (Shortcut)</b> ile indirirsin. <b>Bir kez</b> kurarsın, sonra X uygulamasının <b>Paylaş</b> menüsünden kullanırsın. Sunucu, paylaştığın tweet bağlantısındaki videoyu bulup <b>doğrudan mp4</b> olarak verir.</div>
+                    <div style="margin: 8px 0 3px; font-weight: 700; color: var(--text-primary);">Kurulum (yalnızca ilk kez)</div>
+                    <ol style="padding-left: 20px; margin: 0 0 6px;">
+                        <li><b>Kısayollar</b> (Shortcuts) uygulamasını aç → sağ üstten <b>+</b> ile <b>yeni kestirme</b> oluştur.</li>
+                        <li>Bir <b>“Metin”</b> eylemi ekle ve içine şunu yaz (anahtarı kendininkiyle değiştir):<br>
+                            <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;url=</code><br>
+                            yazının <b>hemen sonuna</b>, değişken olarak <b>Kestirme Girdisi</b>'ni (<i>Shortcut Input</i> / paylaşılan bağlantı) ekle. <i><code>ANAHTAR</code> = sana verilen gizli anahtar — yönetici <code>.env</code> içindeki <code>X_VIDEO_TOKEN</code> değerini verir.</i></li>
+                        <li><b>“URL İçeriğini Al”</b> (<i>Get Contents of URL</i>) eylemini ekle → girdisi olarak bir önceki <b>Metin</b>'i seç. (Sunucu otomatik en iyi mp4'e yönlendirir; başka ayar gerekmez.)</li>
+                        <li><b>“Fotoğraf Albümüne Kaydet”</b> (veya <b>“Dosyalara Kaydet”</b>) eylemini ekle → girdisi: bir önceki adımın çıktısı.</li>
+                        <li>Üstteki <b>(i)</b> simgesine dokun → <b>“Paylaşım Sayfasında Göster”</b>i <b>aç</b> (tür olarak <b>URL</b> seçili kalsın). Kestirmeye ad ver (ör. <b>“X Video İndir”</b>) ve kaydet.</li>
+                    </ol>
+                    <div style="margin: 8px 0 3px; font-weight: 700; color: var(--text-primary);">Kullanım</div>
+                    <ul style="padding-left: 20px; margin: 0 0 6px;">
+                        <li>X uygulamasında videolu gönderi → <b>Paylaş</b> → listeden <b>“X Video İndir”</b> kestirmesini seç → video <b>Fotoğraflar'a</b> iner.</li>
+                        <li><b>Alternatif (Safari):</b> tweet bağlantısını kopyala, şu adresi aç — video doğrudan açılır/iner:<br>
+                            <code>https://goruntux.rgmedya.tr/api/x-video?redirect=1&amp;key=ANAHTAR&amp;url=<i>&lt;tweet-bağlantısı&gt;</i></code></li>
+                        <li>Gönderide <b>birden çok video</b> varsa adresin sonuna <code>&amp;n=1</code> (2. video), <code>&amp;n=2</code> … ekleyerek seç (0 tabanlı).</li>
+                        <li><b>403 “yetkisiz”</b> görürsen <code>key</code> (anahtar) yanlış ya da eksiktir — yöneticiden doğru anahtarı al.</li>
                     </ul>
 
                     <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">5 · Diğer web sitelerinden yakalama (sağ tık)</div>
