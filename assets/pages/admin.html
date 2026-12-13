@@ -102,7 +102,13 @@
   .gmenu button.sil:hover{ background:rgba(244,33,46,0.12); }
   .gmenu .sep{ height:1px; background:var(--border); margin:5px 4px; }
   .empty{ color:var(--text-secondary); text-align:center; padding:34px; }
-  #msg{ margin:0 0 14px; font-size:13px; min-height:16px; font-weight:600; }
+  /* [TOAST] Kaydedildi/Kilit/Sil bildirimi: ana paneldeki gibi orta-ust SABIT toast.
+     Akista yer kaplamaz -> metin gelip gidince tablo YERINDEN OYNAMAZ (eski #msg titremesi giderildi). */
+  #apToastWrap{ position:fixed; top:calc(env(safe-area-inset-top, 0px) + 16px); left:50%; transform:translateX(-50%); z-index:5000; display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:92vw; pointer-events:none; }
+  .ap-toast{ padding:10px 16px; border-radius:10px; font-size:13px; font-weight:600; color:#fff; background:var(--accent); box-shadow:0 10px 30px rgba(0,0,0,0.4); max-width:100%; opacity:0; transform:translateY(-8px); transition:opacity .2s ease, transform .2s ease; }
+  .ap-toast.ok{ background:var(--ok); }
+  .ap-toast.err{ background:var(--err); }
+  .ap-toast.show{ opacity:1; transform:translateY(0); }
   /* [UI ONAY MODAL] native confirm() yerine panel-UI onay modali (ana paneldeki xDialog gorunumu, admin temasiyla). */
   .axov{ position:fixed; inset:0; z-index:4000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(6,10,15,0.62); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .18s ease, visibility .18s ease; }
   .axov.acik{ opacity:1; visibility:visible; pointer-events:auto; }
@@ -125,6 +131,7 @@
 </style>
 </head>
 <body>
+  <div id="apToastWrap" aria-live="polite"></div>
   <div class="wrap">
     <div class="topbar">
       <div class="brand">
@@ -148,7 +155,6 @@
       </div>
     </div>
     <p class="sub">Kullanıcıların GörüntüX eklentisi, video indirme ve VideoX izinlerini buradan yönetirsin. Video İndirme ve VideoX eklentiye bağlıdır; eklenti kapalıyken görünmez. Sunucu yalnızca kimlik ve izin tutar; rapor/içerik tutulmaz.</p>
-    <div id="msg"></div>
     <div class="card">
       <table id="tbl">
         <thead><tr>
@@ -180,7 +186,16 @@
 <script>
 (function(){
   var rows = document.getElementById("rows");
-  var msg = document.getElementById("msg");
+  function apBildir(text, tip){   // orta-ust toast (ana paneldeki gibi); akista yer kaplamaz -> tablo titremez
+    var wrap = document.getElementById("apToastWrap");
+    if(!wrap){ return; }
+    var t = document.createElement("div");
+    t.className = "ap-toast " + (tip==="err"?"err":"ok");
+    t.textContent = text;
+    wrap.appendChild(t);
+    requestAnimationFrame(function(){ t.classList.add("show"); });
+    setTimeout(function(){ t.classList.remove("show"); setTimeout(function(){ try{ wrap.removeChild(t); }catch(e){} }, 240); }, 2000);
+  }
   var gmenu = document.getElementById("gmenu");
   var GEAR = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h7M14 6h3\"/><path d=\"M3 14h3M10 14h7\"/><circle cx=\"12\" cy=\"6\" r=\"2\"/><circle cx=\"8\" cy=\"14\" r=\"2\"/></svg>";
   var IK_KILIT = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 6 0V9\"/></svg>";
@@ -276,14 +291,14 @@
     fetch("/api/admin/users/perms",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
       body:JSON.stringify({username:user, extension:ext, download: ext && v("download"), videox: ext && v("videox")})})
       .then(function(r){ return r.json(); })
-      .then(function(j){ msg.style.color = (j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent = (j&&j.ok)?("Kaydedildi: "+user):((j&&j.error)||"Hata"); if(yenidenCiz){ cek(); } setTimeout(function(){ msg.textContent=""; },2000); })
-      .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+      .then(function(j){ apBildir((j&&j.ok)?("Kaydedildi: "+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); if(yenidenCiz){ cek(); } })
+      .catch(function(){ apBildir("Bağlantı hatası.","err"); });
   }
   function kilitle(user, locked){
     fetch("/api/admin/users/lock",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user, locked:locked})})
       .then(function(r){ return r.json(); })
-      .then(function(j){ msg.style.color=(j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent=(j&&j.ok)?((locked?"Kilitlendi: ":"Kilit açıldı: ")+user):((j&&j.error)||"Hata"); cek(); setTimeout(function(){ msg.textContent=""; },2500); })
-      .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+      .then(function(j){ apBildir((j&&j.ok)?((locked?"Kilitlendi: ":"Kilit açıldı: ")+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); cek(); })
+      .catch(function(){ apBildir("Bağlantı hatası.","err"); });
   }
   rows.addEventListener("change", function(ev){ var t=ev.target; if(!t||!t.dataset){ return; }
     if(t.dataset.u){ perm(t.dataset.u, t.dataset.k === "extension"); }   // [BAGIMLILIK] eklenti degisince tabloyu yeniden ciz (indirme/videox goster/gizle)
@@ -333,8 +348,8 @@
         if(!ok){ return; }
         fetch("/api/admin/users/delete",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user})})
           .then(function(r){ return r.json(); })
-          .then(function(j){ msg.style.color=(j&&j.ok)?"var(--ok)":"var(--err)"; msg.textContent=(j&&j.ok)?("Silindi: "+user):((j&&j.error)||"Hata"); cek(); setTimeout(function(){ msg.textContent=""; },2500); })
-          .catch(function(){ msg.style.color="var(--err)"; msg.textContent="Bağlantı hatası."; });
+          .then(function(j){ apBildir((j&&j.ok)?("Silindi: "+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); cek(); })
+          .catch(function(){ apBildir("Bağlantı hatası.","err"); });
       });
     }
   });
