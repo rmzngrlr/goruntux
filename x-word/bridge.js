@@ -16,8 +16,30 @@ document.documentElement.setAttribute('data-x-rapor-installed', 'true');
     try { return !!(chrome && chrome.runtime && chrome.runtime.id); } catch (e) { return false; }
   }
   function xRaporPing() {
-    if (!xEklentiCanli()) return;   // orphan (eklenti gitti) -> ping bayatlasin, panel anlasin
-    try { document.documentElement.setAttribute('data-x-rapor-ping', String(Date.now())); } catch (e) {}
+    if (!xEklentiCanli()) {
+      // ORPHAN (bu bridge'in eklentisi kaldirildi/devre-disi). AMA ayni sayfaya CANLI bir bridge (reload ->
+      // onInstalled re-inject) enjekte edilmis olabilir; o canli bridge data-x-rapor-ping tazeler. Ping TAZE ise
+      // canli bridge VAR -> installed'a DOKUNMA (reload'da yanlis kirmizi flas olmasin). Ping BAYAT(>1.2sn) ise
+      // gercekten gidildi -> installed='false': panelin MutationObserver'i POLL BEKLEMEDEN ANINDA kirmizi yapar.
+      try {
+        var _p = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
+        if (!_p || (Date.now() - _p) > 1200) {
+          if (document.documentElement.getAttribute('data-x-rapor-installed') !== 'false') {
+            document.documentElement.setAttribute('data-x-rapor-installed', 'false');
+          }
+        }
+      } catch (e) {}
+      return;
+    }
+    // CANLI -> installed='true' TEYIT ET (orphan yanlislikla 'false' birakmis olabilir; 'false'->'true' gecisi
+    // panel observer'ini tetikler -> reinstall'da ANINDA yesil) + taze ping damgasi. (Degismeyene setAttribute
+    // yok -> observer gereksiz tetiklenmesin.)
+    try {
+      if (document.documentElement.getAttribute('data-x-rapor-installed') !== 'true') {
+        document.documentElement.setAttribute('data-x-rapor-installed', 'true');
+      }
+      document.documentElement.setAttribute('data-x-rapor-ping', String(Date.now()));
+    } catch (e) {}
   }
   xRaporPing();
   try { setInterval(xRaporPing, 700); } catch (e) {}

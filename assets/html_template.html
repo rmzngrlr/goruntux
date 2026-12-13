@@ -3275,6 +3275,22 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 }, 1000);
             })();
 
+            // [ANLIK YEŞİL/KIRMIZI — MutationObserver] bridge.js data-x-rapor-installed="true" yazar yazmaz
+            // (yüklenince/enjekte edilince) VEYA "false" yazar yazmaz (orphan -> eklenti gitti), POLL BEKLEMEDEN
+            // refreshStatus tetikle -> kutu ANINDA yeşile/kırmızıya döner (sürüm toast'ı kadar hızlı). ping değil
+            // SADECE installed izlenir (ping 700ms'de değişir -> gereksiz tetik olmasın). refreshStatus zaten
+            // installed OTORİTE mantığıyla yeniden render eder.
+            (function () {
+                try {
+                    var _son = document.documentElement.getAttribute('data-x-rapor-installed');
+                    var _obs = new MutationObserver(function () {
+                        var _y = document.documentElement.getAttribute('data-x-rapor-installed');
+                        if (_y !== _son) { _son = _y; if (typeof refreshStatus === 'function') refreshStatus(); }
+                    });
+                    _obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-x-rapor-installed'] });
+                } catch (e) {}
+            })();
+
             // [VERİ KAYBI FİX — Katman 2] Oto-kayıt debounce penceresinde (~1.5-3sn) yazılan içerik, F5/kapanış
             // tüm zamanlayıcıları öldürdüğü için snapshot'a HİÇ ulaşmadan kaybolurdu (unload-flush YOKTU, #11/#12).
             // Sayfa gizlenince/kapanınca bekleyen oto-kaydı HEMEN flush et (overlay sayfa belleğinde dururken).
@@ -7769,21 +7785,32 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // worker'ının uykuda/sonlanmış olmasından BAĞIMSIZDIR. Dolayısıyla eklenti bir kez hazır
                 // göründükten sonra, tarama sürsün ya da SW uykuya dalsın, panel "bekleniyor"a DÜŞMEZ;
                 // yalnızca eklenti chrome://extensions'tan kaldırılıp sayfa yenilenince işaret kaybolur.
-                const extInstalled = document.documentElement.getAttribute('data-x-rapor-installed') === 'true';
-                // [ANLIK ÇİFT-YÖN TESPİT] bridge.js her ~700ms data-x-rapor-ping tazeler (MV3 SW uykusundan BAĞIMSIZ). 3 durum:
-                //  (1) Ping TAZE (<1.5sn) -> içerik script CANLI -> KESİN bağlı (yeşil). Reinstall/sayfa-yüklemesinde
-                //      bridge yeniden enjekte edilip ping atınca ANINDA yeşil.
-                //  (2) Ping YENİ bayatladı (1.5-8sn) -> içerik script az önce durdu = büyük olasılıkla KALDIRMA ->
-                //      is_connected lag'ini EZ, HEMEN kırmızı (hızlı kaldırma tespiti; ping otorite).
-                //  (3) Aksi (ping hiç yok / çok eski bayat) -> sunucu is_connected OTORİTE: eklenti yüklenince/etkinleşince
-                //      SW heartbeat atar -> is_connected=true -> YEŞİL (zaten-açık sekmeye yeniden-enjekte olmasa bile).
-                //      "Eklenti yüklenir yüklenmez yeşil" (heartbeat-öncesi) davranışını GERİ getirir. is_connected sunucu
-                //      eşiği 6sn (<8sn pencere) -> (3)'te gerçek kaldırma ~6sn'de is_connected düşünce kırmızıda kalır.
+                // [ANLIK ÇİFT-YÖN — OBSERVER OTORİTE] bridge.js, eklenti KURULU oldukça documentElement'e
+                // data-x-rapor-installed="true" yazar (MV3 SW uykusundan BAĞIMSIZ, ANINDA, sunucu round-trip YOK);
+                // ORPHAN olunca (eklenti kaldırıldı/devre-dışı) "false" yazar. Aşağıdaki hızlı başlatma bloğundaki
+                // MutationObserver bu değişimi POLL BEKLEMEDEN yakalar -> kutu "sayfayı yenile" toast'ı kadar ANLIK
+                // yeşile/kırmızıya döner. 'installed' OTORİTE: 'true'->yeşil, 'false'->kırmızı. Attr hiç yoksa (eski
+                // eklenti sürümü / bridge henüz koşmadı) -> ping tazeliği + sunucu is_connected ile geriye-uyum.
+                var _inst = document.documentElement.getAttribute('data-x-rapor-installed');
                 var _extPing = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
                 var _extPingYas = (_extPing > 0) ? (Date.now() - _extPing) : Infinity;
-                var _pingTaze = _extPingYas < 1500;
-                var _pingYeniBayat = (_extPing > 0) && (_extPingYas >= 1500) && (_extPingYas < 8000);
-                const connected = _pingTaze || (!_pingYeniBayat && !!data.is_connected);
+                var _pingTaze = _extPingYas < 1500;                                                   // içerik script CANLI
+                var _pingYeniBayat = (_extPing > 0) && (_extPingYas >= 1500) && (_extPingYas < 8000);  // az önce durdu = gidiyor
+                var connected;
+                if (_inst === 'false') {
+                    // YENİ bridge ORPHAN olunca 'false' yazar (eklenti kaldırıldı/devre-dışı) -> KESİN kırmızı.
+                    // MutationObserver bu geçişi POLL BEKLEMEDEN yakalar -> ANINDA kırmızı. Reinstall'da bridge
+                    // yeniden 'true' yazınca ('false'->'true' geçişi) observer yine tetiklenir -> ANINDA yeşil.
+                    connected = false;
+                } else if (_inst === 'true') {
+                    // Kurulu işaretli. Ping tazeyse / HENÜZ ping yoksa (inject anı) -> yeşil. Ping YENİ-bayatsa
+                    // (gidiyor; ESKİ bridge 'false' yazmaz -> backstop ŞART, yoksa eski sticky bug) -> kırmızı.
+                    // Çok-eski bayatsa sunucu is_connected. installed='true' tek başına YETMEZ (geriye-uyum).
+                    connected = _pingTaze || (_extPing === 0) || (!_pingYeniBayat && !!data.is_connected);
+                } else {
+                    // 'installed' işareti HİÇ yok (çok eski eklenti) -> saf ping/is_connected geriye-uyum.
+                    connected = _pingTaze || (!_pingYeniBayat && !!data.is_connected);
+                }
                 window.extensionConnected = connected;
 
                 // --- Eklenti surum karsilastirmasi (kurulu vs sunucunun en guncel'i) ---
