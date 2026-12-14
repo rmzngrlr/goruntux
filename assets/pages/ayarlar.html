@@ -87,6 +87,11 @@
   .kilavuz-icerik b{ color:var(--text-primary); font-weight:600; }
   .kilavuz-icerik ol, .kilavuz-icerik ul{ margin:0 0 6px; }
   .kilavuz-icerik li{ margin:0 0 4px; }
+  /* [KILAVUZ GATING] izin yoksa: bolum ustunde uyari notu + govde soluk (icerik gizlenmez) */
+  .kv-not{ display:flex; gap:8px; align-items:flex-start; margin:0 0 10px; padding:9px 12px; border-radius:10px; background:rgba(217,151,30,0.13); border:1px solid rgba(217,151,30,0.45); color:var(--text-primary); font-size:12.5px; line-height:1.55; font-weight:600; }
+  .kv-not svg{ flex:0 0 auto; width:16px; height:16px; margin-top:1px; stroke:#d9971e; }
+  .kv-blok.kv-yok > :not(.kv-not){ opacity:.42; }
+  .kv-dim.kv-yok{ opacity:.42; }
   /* [TOAST] */
   #apToastWrap{ position:fixed; top:calc(env(safe-area-inset-top,0px) + 16px); left:50%; transform:translateX(-50%); z-index:5000; display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:92vw; pointer-events:none; }
   .ap-toast{ padding:10px 16px; border-radius:10px; font-size:13px; font-weight:600; color:#fff; background:var(--accent); box-shadow:0 10px 30px rgba(0,0,0,0.4); max-width:100%; opacity:0; transform:translateY(-8px); transition:opacity .2s ease, transform .2s ease; }
@@ -150,7 +155,10 @@
         <section class="hsec" data-sec="kilavuz" hidden>
           <div class="hcard hcard-kilavuz">
             <h2 class="hsec-h">Kurulum ve Kullanım Kılavuzu</h2>
-            <div class="kilavuz-icerik">                    <div style="font-weight: 800; color: #1d9bf0; margin: 4px 0 6px; font-size: 12.5px; letter-spacing: .02em;">1 · Kurulum (ilk kez)</div>
+            <div class="kilavuz-icerik">
+                    <div class="kv-not" data-kv-not="extension" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span><b>GörüntüX eklentisine erişimin yok.</b> Aşağıdaki kurulum, sosyal medyadan yakalama ve video indirme adımları hesabında çalışmaz — kullanmak için yöneticinle görüşmen gerekiyor.</span></div>
+                    <div class="kv-dim" data-kv-dim="extension">
+                    <div style="font-weight: 800; color: #1d9bf0; margin: 4px 0 6px; font-size: 12.5px; letter-spacing: .02em;">1 · Kurulum (ilk kez)</div>
                     <ol style="padding-left: 20px; margin: 0 0 6px;">
                         <li><b>İndir ve çıkar:</b> <b>Eklentiyi İndir</b> ile <code>x-word.zip</code> iner. <b>Sabit bir klasöre</b> çıkar (ör. Masaüstü/GörüntüX). Bu klasörü sonradan <b>taşıma ya da silme</b> — Chrome eklentiyi bu yoldan tanır.</li>
                         <li><b>Geliştirici modu:</b> Chrome'da <code>chrome://extensions</code> adresini aç → sağ üstten <b>Geliştirici modu</b>'nu <b>açık</b> konuma getir.</li>
@@ -174,7 +182,10 @@
                         <li><b>Profil / toplu:</b> Profil sayfasındaki <b>GörüntüX</b> düğmesiyle ya da bu panele link yapıştırıp <b>Başlat</b> ile otomatik taramayı çalıştır — tüm gönderiler sırayla yakalanır.</li>
                         <li><b>Seçerek:</b> Akışta tweet'lerin yanındaki <b>tik</b> ikonuyla birden çok gönderi seç → <b>Rapor'matik'e Git</b>.</li>
                     </ul>
+                    </div><!-- /kv-dim extension (1-3) -->
 
+                    <div class="kv-blok" data-kv-perm="download">
+                    <div class="kv-not" data-kv-not="download" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span><b>Video indirme iznin yok.</b> Bu özelliği kullanmak için yöneticinle görüşmen gerekiyor.</span></div>
                     <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">4 · Video indirme (X)</div>
                     <ul style="padding-left: 20px; margin: 0 0 6px;">
                         <li><b>X (Twitter)</b> üzerinde videolu bir gönderide, aksiyon satırındaki <b>indirme (↓)</b> düğmesine bas; video <b>mp4</b> olarak cihazına iner.</li>
@@ -183,7 +194,10 @@
                         <li>Masaüstünde video <b>doğrudan</b> iner; <b>iPhone (iOS)</b> için aşağıdaki <b>Kestirme</b> kurulumunu kullan (bkz. <b>4b</b>).</li>
                         <li>Bu özellik <b>indirme izni</b> ister; düğme görünmüyorsa yöneticiden indirme iznini açmasını iste.</li>
                     </ul>
+                    </div><!-- /kv-blok download -->
 
+                    <div class="kv-blok" data-kv-perm="xvid">
+                    <div class="kv-not" data-kv-not="xvid" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span><b>Kestirme erişimin yok.</b> iPhone/iOS'ta X videosu indirmek için yöneticinin bu erişimi açması gerekiyor.</span></div>
                     <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">4b · iPhone (iOS) için Kestirme ile X video indirme</div>
                     <div style="margin: 0 0 4px;">iPhone'da Chrome eklentisi çalışmaz; X videolarını bir <b>Kestirme (Shortcut)</b> ile indirirsin. <b>Bir kez</b> kurarsın, sonra X uygulamasının <b>Paylaş</b> menüsünden kullanırsın. Sunucu, paylaştığın tweet bağlantısındaki videoyu bulup <b>doğrudan mp4</b> olarak verir. Anahtar <b>hesabına bağlıdır</b> ve en çok <b>3 cihazda</b> kullanılabilir.</div>
                     <div style="margin: 8px 0 3px; font-weight: 700; color: var(--text-primary);">Kurulum (yalnızca ilk kez)</div>
@@ -206,7 +220,18 @@
                         <li>Gönderide <b>birden çok video</b> varsa adresin sonuna <code>&amp;n=1</code> (2. video), <code>&amp;n=2</code> … ekleyerek seç (0 tabanlı).</li>
                         <li><b>403</b> görürsen: anahtar yanlış/eksik olabilir, <b>Kestirme erişimin kapalı</b> olabilir ya da <b>3-cihaz sınırını</b> aşmış olabilirsin. Panelden (<b>Şifre değiştir → Kestirme anahtarı</b>) güncel anahtarını al; erişim/cihaz sınırı için <b>yöneticiden</b> açmasını veya cihazlarını sıfırlamasını iste.</li>
                     </ul>
+                    </div><!-- /kv-blok xvid -->
 
+                    <div class="kv-blok" data-kv-perm="videox">
+                    <div class="kv-not" data-kv-not="videox" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span><b>VideoX erişimin yok.</b> Çok tweetli video raporu için yöneticinin bu erişimi açması gerekiyor.</span></div>
+                    <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">4c · VideoX (masaüstü — çok tweetli video)</div>
+                    <ul style="padding-left: 20px; margin: 0 0 6px;">
+                        <li><b>VideoX</b>, bir profildeki <b>videolu gönderileri</b> arka arkaya yakalayıp <b>tek bir video dosyasında</b> birleştirmene yarayan ayrı bir sayfadır (sağ üst <b>profil → VideoX</b> bağlantısıyla açılır).</li>
+                        <li>Yalnızca <b>masaüstü tarayıcıda</b> çalışır (mobilde desteklenmez). Başlatınca tarayıcı <b>sekme paylaşımı</b> izni ister; akış kaydedilir ve videolar sırayla alınır.</li>
+                    </ul>
+                    </div><!-- /kv-blok videox -->
+
+                    <div class="kv-dim" data-kv-dim="extension">
                     <div style="font-weight: 800; color: #00ba7c; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">5 · Diğer web sitelerinden yakalama (sağ tık)</div>
                     <ul style="padding-left: 20px; margin: 0 0 6px;">
                         <li>Sosyal medya <b>dışındaki herhangi bir sayfada</b> (ör. <b>google.com</b>, haber siteleri) sayfada boş bir yere <b>sağ tıkla</b> → menüden <b>“GörüntüX: Ekran Görüntüsü Al”</b>. <i>(Sosyal medyada bu seçenek <b>çıkmaz</b> — orada yeşil “+” / tik akışını kullan.)</i></li>
@@ -215,6 +240,7 @@
                         <li>Aynı <b>sayfadan</b> aldığın birden çok görsel <b>tek bölümde</b> toplanır (tek başlık); sayfa <b>linki</b> en alttaki görselin altında <b>bir kez</b> görünür. Çıktı hem <b>havuza</b> hem <b>panoya</b> geçer.</li>
                         <li>Chrome araç çubuğundaki <b>GörüntüX düğmesi</b> artık <b>her sayfada doğrudan bu panele</b> getirir.</li>
                     </ul>
+                    </div><!-- /kv-dim extension (5) -->
 
                     <div style="font-weight: 800; color: #1d9bf0; margin: 16px 0 6px; font-size: 12.5px; letter-spacing: .02em;">6 · Taslak Rafı (yakalamaları bekletme)</div>
                     <div style="margin: 0 0 4px;"><b>Taslak Rafı</b>, henüz bir rapora koymadığın yakalamaları geçici olarak beklettiğin alandır (panelde <b>“Raftakiler”</b> başlığıyla görünür).</div>
@@ -446,10 +472,34 @@
       }catch(e){ window.location.href = "/"; }
     });
   })();
+  // [KILAVUZ GATING] Kullanicinin izni OLMAYAN ozellik bolumunun ustune "erisimin yok -> yoneticiyle gorus"
+  // notu + bolum govdesini soluk goster (icerik GIZLENMEZ, gorunur-bilgi kalir). __gxUser (veya /api/auth/me)
+  // izinlerinden senkron. Per-ozellik: download/xvid/videox; eklenti temeli (1-3,5) tek genel not.
+  function gxKilavuzGate(d){
+    try{
+      var src = d || window.__gxUser || {};
+      var pr = src.perms || {};
+      var admin = !!src.isAdmin;
+      var xv = (src.xvidOn != null) ? src.xvidOn : src.xvid_enabled;
+      var have = { extension: admin || !!pr.extension, download: admin || !!pr.download, videox: admin || !!pr.videox, xvid: admin || !!xv };
+      var bloklar = document.querySelectorAll('.kv-blok[data-kv-perm]');
+      for(var i=0;i<bloklar.length;i++){
+        var b = bloklar[i];
+        var yok = !have[b.getAttribute('data-kv-perm')];
+        b.classList.toggle('kv-yok', yok);
+        var not = b.querySelector('.kv-not'); if(not){ not.hidden = !yok; }
+      }
+      var extYok = !have.extension;
+      var genel = document.querySelector('.kv-not[data-kv-not="extension"]'); if(genel){ genel.hidden = !extYok; }
+      var dimler = document.querySelectorAll('.kv-dim[data-kv-dim="extension"]');
+      for(var k=0;k<dimler.length;k++){ dimler[k].classList.toggle('kv-yok', extYok); }
+    }catch(e){}
+  }
   // [ILK GORUNUM] senkron __gxUser gate + hash'e gore baslangic sekmesi
   (function(){
     var on = !!(window.__gxUser && window.__gxUser.xvidOn);
     hesapKestirmeGate(on);
+    try{ gxKilavuzGate(); }catch(e){}
     var gecerli = { guvenlik:1, kestirme:1, kilavuz:1 };
     var h = (location.hash || "").slice(1);
     var baslangic = gecerli[h] ? h : "guvenlik";
@@ -460,6 +510,7 @@
   function hesapDoldur(d){
     if(!d || !d.loggedIn) return;
     hesapKestirmeGate(!!d.xvid_enabled);
+    try{ gxKilavuzGate(d); }catch(e){}   // [KILAVUZ GATING] /api/auth/me otoritesiyle tazele (canli izin degisimi)
     try{ document.getElementById("gx-sifre-soru").value = d.sec_q || ""; }catch(e){}
     try{ document.getElementById("gx-sifre-xvid").value = d.xvid_key || ""; }catch(e){}
     try{ gxXvidCihazlariDoldur(d.xvid_devices, d.xvid_dev_count, d.xvid_dev_limit, !!d.isAdmin); }catch(e){}
