@@ -40,9 +40,10 @@
   .hnav button:hover{ background:rgba(255,255,255,0.05); color:var(--text-primary); }
   .hnav button.active{ background:var(--accent-glow); color:var(--accent); border-color:rgba(29,155,240,0.3); }
   .hbody{ min-width:0; }
-  /* [GENISLIK] canli-yayin gibi: sayfa tam genislik ama icerik kompakt sola yasli. Form bolumleri dar, metin bolumleri okunur genislik (gerisi sagda bosluk). */
-  .hsec[data-sec="guvenlik"] .hcard, .hsec[data-sec="kestirme"] .hcard{ max-width:520px; }
-  .hsec[data-sec="kilavuz"] .hcard, .hsec[data-sec="gizlilik"] .hcard{ max-width:820px; }
+  /* [GENISLIK] canli-yayin gibi: KART tam genislik (icerik kolonunu doldurur, cıplak bos sayfa alani YOK).
+     Form bolumlerinde (Guvenlik/Kestirme) yalniz kontroller ~520px kompakt sola yasli -> input'lar asiri uzamaz,
+     bosluk kartIN ICINDE kalir (canli-yayin forms-400px mantigi). Metin bolumleri (Kilavuz/Gizlilik) karti DOLDURUR. */
+  .hsec[data-sec="guvenlik"] .hcard > *, .hsec[data-sec="kestirme"] .hcard > *{ max-width:520px; }
   .hcard{ background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; padding:22px 22px 20px; }
   .hsec-h{ margin:0 0 16px; font-size:17px; font-weight:700; color:var(--text-primary); }
   .hsec label{ display:block; font-size:12.5px; color:var(--text-secondary); margin:0 0 13px; }
