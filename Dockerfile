@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir requests python-docx Pillow Flask gunicorn
+RUN pip install --no-cache-dir requests python-docx Pillow Flask gunicorn PyJWT
 
 COPY app.py /app/app.py
 COPY platforms.py /app/platforms.py

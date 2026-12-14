@@ -22,6 +22,10 @@ import threading
 import sqlite3
 from werkzeug.security import generate_password_hash, check_password_hash
 from urllib.parse import urlparse, parse_qs
+try:
+    import jwt as _sso_jwt   # [SSO] PyJWT: panel'in rg_sso cerezini dogrular. Yoksa SSO SESSIZCE devre disi (import coktirmez).
+except Exception:
+    _sso_jwt = None
 # [GORUNTUX] Faz 2: saf yardimcilar ayri modullerde (platforms/docx_build/xvideo).
 from platforms import (_FB_ID_PARAMS, _TT_KISA_HOSTLAR, _YT_KISA_HOSTLAR, _GENERIC_TITLES,
     is_manual_link,
@@ -184,6 +188,13 @@ GX_AUTH_ZORUNLU = (os.environ.get("GX_AUTH_ZORUNLU", "1") != "0")
 GX_ADMIN_KULLANICI = "rgurler"              # tek admin (rezerve username)
 GX_COOKIE_AD = "gx_session"
 GX_COOKIE_MAXAGE = 10 * 365 * 24 * 3600     # ~10 yil = "cerez silinene kadar oturum acik"
+
+# [SSO] Panel (panel.rgmedya.tr) ortak oturumu: rg_sso JWT cerezi, paylasilan SSO_SECRET ile dogrulanir.
+# BAYRAK GX_SSO_KABUL=1 OLMADIKCA TAMAMEN DEVRE DISI -> mevcut gx_session davranisi BIREBIR korunur (sifir risk).
+# Acik iken: gx_session yoksa rg_sso denenir; gecerliyse kullanici cozulur, yerel profil yoksa otomatik olusur.
+GX_SSO_SECRET = os.environ.get("SSO_SECRET", "")
+GX_SSO_COOKIE = os.environ.get("SSO_COOKIE", "rg_sso")
+GX_SSO_KABUL = (os.environ.get("GX_SSO_KABUL", "0") == "1")
 
 _AUTH_LOCK = threading.RLock()
 _AUTH_DB = None
@@ -560,13 +571,49 @@ def _forgot_rate_clear(username):
     with _AUTH_LOCK:
         _FORGOT_DENEME.pop(username, None)
 
+def _sso_user_coz():
+    # [SSO] Panel'in rg_sso JWT cerezini (paylasilan SSO_SECRET imzasi) dogrula -> 'sub' (kullanici adi) coz ->
+    # yerel GoruntuX kullanicisini dondur; YOKSA otomatik olustur (approved=1, izinler default-deny). Yalniz
+    # GX_SSO_KABUL + secret + PyJWT varken calisir; aksi halde None (cagiran eski davranisa doner).
+    if _sso_jwt is None or not GX_SSO_SECRET:
+        return None
+    try:
+        raw = request.cookies.get(GX_SSO_COOKIE)
+    except Exception:
+        raw = None
+    if not raw:
+        return None
+    try:
+        claims = _sso_jwt.decode(raw, GX_SSO_SECRET, algorithms=["HS256"])
+    except Exception:
+        return None   # imza/suresi gecersiz -> kabul etme
+    _, u = _auth_ad_gecerli(claims.get("sub"))
+    if not u:
+        return None
+    r = _auth_get_user(u)
+    if r is None:
+        # Panel'de onaylanmis kullanici GoruntuX'e ILK gelis -> yerel profil otomatik olustur (default-deny izinler;
+        # rgurler gelirse admin). Parola rastgele (SSO ile girildigi icin yerel parola hic kullanilmaz).
+        try:
+            _auth_create_user(u, secrets.token_urlsafe(24), is_admin=(u == GX_ADMIN_KULLANICI), perms=(0, 0, 0), approved=True)
+        except Exception:
+            pass
+        r = _auth_get_user(u)
+    return r
+
 def _auth_current():
     # Istek cerezinden gecerli kullaniciyi (sqlite Row) cozer; yoksa None.
     try:
         tok = request.cookies.get(GX_COOKIE_AD)
     except Exception:
         tok = None
-    return _auth_session_user(tok)
+    u = _auth_session_user(tok)
+    if u is not None:
+        return u
+    # [SSO] gx_session yoksa panel'in rg_sso cerezini DENE (yalniz bayrak acikken; varsayilan KAPALI = eski davranis).
+    if GX_SSO_KABUL:
+        return _sso_user_coz()
+    return None
 
 def _auth_secure_req():
     # Cloudflare arkasinda request.is_secure yanlis olabilir -> X-Forwarded-Proto bak.
