@@ -23,7 +23,7 @@ import sqlite3
 from werkzeug.security import generate_password_hash, check_password_hash
 from urllib.parse import urlparse, parse_qs
 try:
-    import jwt as _sso_jwt   # [SSO] PyJWT: panel'in rg_sso cerezini dogrular. Yoksa SSO SESSIZCE devre disi (import coktirmez).
+    import jwt as _sso_jwt   # [SSO] PyJWT: panel'in sso_session cerezini dogrular. Yoksa SSO SESSIZCE devre disi (import coktirmez).
 except Exception:
     _sso_jwt = None
 # [GORUNTUX] Faz 2: saf yardimcilar ayri modullerde (platforms/docx_build/xvideo).
@@ -189,11 +189,11 @@ GX_ADMIN_KULLANICI = "rgurler"              # tek admin (rezerve username)
 GX_COOKIE_AD = "gx_session"
 GX_COOKIE_MAXAGE = 10 * 365 * 24 * 3600     # ~10 yil = "cerez silinene kadar oturum acik"
 
-# [SSO] Panel (panel.rgmedya.tr) ortak oturumu: rg_sso JWT cerezi, paylasilan SSO_SECRET ile dogrulanir.
+# [SSO] Panel (panel.rgmedya.tr) ortak oturumu: sso_session JWT cerezi, paylasilan SSO_SECRET ile dogrulanir.
 # BAYRAK GX_SSO_KABUL=1 OLMADIKCA TAMAMEN DEVRE DISI -> mevcut gx_session davranisi BIREBIR korunur (sifir risk).
-# Acik iken: gx_session yoksa rg_sso denenir; gecerliyse kullanici cozulur, yerel profil yoksa otomatik olusur.
+# Acik iken: gx_session yoksa sso_session denenir; gecerliyse kullanici cozulur, yerel profil yoksa otomatik olusur.
 GX_SSO_SECRET = os.environ.get("SSO_SECRET", "")
-GX_SSO_COOKIE = os.environ.get("SSO_COOKIE", "rg_sso")
+GX_SSO_COOKIE = os.environ.get("SSO_COOKIE", "sso_session")
 GX_SSO_KABUL = (os.environ.get("GX_SSO_KABUL", "0") == "1")
 
 _AUTH_LOCK = threading.RLock()
@@ -572,7 +572,7 @@ def _forgot_rate_clear(username):
         _FORGOT_DENEME.pop(username, None)
 
 def _sso_user_coz():
-    # [SSO] Panel'in rg_sso JWT cerezini (paylasilan SSO_SECRET imzasi) dogrula -> 'sub' (kullanici adi) coz ->
+    # [SSO] Panel'in sso_session JWT cerezini (paylasilan SSO_SECRET imzasi) dogrula -> 'sub' (kullanici adi) coz ->
     # yerel GoruntuX kullanicisini dondur; YOKSA otomatik olustur (approved=1, izinler default-deny). Yalniz
     # GX_SSO_KABUL + secret + PyJWT varken calisir; aksi halde None (cagiran eski davranisa doner).
     if _sso_jwt is None or not GX_SSO_SECRET:
@@ -610,7 +610,7 @@ def _auth_current():
     u = _auth_session_user(tok)
     if u is not None:
         return u
-    # [SSO] gx_session yoksa panel'in rg_sso cerezini DENE (yalniz bayrak acikken; varsayilan KAPALI = eski davranis).
+    # [SSO] gx_session yoksa panel'in sso_session cerezini DENE (yalniz bayrak acikken; varsayilan KAPALI = eski davranis).
     if GX_SSO_KABUL:
         return _sso_user_coz()
     return None
