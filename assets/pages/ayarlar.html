@@ -47,12 +47,12 @@
   .hsec[data-sec="guvenlik"] .hform{ display:grid; grid-template-columns:1fr 1fr; gap:15px 22px; align-items:start; max-width:1100px; }
   .hsec[data-sec="guvenlik"] .hform > *{ margin:0; }
   .hsec[data-sec="guvenlik"] .hform > .hsec-h,
-  .hsec[data-sec="guvenlik"] .hform > .hsep,
   .hsec[data-sec="guvenlik"] .hform > .hsub2,
   .hsec[data-sec="guvenlik"] .hform > .hfull,
   .hsec[data-sec="guvenlik"] .hform > .gx-sifre-msg,
   .hsec[data-sec="guvenlik"] .hform > .hcard-ft{ grid-column:1 / -1; }
-  .hsec[data-sec="guvenlik"] .hform > .hsep{ margin:14px 0 6px; }
+  /* [IKI BOLUM] canli-yayin .settings-section + .settings-section gibi: ikinci form ustten ayirici cizgi */
+  .hsec[data-sec="guvenlik"] .hform-ayri{ margin-top:26px; padding-top:24px; border-top:1px solid var(--border); }
   .hsec[data-sec="guvenlik"] .hcard-ft{ justify-content:flex-start; margin-top:4px; }
   .hsec[data-sec="guvenlik"] .hcard-ft .hbtn{ min-width:220px; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
   .hsec[data-sec="guvenlik"] .hcard-ft .hbtn svg{ width:18px; height:18px; flex:none; }
@@ -158,17 +158,22 @@
         <section class="hsec active" data-sec="guvenlik">
           <div class="hcard">
             <div class="hform">
-            <h2 class="hsec-h">Şifre değiştir</h2>
-            <label class="hfull">Mevcut parola<input type="password" id="gx-sifre-eski" autocomplete="current-password" spellcheck="false"></label>
-            <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
-            <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
-            <label class="gx-sifre-goster hfull"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)"><span class="kutu"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.4l3 3 6-6.6"/></svg></span>Şifreleri göster</label>
-            <div class="hsep"></div>
-            <div class="hsub2">Güvenlik sorusu (şifre kurtarma için)</div>
-            <label>Güvenlik sorusu<input type="text" id="gx-sifre-soru" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <label>Güvenlik cevabı<input type="text" id="gx-sifre-cevap" placeholder="Değiştirmek için yeni cevap yazın" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-            <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
-            <div class="hcard-ft"><button type="button" class="hbtn gx-sifre-ok" onclick="gxSifreKaydet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Değiştir</button></div>
+              <h2 class="hsec-h">Şifre değiştir</h2>
+              <label class="hfull">Mevcut parola<input type="password" id="gx-sifre-eski" autocomplete="current-password" spellcheck="false"></label>
+              <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
+              <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
+              <label class="gx-sifre-goster hfull"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)"><span class="kutu"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.4l3 3 6-6.6"/></svg></span>Şifreleri göster</label>
+              <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
+              <div class="hcard-ft"><button type="button" class="hbtn gx-sifre-ok" onclick="gxSifreKaydet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Şifreyi Güncelle</button></div>
+            </div>
+            <div class="hform hform-ayri">
+              <h2 class="hsec-h">Güvenlik sorusu</h2>
+              <div class="hsub2">Şifreni unutursan hesabını bu soruyla kurtarırsın. Değiştirmek için mevcut parolanı da gir.</div>
+              <label class="hfull">Mevcut parola<input type="password" id="gx-sec-eski" autocomplete="current-password" spellcheck="false"></label>
+              <label>Güvenlik sorusu<input type="text" id="gx-sifre-soru" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+              <label>Güvenlik cevabı<input type="text" id="gx-sifre-cevap" placeholder="Değiştirmek için yeni cevap yazın" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+              <div class="gx-sifre-msg" id="gx-sec-msg"></div>
+              <div class="hcard-ft"><button type="button" class="hbtn gx-sec-ok" onclick="gxGuvenlikKaydet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Güvenlik Sorusunu Kaydet</button></div>
             </div>
           </div>
         </section>
@@ -369,66 +374,59 @@
     var ids = ["gx-sifre-eski","gx-sifre-yeni","gx-sifre-yeni2"];
     for(var i=0;i<ids.length;i++){ var el = document.getElementById(ids[i]); if(el) el.type = goster ? "text" : "password"; }
   }
-  // [SIFRE + GUVENLIK SORUSU] once security-set (mevcut parola gecerli), sonra change-password.
+  // [ORTAK] POST yardimcisi (iki form da kullanir)
+  function gxPostJSON(url, body){
+    return fetch(url, { method:"POST", credentials:"same-origin", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) })
+      .then(function(res){ return res.json().then(function(data){ return { ok:res.ok, data:data }; }).catch(function(){ return { ok:res.ok, data:{} }; }); });
+  }
+  function gxMsg(id, t, tip){ var m = document.getElementById(id); if(m){ m.textContent = t; m.className = "gx-sifre-msg" + (tip ? " " + tip : ""); } return m; }
+  // [SIFRE] YALNIZ parola -> /api/auth/change-password (mevcut + yeni)
   function gxSifreKaydet(){
-    var eski = "", yeni = "", yeni2 = "", sq = "", sa = "";
+    var eski = "", yeni = "", yeni2 = "";
     try{ eski = document.getElementById("gx-sifre-eski").value || ""; }catch(e){}
     try{ yeni = document.getElementById("gx-sifre-yeni").value || ""; }catch(e){}
     try{ yeni2 = document.getElementById("gx-sifre-yeni2").value || ""; }catch(e){}
-    try{ sq = (document.getElementById("gx-sifre-soru").value || "").trim(); }catch(e){}
-    try{ sa = document.getElementById("gx-sifre-cevap").value || ""; }catch(e){}
-    var m = document.getElementById("gx-sifre-msg");
-    function hata(t){ if(m){ m.textContent = t; m.className = "gx-sifre-msg err"; } }
-    var pwDegis = !!(yeni || yeni2);
-    var secDegis = !!(sq || sa.trim());
+    function hata(t){ gxMsg("gx-sifre-msg", t, "err"); }
     if(!eski){ hata("Mevcut parolanızı girin."); return; }
-    if(!pwDegis && !secDegis){ hata("Yeni parola veya güvenlik sorusu girin."); return; }
-    if(pwDegis){
-      if(yeni.length < 6){ hata("Yeni parola en az 6 karakter olmalı."); return; }
-      if(yeni !== yeni2){ hata("Yeni parolalar eşleşmiyor."); return; }
-      if(yeni === eski){ hata("Yeni parola eskisinden farklı olmalı."); return; }
-    }
-    if(secDegis){
-      if(!sq){ hata("Güvenlik sorusu gerekli."); return; }
-      if(sa.trim().length < 2){ hata("Güvenlik cevabı en az 2 karakter olmalı."); return; }
-    }
+    if(!yeni && !yeni2){ hata("Yeni parolanızı girin."); return; }
+    if(yeni.length < 6){ hata("Yeni parola en az 6 karakter olmalı."); return; }
+    if(yeni !== yeni2){ hata("Yeni parolalar eşleşmiyor."); return; }
+    if(yeni === eski){ hata("Yeni parola eskisinden farklı olmalı."); return; }
     var btn = document.querySelector(".gx-sifre-ok"); if(btn) btn.disabled = true;
-    if(m){ m.textContent = "Güncelleniyor..."; m.className = "gx-sifre-msg"; }
-    function postJSON(url, body){
-      return fetch(url, { method:"POST", credentials:"same-origin", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) })
-        .then(function(res){ return res.json().then(function(data){ return { ok:res.ok, data:data }; }).catch(function(){ return { ok:res.ok, data:{} }; }); });
-    }
-    var zincir = Promise.resolve(null);
-    if(secDegis){
-      zincir = zincir.then(function(){
-        return postJSON("/api/auth/security-set", { old_password:eski, sec_q:sq, sec_a:sa }).then(function(r){
-          if(!(r.ok && r.data && r.data.ok)){ throw { r:r, fb:"Güvenlik sorusu güncellenemedi." }; }
-          return true;
-        });
-      });
-    }
-    if(pwDegis){
-      zincir = zincir.then(function(){
-        return postJSON("/api/auth/change-password", { old_password:eski, new_password:yeni }).then(function(r){
-          if(!(r.ok && r.data && r.data.ok)){ throw { r:r, fb:"Parola değiştirilemedi." }; }
-          return true;
-        });
-      });
-    }
-    zincir.then(function(){
-      if(m){ m.textContent = "Güncellendi."; m.className = "gx-sifre-msg ok"; }
-      try{
-        document.getElementById("gx-sifre-eski").value = "";
-        document.getElementById("gx-sifre-yeni").value = "";
-        document.getElementById("gx-sifre-yeni2").value = "";
-        document.getElementById("gx-sifre-cevap").value = "";
-      }catch(e){}
-      try{ showToast(pwDegis ? "Bilgileriniz güncellendi." : "Güvenlik sorusu güncellendi.", "success"); }catch(e){}
-      setTimeout(function(){ if(m){ m.textContent = ""; m.className = "gx-sifre-msg"; } }, 1800);
+    gxMsg("gx-sifre-msg", "Güncelleniyor...", "");
+    gxPostJSON("/api/auth/change-password", { old_password:eski, new_password:yeni }).then(function(r){
+      if(!(r.ok && r.data && r.data.ok)){ throw { r:r, fb:"Parola değiştirilemedi." }; }
+      gxMsg("gx-sifre-msg", "Şifreniz güncellendi.", "ok");
+      try{ document.getElementById("gx-sifre-eski").value = ""; document.getElementById("gx-sifre-yeni").value = ""; document.getElementById("gx-sifre-yeni2").value = ""; }catch(e){}
+      try{ showToast("Şifreniz güncellendi.", "success"); }catch(e){}
+      setTimeout(function(){ gxMsg("gx-sifre-msg", "", ""); }, 1800);
       if(btn) btn.disabled = false;
     }).catch(function(err){
-      if(err && err.r){ hata((err.r.data && err.r.data.error) ? err.r.data.error : err.fb); }
-      else { hata("Bağlantı hatası. Lütfen tekrar deneyin."); }
+      if(err && err.r){ hata((err.r.data && err.r.data.error) ? err.r.data.error : err.fb); } else { hata("Bağlantı hatası. Lütfen tekrar deneyin."); }
+      if(btn) btn.disabled = false;
+    });
+  }
+  // [GUVENLIK SORUSU] YALNIZ guvenlik sorusu -> /api/auth/security-set (mevcut parola dogrulanir)
+  function gxGuvenlikKaydet(){
+    var eski = "", sq = "", sa = "";
+    try{ eski = document.getElementById("gx-sec-eski").value || ""; }catch(e){}
+    try{ sq = (document.getElementById("gx-sifre-soru").value || "").trim(); }catch(e){}
+    try{ sa = document.getElementById("gx-sifre-cevap").value || ""; }catch(e){}
+    function hata(t){ gxMsg("gx-sec-msg", t, "err"); }
+    if(!eski){ hata("Mevcut parolanızı girin."); return; }
+    if(!sq){ hata("Güvenlik sorusu gerekli."); return; }
+    if(sa.trim().length < 2){ hata("Güvenlik cevabı en az 2 karakter olmalı."); return; }
+    var btn = document.querySelector(".gx-sec-ok"); if(btn) btn.disabled = true;
+    gxMsg("gx-sec-msg", "Güncelleniyor...", "");
+    gxPostJSON("/api/auth/security-set", { old_password:eski, sec_q:sq, sec_a:sa }).then(function(r){
+      if(!(r.ok && r.data && r.data.ok)){ throw { r:r, fb:"Güvenlik sorusu güncellenemedi." }; }
+      gxMsg("gx-sec-msg", "Güvenlik sorusu güncellendi.", "ok");
+      try{ document.getElementById("gx-sec-eski").value = ""; document.getElementById("gx-sifre-cevap").value = ""; }catch(e){}
+      try{ showToast("Güvenlik sorusu güncellendi.", "success"); }catch(e){}
+      setTimeout(function(){ gxMsg("gx-sec-msg", "", ""); }, 1800);
+      if(btn) btn.disabled = false;
+    }).catch(function(err){
+      if(err && err.r){ hata((err.r.data && err.r.data.error) ? err.r.data.error : err.fb); } else { hata("Bağlantı hatası. Lütfen tekrar deneyin."); }
       if(btn) btn.disabled = false;
     });
   }
