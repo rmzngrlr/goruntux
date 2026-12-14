@@ -221,7 +221,7 @@ def _auth_db_init():
         # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
         # [KESTIRME ANAHTARI] xvid_key = kisisel iOS-kestirme anahtari (opak token); xvid_enabled = admin'in
         # ayri 'Kestirme' ac/kapat bayragi (Video Indirme izninden BAGIMSIZ; varsayilan KAPALI -> admin acar).
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0"):
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
@@ -238,6 +238,15 @@ def _row_locked(row):
         return bool(row["locked"])
     except Exception:
         return False
+
+def _row_approved(row):
+    # [ONAY] Yeni kayitlar approved=0 ile baslar (panel yerine "onay bekliyor" sayfasi); admin onaylayinca 1.
+    # Eski DB satirlari / kolon yoksa -> True (onayli say; mevcut kullanicilar KILITLENMEZ). _row_locked'tan AYRI sistem.
+    try:
+        v = row["approved"]
+        return True if v is None else bool(v)
+    except Exception:
+        return True
 
 def _auth_ad_gecerli(u):
     u = (u or "").strip().lower()
@@ -258,6 +267,7 @@ def _auth_user_dict(row):
         "username": row["username"], "is_admin": bool(row["is_admin"]),
         "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"])},
         "locked": _row_locked(row),
+        "approved": _row_approved(row),   # [ONAY] admin listesi: yeni kayit onay bekliyor mu
         "ext_version": _row_val(row, "ext_version", ""),
         "ext_seen": _row_val(row, "ext_seen", None),
         "xvid_enabled": bool(_row_val(row, "xvid_enabled", 0)),   # [KESTIRME] admin ac/kapat bayragi
@@ -269,12 +279,14 @@ def _auth_get_user(username):
     with _AUTH_LOCK:
         return _auth_db().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
 
-def _auth_create_user(username, password, is_admin=False, perms=(0, 0, 0)):
+def _auth_create_user(username, password, is_admin=False, perms=(0, 0, 0), approved=True):
+    # [ONAY] approved=True varsayilan (admin bootstrap + eski cagri siteleri guvenli). Yeni KAYIT (register)
+    # approved=False gecer -> kullanici "onay bekliyor" sayfasi gorur; admin onaylayana dek panele giremez.
     now = time.time()
     with _AUTH_LOCK:
         _auth_db().execute(
-            "INSERT INTO users(username,pass_hash,is_admin,p_ext,p_dl,p_vx,created,last_seen) VALUES(?,?,?,?,?,?,?,?)",
-            (username, generate_password_hash(password), 1 if is_admin else 0, perms[0], perms[1], perms[2], now, now))
+            "INSERT INTO users(username,pass_hash,is_admin,p_ext,p_dl,p_vx,created,last_seen,approved) VALUES(?,?,?,?,?,?,?,?,?)",
+            (username, generate_password_hash(password), 1 if is_admin else 0, perms[0], perms[1], perms[2], now, now, 1 if approved else 0))
         _auth_db().commit()
 
 def _auth_set_password(username, new_password):
@@ -477,6 +489,14 @@ def _auth_set_locked(username, locked):
         _auth_db().execute("UPDATE users SET locked=? WHERE username=?", (1 if locked else 0, username))
         _auth_db().commit()
 
+def _auth_set_approved(username, approved):
+    # [ONAY] Yeni uyeyi admin onaylar (approved 0->1) veya onayi geri alir. OTURUM SILME: kullanici girisli
+    # kalir; "onay bekliyor" sayfasi ~4sn /api/auth/me yoklar, approved=1 olunca reload -> panele doner.
+    # Kill-switch kilidinden (locked) AYRI, bagimsiz sistem.
+    with _AUTH_LOCK:
+        _auth_db().execute("UPDATE users SET approved=? WHERE username=?", (1 if approved else 0, username))
+        _auth_db().commit()
+
 def _auth_new_session(username, ua=""):
     tok = secrets.token_urlsafe(32)
     now = time.time()
@@ -671,6 +691,12 @@ def _auth_gate():
             if p.startswith("/api/"):
                 return jsonify({"error": "Hesabınız kilitli.", "locked": True, "loggedIn": True}), 403
             return Response(LOCKED_PAGE, mimetype="text/html")
+        # [ONAY] Yeni kayit (approved=0) + admin DEGIL -> panel yerine "onay bekliyor" sayfasi (kill-switch
+        # kilidinden AYRI, karsilayici ton). Admin muaf. Admin onaylayinca sayfa canli yoklama ile panele doner.
+        if not user["is_admin"] and not _row_approved(user):
+            if p.startswith("/api/"):
+                return jsonify({"error": "Hesabınız onay bekliyor.", "pending": True, "loggedIn": True}), 403
+            return Response(PENDING_PAGE, mimetype="text/html")
         return None
     # Oturum yok:
     if p.startswith("/api/"):
@@ -1177,6 +1203,10 @@ LOGIN_PAGE = _asset_oku("pages/login.html")
 # Giris yapabilir ama panele giremez. ~4sn /api/auth/me yoklar: kilit kalkinca (veya oturum dususe) reload ->
 # gate panele/login'e yonlendirir. Ham r''' (apostrof serbest, '''  KULLANMA; JS cift-tirnak).
 LOCKED_PAGE = _asset_oku("pages/locked.html")
+# [ONAY] Yeni kayit olan (approved=0) kullanicinin PANEL yerine gordugu karsilayici "onay bekliyor" sayfasi.
+# Kill-switch kilidinden (LOCKED_PAGE) AYRI sistem: bu yeni uyeyedir, cezalandirici degil. ~4sn /api/auth/me
+# yoklar; admin onaylayinca (approved=1) reload -> gate panele atar. (before_request gate servis eder.)
+PENDING_PAGE = _asset_oku("pages/beklemede.html")
 
 # ===================== ERISIM YOK (yetkisiz) sayfasi =====================
 # Kilit ekrani (LOCKED_PAGE) tarzinda sik, ortali, scroll'suz "erisim izniniz yok" sayfasi + "GörüntüX'e dön"
@@ -1244,7 +1274,7 @@ def api_auth_register():
     if u == GX_ADMIN_KULLANICI or _auth_get_user(u):
         return jsonify({"ok": False, "error": "Bu kullanıcı adı alınmış."}), 409
     try:
-        _auth_create_user(u, pw, is_admin=False, perms=(0, 0, 0))   # default-deny
+        _auth_create_user(u, pw, is_admin=False, perms=(0, 0, 0), approved=False)   # default-deny + ONAY BEKLIYOR (admin onaylayana dek panel yok)
     except Exception:
         return jsonify({"ok": False, "error": "Kayıt başarısız (kullanıcı adı alınmış olabilir)."}), 409
     try:
@@ -1302,6 +1332,7 @@ def api_auth_me():
         "username": r["username"],
         "isAdmin": bool(r["is_admin"]),
         "locked": _row_locked(r),   # [KILIT] istemci yoklamasi: panel locked->reload, kilit sayfasi !locked->reload
+        "approved": _row_approved(r) or bool(r["is_admin"]),   # [ONAY] admin daima onayli; beklemede sayfasi approved->reload
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"])},
         "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
         "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
@@ -1510,6 +1541,21 @@ def api_admin_lock():
     if target == GX_ADMIN_KULLANICI:
         return jsonify({"ok": False, "error": "Admin kilitlenemez."}), 400
     _auth_set_locked(target, bool(d.get('locked')))
+    return jsonify({"ok": True})
+
+@app.route('/api/admin/users/approve', methods=['POST'])
+def api_admin_approve():
+    # [ONAY] Admin yeni uyeyi onaylar (approved 0->1) veya onayi geri alir. Kill-switch kilidinden (/lock) AYRI.
+    u = _auth_current()
+    if not u or not u["is_admin"]:
+        return jsonify({"ok": False}), 403
+    d = request.get_json(silent=True) or {}
+    _, target = _auth_ad_gecerli(d.get('username'))
+    if not _auth_get_user(target):
+        return jsonify({"ok": False, "error": "Kullanıcı yok."}), 404
+    if target == GX_ADMIN_KULLANICI:
+        return jsonify({"ok": False, "error": "Admin daima onaylı."}), 400
+    _auth_set_approved(target, bool(d.get('approved')))
     return jsonify({"ok": True})
 
 @app.route('/api/admin/users/delete', methods=['POST'])

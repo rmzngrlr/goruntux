@@ -84,12 +84,15 @@
   .xvdev.dolu{ color:#fff; background:var(--err); }
   .adm{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--accent); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   .lk{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:var(--err); color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
+  .pend{ display:inline-block; margin-left:6px; font-size:10px; font-weight:700; background:#c17e0a; color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }   /* [ONAY] yeni kayit, onay bekliyor (kilitten AYRI; amber) */
   .ev{ font-weight:600; font-variant-numeric:tabular-nums; }
   .evb{ display:inline-block; margin-left:5px; font-size:10px; font-weight:700; color:#fff; padding:1.5px 7px; border-radius:99px; vertical-align:middle; }
   .evb.ok{ background:var(--ok); }
   .evb.eski{ background:#f59e0b; color:#15202b; }
   tr.lkd td{ opacity:.5; }
   tr.lkd td:last-child{ opacity:1; }   /* ayar(cark) kolonu tam gorunur kalir -> kilidi acabilmek icin */
+  tr.pend-row td{ opacity:.6; }
+  tr.pend-row td:last-child{ opacity:1; }   /* [ONAY] cark kolonu tam gorunur -> onaylayabilmek icin */
   .sw input.lock:checked + .sl{ background:var(--err); }   /* kilit toggle KIRMIZI */
   .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--text-secondary); }
   .dot.on{ background:var(--ok); box-shadow:0 0 0 3px rgba(0,186,124,0.18); }
@@ -212,6 +215,8 @@
   var GEAR = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h7M14 6h3\"/><path d=\"M3 14h3M10 14h7\"/><circle cx=\"12\" cy=\"6\" r=\"2\"/><circle cx=\"8\" cy=\"14\" r=\"2\"/></svg>";
   var IK_KILIT = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 6 0V9\"/></svg>";
   var IK_ACIK = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 5.7-1.3\"/></svg>";
+  var IK_ONAY = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 10.5l3.5 3.5L16 6\"/></svg>";
+  var IK_ONAY_GERI = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 4a6 6 0 1 1-5.2 3\"/><path d=\"M4 3.5V7h3.5\"/></svg>";
   var IK_SIL = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6\"/></svg>";
   var IK_SIL_BUYUK = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 6h11\"/><path d=\"M8 6V4.5h4V6\"/><path d=\"M6 6l.7 10h6.6L14 6\"/><path d=\"M8.6 9v4M11.4 9v4\"/></svg>";
   var IK_YENILE = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15.5 6.5A6 6 0 1 0 16 10\"/><path d=\"M16 3.5V7h-3.5\"/></svg>";
@@ -300,17 +305,18 @@
         d.users.forEach(function(u){
           var adm = u.is_admin;
           var kilitli = !!u.locked;
-          var permDis = adm || kilitli;   // kilitli hesapta izin toggle'lari pasif (kilit her seyi ezer)
+          var pending = (u.approved === false) && !adm;   // [ONAY] yeni kayit, henuz onaylanmadi (kill-switch kilidinden AYRI sistem)
+          var permDis = adm || kilitli || pending;   // kilitli VEYA onaysiz hesapta izin toggle'lari pasif -> admin ONCE onaylasin
           var extOn = !!u.perms.extension;   // [BAGIMLILIK] indirme+videox eklentiye bagli: eklenti kapaliyken toggle HIC GORUNMEZ
-          html += "<tr" + (kilitli?" class=\"lkd\"":"") + ">"
-            + "<td class=\"u\">" + esc(u.username) + (adm?"<span class=\"adm\">ADMIN</span>":"") + (kilitli?"<span class=\"lk\">KİLİTLİ</span>":"") + "</td>"
+          html += "<tr" + (kilitli?" class=\"lkd\"":(pending?" class=\"pend-row\"":"")) + ">"
+            + "<td class=\"u\">" + esc(u.username) + (adm?"<span class=\"adm\">ADMIN</span>":"") + (kilitli?"<span class=\"lk\">KİLİTLİ</span>":"") + (pending?"<span class=\"pend\">ONAY BEKLİYOR</span>":"") + "</td>"
             + "<td>" + sonGorulme(u.last_seen) + "</td>"
             + "<td class=\"c\">" + eklentiSurum(u, sonSurum) + "</td>"
             + "<td class=\"c\">" + toggleHtml(u.username,"extension", u.perms.extension, permDis) + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"download", u.perms.download, permDis) : "<span class=\"na\">—</span>") + "</td>"
             + "<td class=\"c\">" + (adm ? xvidToggleHtml(u.username, true, true) : xvidHucre(u, kilitli)) + "</td>"
             + "<td class=\"c\">" + (extOn ? toggleHtml(u.username,"videox", u.perms.videox, permDis) : "<span class=\"na\">—</span>") + "</td>"
-            + "<td class=\"c\">" + (adm ? "<span class=\"na\">—</span>" : ("<button class=\"gear\" data-gear=\"" + esc(u.username) + "\" data-locked=\"" + (kilitli?"1":"0") + "\" title=\"İşlemler\" aria-label=\"İşlemler\">" + GEAR + "</button>")) + "</td>"
+            + "<td class=\"c\">" + (adm ? "<span class=\"na\">—</span>" : ("<button class=\"gear\" data-gear=\"" + esc(u.username) + "\" data-locked=\"" + (kilitli?"1":"0") + "\" data-approved=\"" + (pending?"0":"1") + "\" title=\"İşlemler\" aria-label=\"İşlemler\">" + GEAR + "</button>")) + "</td>"
             + "</tr>";
         });
         rows.innerHTML = html;
@@ -380,6 +386,13 @@
       .then(function(j){ apBildir((j&&j.ok)?("Kaydedildi: "+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); if(yenidenCiz){ cek(); } })
       .catch(function(){ apBildir("Bağlantı hatası.","err"); });
   }
+  function onayla(user, approved){
+    // [ONAY] Yeni uyeyi onayla (approved 0->1) veya onayi geri al. Kill-switch kilidinden (kilitle) AYRI uc.
+    fetch("/api/admin/users/approve",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user, approved:approved})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ apBildir((j&&j.ok)?((approved?"Onaylandı: ":"Onay geri alındı: ")+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); cek(); })
+      .catch(function(){ apBildir("Bağlantı hatası.","err"); });
+  }
   function kilitle(user, locked){
     fetch("/api/admin/users/lock",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user, locked:locked})})
       .then(function(r){ return r.json(); })
@@ -406,10 +419,13 @@
   function gmenuAc(btn){
     var user = btn.getAttribute("data-gear");
     var locked = btn.getAttribute("data-locked")==="1";
+    var pending = btn.getAttribute("data-approved")==="0";   // [ONAY] onaylanmamis yeni kayit
     gmenu.setAttribute("data-user", user);
     gmenu.setAttribute("data-locked", locked?"1":"0");
+    gmenu.setAttribute("data-approved", pending?"0":"1");
     gmenu.innerHTML =
-        "<button type=\"button\" data-mact=\"lock\">" + (locked?IK_ACIK:IK_KILIT) + (locked?"Kilidi aç":"Kilitle") + "</button>"
+        "<button type=\"button\" data-mact=\"approve\">" + (pending?IK_ONAY:IK_ONAY_GERI) + (pending?"Onayla":"Onayı geri al") + "</button>"
+      + "<button type=\"button\" data-mact=\"lock\">" + (locked?IK_ACIK:IK_KILIT) + (locked?"Kilidi aç":"Kilitle") + "</button>"
       + "<button type=\"button\" data-mact=\"xvreset\">" + IK_YENILE + "Kestirme cihazlarını sıfırla</button>"
       + "<div class=\"sep\"></div>"
       + "<button type=\"button\" class=\"sil\" data-mact=\"del\">" + IK_SIL + "Sil</button>";
@@ -437,6 +453,7 @@
     var locked = gmenu.getAttribute("data-locked")==="1";
     var act = b.getAttribute("data-mact");
     gmenuKapat();
+    if(act==="approve"){ onayla(user, gmenu.getAttribute("data-approved")==="0"); return; }   // pending(0)->onayla(true); onayli(1)->geri al(false)
     if(act==="lock"){ kilitle(user, !locked); return; }
     if(act==="xvreset"){
       axOnay({ title:"Kestirme cihazlarını sıfırla", message:user + " kullanıcısının kayıtlı kestirme cihazları silinsin mi?\n3 cihaz slotu boşalır; cihazlar tekrar kullanınca yeniden kaydolur.", okText:"Sıfırla", cancelText:"Vazgeç", danger:false, icon:IK_YENILE_BUYUK }).then(function(ok){
