@@ -40,10 +40,24 @@
   .hnav button:hover{ background:rgba(255,255,255,0.05); color:var(--text-primary); }
   .hnav button.active{ background:var(--accent-glow); color:var(--accent); border-color:rgba(29,155,240,0.3); }
   .hbody{ min-width:0; }
-  /* [GENISLIK] canli-yayin gibi: KART tam genislik (icerik kolonunu doldurur, cıplak bos sayfa alani YOK).
-     Form bolumlerinde (Guvenlik/Kestirme) yalniz kontroller ~520px kompakt sola yasli -> input'lar asiri uzamaz,
-     bosluk kartIN ICINDE kalir (canli-yayin forms-400px mantigi). Metin bolumleri (Kilavuz/Gizlilik) karti DOLDURUR. */
-  .hsec[data-sec="guvenlik"] .hcard > *, .hsec[data-sec="kestirme"] .hcard > *{ max-width:520px; }
+  /* [GENISLIK+FORM] canli-yayin Settings BIREBIR (dosyadan: canli-yayin/src/App.css .settings-card + .settings-form).
+     Kart icerik kolonunu DOLDURUR (cerceveli tam genislik, cıplak sayfa boslugu yok); form icerigi kart ICINDE
+     .hform grid'inde: 2 SUTUN (max 1100px), baslik/ayirici/alt-baslik/checkbox/mesaj/buton TAM SATIR; buton sola
+     yasli + Save ikonu + min 220px. Kestirme icerigi de 1100px'e hizali. Metin sekmeleri (Kilavuz/Gizlilik) karti doldurur. */
+  .hsec[data-sec="guvenlik"] .hform{ display:grid; grid-template-columns:1fr 1fr; gap:15px 22px; align-items:start; max-width:1100px; }
+  .hsec[data-sec="guvenlik"] .hform > *{ margin:0; }
+  .hsec[data-sec="guvenlik"] .hform > .hsec-h,
+  .hsec[data-sec="guvenlik"] .hform > .hsep,
+  .hsec[data-sec="guvenlik"] .hform > .hsub2,
+  .hsec[data-sec="guvenlik"] .hform > .hfull,
+  .hsec[data-sec="guvenlik"] .hform > .gx-sifre-msg,
+  .hsec[data-sec="guvenlik"] .hform > .hcard-ft{ grid-column:1 / -1; }
+  .hsec[data-sec="guvenlik"] .hform > .hsep{ margin:14px 0 6px; }
+  .hsec[data-sec="guvenlik"] .hcard-ft{ justify-content:flex-start; margin-top:4px; }
+  .hsec[data-sec="guvenlik"] .hcard-ft .hbtn{ min-width:220px; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  .hsec[data-sec="guvenlik"] .hcard-ft .hbtn svg{ width:18px; height:18px; flex:none; }
+  .hsec[data-sec="kestirme"] .hcard > *{ max-width:1100px; }
+  @media (max-width:720px){ .hsec[data-sec="guvenlik"] .hform{ grid-template-columns:1fr; } }
   .hcard{ background:linear-gradient(var(--bg-card),var(--bg-card)),var(--bg-primary); border:1px solid var(--border); border-radius:16px; padding:22px 22px 20px; }
   .hsec-h{ margin:0 0 16px; font-size:17px; font-weight:700; color:var(--text-primary); }
   .hsec label{ display:block; font-size:12.5px; color:var(--text-secondary); margin:0 0 13px; }
@@ -143,17 +157,19 @@
       <div class="hbody">
         <section class="hsec active" data-sec="guvenlik">
           <div class="hcard">
+            <div class="hform">
             <h2 class="hsec-h">Şifre değiştir</h2>
-            <label>Mevcut parola<input type="password" id="gx-sifre-eski" autocomplete="current-password" spellcheck="false"></label>
+            <label class="hfull">Mevcut parola<input type="password" id="gx-sifre-eski" autocomplete="current-password" spellcheck="false"></label>
             <label>Yeni parola<input type="password" id="gx-sifre-yeni" autocomplete="new-password" spellcheck="false"></label>
             <label>Yeni parola (tekrar)<input type="password" id="gx-sifre-yeni2" autocomplete="new-password" spellcheck="false"></label>
-            <label class="gx-sifre-goster"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)"><span class="kutu"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.4l3 3 6-6.6"/></svg></span>Şifreleri göster</label>
+            <label class="gx-sifre-goster hfull"><input type="checkbox" id="gx-sifre-goster-cb" onchange="gxSifreGoster(this.checked)"><span class="kutu"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.4l3 3 6-6.6"/></svg></span>Şifreleri göster</label>
             <div class="hsep"></div>
             <div class="hsub2">Güvenlik sorusu (şifre kurtarma için)</div>
             <label>Güvenlik sorusu<input type="text" id="gx-sifre-soru" placeholder="Örn: İlk evcil hayvanınızın adı?" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
             <label>Güvenlik cevabı<input type="text" id="gx-sifre-cevap" placeholder="Değiştirmek için yeni cevap yazın" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
             <div class="gx-sifre-msg" id="gx-sifre-msg"></div>
-            <div class="hcard-ft"><button type="button" class="hbtn gx-sifre-ok" onclick="gxSifreKaydet()">Değiştir</button></div>
+            <div class="hcard-ft"><button type="button" class="hbtn gx-sifre-ok" onclick="gxSifreKaydet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Değiştir</button></div>
+            </div>
           </div>
         </section>
         <section class="hsec" data-sec="kestirme" hidden>
