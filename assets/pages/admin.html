@@ -216,7 +216,6 @@
   var IK_KILIT = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 6 0V9\"/></svg>";
   var IK_ACIK = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"9\" width=\"11\" height=\"8\" rx=\"1.6\"/><path d=\"M7 9V6.5a3 3 0 0 1 5.7-1.3\"/></svg>";
   var IK_ONAY = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 10.5l3.5 3.5L16 6\"/></svg>";
-  var IK_ONAY_GERI = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 4a6 6 0 1 1-5.2 3\"/><path d=\"M4 3.5V7h3.5\"/></svg>";
   var IK_SIL = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h12M8 6V4.5h4V6M6 6l.7 10.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6\"/></svg>";
   var IK_SIL_BUYUK = "<svg viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 6h11\"/><path d=\"M8 6V4.5h4V6\"/><path d=\"M6 6l.7 10h6.6L14 6\"/><path d=\"M8.6 9v4M11.4 9v4\"/></svg>";
   var IK_YENILE = "<svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15.5 6.5A6 6 0 1 0 16 10\"/><path d=\"M16 3.5V7h-3.5\"/></svg>";
@@ -386,11 +385,11 @@
       .then(function(j){ apBildir((j&&j.ok)?("Kaydedildi: "+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); if(yenidenCiz){ cek(); } })
       .catch(function(){ apBildir("Bağlantı hatası.","err"); });
   }
-  function onayla(user, approved){
-    // [ONAY] Yeni uyeyi onayla (approved 0->1) veya onayi geri al. Kill-switch kilidinden (kilitle) AYRI uc.
-    fetch("/api/admin/users/approve",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user, approved:approved})})
+  function onayla(user){
+    // [ONAY] Yeni uyeyi onayla (approved 0->1). TEK SEFERLIK: geri alma YOK (sonradan engelleme = Kilitle). Kill-switch'ten AYRI uc.
+    fetch("/api/admin/users/approve",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:user, approved:true})})
       .then(function(r){ return r.json(); })
-      .then(function(j){ apBildir((j&&j.ok)?((approved?"Onaylandı: ":"Onay geri alındı: ")+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); cek(); })
+      .then(function(j){ apBildir((j&&j.ok)?("Onaylandı: "+user):((j&&j.error)||"Hata"), (j&&j.ok)?"ok":"err"); cek(); })
       .catch(function(){ apBildir("Bağlantı hatası.","err"); });
   }
   function kilitle(user, locked){
@@ -422,9 +421,8 @@
     var pending = btn.getAttribute("data-approved")==="0";   // [ONAY] onaylanmamis yeni kayit
     gmenu.setAttribute("data-user", user);
     gmenu.setAttribute("data-locked", locked?"1":"0");
-    gmenu.setAttribute("data-approved", pending?"0":"1");
     gmenu.innerHTML =
-        "<button type=\"button\" data-mact=\"approve\">" + (pending?IK_ONAY:IK_ONAY_GERI) + (pending?"Onayla":"Onayı geri al") + "</button>"
+        (pending ? "<button type=\"button\" data-mact=\"approve\">" + IK_ONAY + "Onayla</button>" : "")   // [ONAY] YALNIZCA pending uyede; onayi geri alma YOK (ayni islevi 'Kilitle' gorur)
       + "<button type=\"button\" data-mact=\"lock\">" + (locked?IK_ACIK:IK_KILIT) + (locked?"Kilidi aç":"Kilitle") + "</button>"
       + "<button type=\"button\" data-mact=\"xvreset\">" + IK_YENILE + "Kestirme cihazlarını sıfırla</button>"
       + "<div class=\"sep\"></div>"
@@ -453,7 +451,7 @@
     var locked = gmenu.getAttribute("data-locked")==="1";
     var act = b.getAttribute("data-mact");
     gmenuKapat();
-    if(act==="approve"){ onayla(user, gmenu.getAttribute("data-approved")==="0"); return; }   // pending(0)->onayla(true); onayli(1)->geri al(false)
+    if(act==="approve"){ onayla(user); return; }   // onay TEK SEFERLIK: yalnizca pending uyede buton var -> hep onayla
     if(act==="lock"){ kilitle(user, !locked); return; }
     if(act==="xvreset"){
       axOnay({ title:"Kestirme cihazlarını sıfırla", message:user + " kullanıcısının kayıtlı kestirme cihazları silinsin mi?\n3 cihaz slotu boşalır; cihazlar tekrar kullanınca yeniden kaydolur.", okText:"Sıfırla", cancelText:"Vazgeç", danger:false, icon:IK_YENILE_BUYUK }).then(function(ok){
