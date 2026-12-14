@@ -327,6 +327,11 @@
   // (ESKI bridge backstop). Bagli->surum degisince/~20sn present:true; degil->bir kez present:false.
   function adminExtRapor(){
     try {
+      // [MOBIL] Mobil cihaz eklenti barındıramaz -> ext-report GÖNDERME. Aksi halde aynı kullanıcı masaüstünde
+      // eklentili present:true iken, telefondan admin'e bakınca (bu sayfa) present:false gönderip ext_version'ı
+      // siler -> "yok" titremesi ("gidiyor geliyor"). ext_version kullanıcı-adı başına; mobilde eklenti olamaz.
+      var _axUa = navigator.userAgent || '';
+      if (/Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile|BlackBerry|webOS/i.test(_axUa) || (/Macintosh/.test(_axUa) && navigator.maxTouchPoints > 1)) return;
       var de = document.documentElement;
       var inst = de.getAttribute('data-x-rapor-installed');
       var ping = parseInt(de.getAttribute('data-x-rapor-ping') || '0', 10);

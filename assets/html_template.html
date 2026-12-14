@@ -7871,8 +7871,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // (ext_seen taze kalsin -> admin "canli"). BAGLI DEGILKEN (heartbeat bayat -> connected=false):
                 // bir kez present:false -> sunucu surumu temizler, admin "yok" gosterir.
                 try {
+                    // [MOBIL EXT-REPORT GUARD] Mobil cihaz tarayıcı eklentisi barındıramaz -> bu oturum ASLA
+                    // ext-report göndermez. Aksi halde aynı kullanıcı (ext_version kullanıcı-adı BAŞINA saklanır)
+                    // masaüstünde eklentili present:true iken, mobil oturum present:false gönderip ext_version'ı
+                    // SİLER -> admin'de "yok" titremesi ("gidiyor geliyor"; PC+rgurler açıkken telefondan bakınca).
+                    var _extMobil = document.documentElement.classList.contains('x-mobile');
                     var _extSimdi = Date.now();
-                    if (connected) {
+                    if (_extMobil) { /* mobil: eklenti yok -> ne present:true ne present:false */ }
+                    else if (connected) {
                         var _surDeg = (kuruluSurum && kuruluSurum !== window.__gxSonBildirilenSurum);
                         var _periyot = (!window.__gxSonExtRapor || (_extSimdi - window.__gxSonExtRapor) > 20000);
                         if (kuruluSurum && (_surDeg || _periyot)) {
