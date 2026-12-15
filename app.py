@@ -355,6 +355,13 @@ def _mysql_baglan():
         _ctx.check_hostname = False
         _ctx.verify_mode = _ssl.CERT_NONE
         raw = pymysql.connect(ssl=_ctx, **_kw)
+    # [CANLI OKUMA] REPEATABLE READ (MySQL varsayilani) + uzun omurlu paylasik baglanti = donmus
+    # snapshot: panelin commit'ledigi izin/kilit degisiklikleri GX'te ancak bir sonraki yerel
+    # commit'ten sonra gorunurdu. READ COMMITTED -> her SELECT en son commit'li veriyi gorur ->
+    # 5d canli izin/kilit zorlamasi aninda calisir. Yazma deseni aynen kalir.
+    with raw.cursor() as _c:
+        _c.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")
+    raw.commit()
     _merkezi_sema_garanti(raw)
     print("[goruntux] MERKEZI DB aktif: MySQL %s:%s/%s" % (GX_MYSQL_HOST, GX_MYSQL_PORT, GX_MYSQL_DB), flush=True)
     return _MyConn(raw)
