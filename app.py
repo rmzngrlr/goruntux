@@ -328,6 +328,17 @@ def _merkezi_sema_garanti(raw):
         cur.execute("""CREATE TABLE IF NOT EXISTS sessions (
             token VARCHAR(255) PRIMARY KEY, username VARCHAR(255),
             created DOUBLE, last_seen DOUBLE, ua TEXT)""")
+        # [EKLENTI SURUM] GX, sundugu eklentinin EN GUNCEL damgasini ("surum·hash") merkeze yazar;
+        # panel admin bunu okuyup kullanicilarin ext_version'u ile karsilastirir (guncel/eski rozeti).
+        # Panel x-word/ dosyalarina sahip degil -> damgayi tek bilen GX. Idempotent upsert.
+        cur.execute("CREATE TABLE IF NOT EXISTS app_meta (k VARCHAR(64) PRIMARY KEY, v TEXT)")
+        try:
+            _es = EKLENTI_SURUMU
+        except NameError:
+            _es = ""
+        if _es:
+            cur.execute("INSERT INTO app_meta (k, v) VALUES ('ext_latest_version', %s) "
+                        "ON DUPLICATE KEY UPDATE v = VALUES(v)", (_es,))
     raw.commit()
 
 
