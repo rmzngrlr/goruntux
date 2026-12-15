@@ -944,11 +944,25 @@ def _auth_gate():
         return jsonify({"error": "giris gerekli", "loggedIn": False}), 401
     return _auth_login_redirect()
 
-try:
-    _auth_db_init()
-    _auth_bootstrap_admin()
-except Exception as _auth_e:
-    print(f"[auth] baslatma hatasi: {_auth_e}", flush=True)
+def _auth_bootstrap_calis():
+    try:
+        _auth_db_init()
+        _auth_bootstrap_admin()
+    except Exception as _auth_e:
+        print(f"[auth] baslatma hatasi: {_auth_e}", flush=True)
+
+if GX_MERKEZI_DB:
+    # [COLD-START] Merkezi MySQL'e baglanti + sema garanti + admin bootstrap import sirasinda
+    # yapilinca gunicorn worker'i HAZIR olana dek (ilk istek dahil) bloke oluyordu -> rebuild
+    # sonrasi ilk yukleme cok gec aciliyordu. Arka-plan thread'ine al: worker ANINDA hazir
+    # (public rotalar -- /, /login->panel, static, /gizlilik -- hemen servis edilir), DB arkada
+    # isinir. _AUTH_LOCK (RLock) TUM _auth_db() cagrilarini sardigindan baglanti lock altinda
+    # tam BIR kez olur -> yaris yok; warm bitmeden gelen ilk DB-bagimli istek yalnizca kisa sure
+    # (lock + connect_timeout=5) bekler. DB o an erisilemezse her istek tekrar dener (self-heal).
+    threading.Thread(target=_auth_bootstrap_calis, name="gx-db-warm", daemon=True).start()
+else:
+    # Yerel SQLite: ani/dosya-tabanli -> import sirasinda bitir (eski davranis BIREBIR).
+    _auth_bootstrap_calis()
 
 @app.after_request
 def add_header(response):
