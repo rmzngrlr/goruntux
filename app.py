@@ -201,6 +201,8 @@ GX_SSO_DOMAIN = os.environ.get("SSO_DOMAIN", "")
 # [BIRLESIK YONETIM] GX /admin sistem disi -> panel.rgmedya.tr/admin'e yonlendir.
 GX_PANEL_ADMIN_URL = os.environ.get("GX_PANEL_ADMIN_URL", "https://panel.rgmedya.tr/admin")
 GX_PANEL_AYARLAR_URL = os.environ.get("GX_PANEL_AYARLAR_URL", "https://panel.rgmedya.tr/ayarlar")
+# [TEK GIRIS] GX kendi /login'i EMEKLI -> tek giris panel.rgmedya.tr/login (kurtarma da panelde).
+GX_PANEL_LOGIN_URL = os.environ.get("GX_PANEL_LOGIN_URL", "https://panel.rgmedya.tr/login")
 
 # [FAZ 5c] MERKEZI DB (MySQL xserver/cctv_db = panel+Canli Yayin ile ayni kullanici deposu).
 # BAYRAK GX_MERKEZI_DB=1 OLMADIKCA KAPALI -> mevcut yerel SQLite davranisi BIREBIR korunur (sifir risk).
@@ -895,8 +897,9 @@ def _auth_public_path(p):
     return False
 
 def _auth_login_redirect():
+    # [TEK GIRIS] GX kendi login sayfasi emekli -> kimliksiz her istek panel.rgmedya.tr/login'e.
     rr = Response(status=302)
-    rr.headers["Location"] = "/login"
+    rr.headers["Location"] = GX_PANEL_LOGIN_URL
     return rr
 
 @app.before_request
@@ -1458,8 +1461,9 @@ def _main_page(video_mode=False):
         pass
     return html
 
-# ===================== /login + /admin SAYFALARI (ham sunulur; Jinja DEGIL) =====================
-LOGIN_PAGE = _asset_oku("pages/login.html")
+# ===================== DURUM SAYFALARI (kilit / onay / erisim-yok; ham sunulur) =====================
+# [TEK GIRIS] GX /login + /ayarlar + /admin EMEKLI -> hepsi panele 302 yonlenir;
+# LOGIN_PAGE / ADMIN_PAGE / AYARLAR_PAGE asset'leri kaldirildi (olu koddu).
 
 # [KILIT] Kilitli hesabin PANEL yerine gordugu tam-ekran bildirim sayfasi (before_request gate servis eder).
 # Giris yapabilir ama panele giremez. ~4sn /api/auth/me yoklar: kilit kalkinca (veya oturum dususe) reload ->
@@ -1483,19 +1487,15 @@ def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok"):
     h = h.replace("__ACIKLAMA__", aciklama)
     return h
 
-ADMIN_PAGE = _asset_oku("pages/admin.html")
-AYARLAR_PAGE = _asset_oku("pages/ayarlar.html")
-
 @app.route('/login', methods=['GET'])
 def login_page():
-    return Response(LOGIN_PAGE, mimetype='text/html; charset=utf-8')
+    # [TEK GIRIS] GX kendi login sayfasi EMEKLI -> panel.rgmedya.tr/login'e 302 (giris + sifre kurtarma panelde).
+    rr = Response(status=302)
+    rr.headers["Location"] = GX_PANEL_LOGIN_URL
+    return rr
 
-@app.route('/admin', methods=['GET'])
-def admin_page():
-    # [SURUM TOAST] __gxAppBuild (yuklenisteki CANLI kod surumu) enjekte -> admin sayfasi da deploy sonrasi
-    # "Yeni surum hazir" toast'i gosterir (panel X_APP_SURUM davranisiyla ayni). Onbellek user-agnostik.
-    html = ADMIN_PAGE.replace("</head>", "<script>window.__gxAppBuild=" + json.dumps(UYGULAMA_SURUMU) + ";</script></head>", 1)
-    return Response(html, mimetype='text/html; charset=utf-8')
+# [BIRLESIK YONETIM] GX /admin EMEKLI: before_request gate zaten "/admin" -> GX_PANEL_ADMIN_URL 302'ler
+# (gate tek otorite). Eski admin_page rotasi + ADMIN_PAGE asset kaldirildi.
 
 @app.route('/ayarlar', methods=['GET'])
 def ayarlar_page():
@@ -1507,60 +1507,19 @@ def ayarlar_page():
     rr.headers["Location"] = GX_PANEL_AYARLAR_URL
     return rr
 
+# [TEK GIRIS] Yerel giris/kayit/kullanici-var uclari EMEKLI: tek kimlik = panel.rgmedya.tr (SSO cerezi).
+# Yedek birakilmadi (kullanici karari). Hepsi 410 Gone + panele yonlendirme ipucu dondurur.
 @app.route('/api/auth/register', methods=['POST'])
 def api_auth_register():
-    d = request.get_json(silent=True) or {}
-    ok, u = _auth_ad_gecerli(d.get('username'))
-    pw = str(d.get('password') or '')
-    if not ok:
-        return jsonify({"ok": False, "error": "Kullanıcı adı 3-32 karakter olmalı (harf, rakam, . _ -)."}), 400
-    if len(pw) < 6:
-        return jsonify({"ok": False, "error": "Parola en az 6 karakter olmalı."}), 400
-    # [GUVENLIK SORUSU] Kayitta ZORUNLU (kullanici karari): her yeni hesabin kurtarma yolu olsun.
-    sec_q = str(d.get('sec_q') or '').strip()
-    sec_a = str(d.get('sec_a') or '')
-    if not sec_q:
-        return jsonify({"ok": False, "error": "Güvenlik sorusu gerekli."}), 400
-    if len(_auth_norm_cevap(sec_a)) < 2:
-        return jsonify({"ok": False, "error": "Güvenlik cevabı en az 2 karakter olmalı."}), 400
-    if u == GX_ADMIN_KULLANICI or _auth_get_user(u):
-        return jsonify({"ok": False, "error": "Bu kullanıcı adı alınmış."}), 409
-    try:
-        _auth_create_user(u, pw, is_admin=False, perms=(0, 0, 0), approved=False)   # default-deny + ONAY BEKLIYOR (admin onaylayana dek panel yok)
-    except Exception:
-        return jsonify({"ok": False, "error": "Kayıt başarısız (kullanıcı adı alınmış olabilir)."}), 409
-    try:
-        _auth_set_security(u, sec_q, sec_a)   # [GUVENLIK SORUSU] soru+cevap-hash kaydet
-    except Exception:
-        pass
-    tok = _auth_new_session(u, request.headers.get('User-Agent', ''))
-    _auth_touch(u)
-    return _auth_set_cookie(jsonify({"ok": True, "username": u}), tok)
+    return jsonify({"ok": False, "error": "Kayıt artık panel.rgmedya.tr üzerinden.", "panel": GX_PANEL_LOGIN_URL}), 410
 
 @app.route('/api/auth/login', methods=['POST'])
 def api_auth_login():
-    d = request.get_json(silent=True) or {}
-    _, u = _auth_ad_gecerli(d.get('username'))
-    pw = str(d.get('password') or '')
-    if not _auth_verify(u, pw):
-        return jsonify({"ok": False, "error": "Kullanıcı adı veya parola hatalı."}), 401
-    tok = _auth_new_session(u, request.headers.get('User-Agent', ''))
-    _auth_touch(u)
-    _kilitli = _row_locked(_auth_get_user(u))   # [KILIT] giris basarili ama kilitli -> login sayfasi dogrudan /'e (overlay yok)
-    return _auth_set_cookie(jsonify({"ok": True, "username": u, "locked": _kilitli}), tok)
+    return jsonify({"ok": False, "error": "Giriş artık panel.rgmedya.tr üzerinden.", "panel": GX_PANEL_LOGIN_URL}), 410
 
 @app.route('/api/auth/exists', methods=['GET'])
 def api_auth_exists():
-    # Login sayfasi 1. adim: kullanici adi gercekten VAR mi? Yoksa parola adimina GECME.
-    ok, u = _auth_ad_gecerli(request.args.get('username'))
-    var = False
-    if ok:
-        try:
-            var = _auth_get_user(u) is not None
-        except Exception:
-            var = False
-    rezerve = (u == GX_ADMIN_KULLANICI)   # rgurler: kayitta "alinmis" gorunur (girise DB durumu karar verir)
-    return jsonify({"ok": True, "valid": ok, "exists": var, "reserved": rezerve})
+    return jsonify({"ok": False, "error": "Giriş artık panel.rgmedya.tr üzerinden.", "panel": GX_PANEL_LOGIN_URL}), 410
 
 @app.route('/api/auth/logout', methods=['POST'])
 def api_auth_logout():
@@ -1619,44 +1578,14 @@ def api_auth_change_password():
     _auth_touch(u)
     return jsonify({"ok": True})
 
+# [TEK GIRIS] Sifre kurtarma da EMEKLI -> panel.rgmedya.tr/login "Şifremi unuttum" (merkezi hesap). 410 Gone.
 @app.route('/api/auth/forgot/question', methods=['POST'])
 def api_auth_forgot_question():
-    # [GUVENLIK SORUSU] Public: kullanici adina gore guvenlik sorusunu dondur. rgurler (rezerve admin) HARIC
-    # (admin parolasi yalniz .env ADMIN_SIFRE_RESET valfiyle sifirlanir). Kullanici varligi zaten /api/auth/exists
-    # ile aciga ciktigi icin soruyu dondurmek yeni bir sizinti degildir.
-    d = request.get_json(silent=True) or {}
-    _, u = _auth_ad_gecerli(d.get('username'))
-    if u == GX_ADMIN_KULLANICI:
-        return jsonify({"ok": False, "error": "Bu hesapta güvenlik sorusu tanımlı değil."}), 404
-    q = _auth_get_security_q(u)
-    if not q:
-        return jsonify({"ok": False, "error": "Bu hesapta güvenlik sorusu tanımlı değil. Lütfen yönetici ile iletişime geçin."}), 404
-    return jsonify({"ok": True, "question": q})
+    return jsonify({"ok": False, "error": "Şifre kurtarma artık panel.rgmedya.tr'de.", "panel": GX_PANEL_LOGIN_URL}), 410
 
 @app.route('/api/auth/forgot/reset', methods=['POST'])
 def api_auth_forgot_reset():
-    # [GUVENLIK SORUSU] Public: guvenlik cevabi dogruysa parolayi sifirla + TUM oturumlari dusur. Hiz-sinirli
-    # (brute-force: kullanici basina 5 yanlis/15dk -> 429). rgurler HARIC.
-    d = request.get_json(silent=True) or {}
-    _, u = _auth_ad_gecerli(d.get('username'))
-    cevap = str(d.get('answer') or '')
-    yeni = str(d.get('new_password') or '')
-    if u == GX_ADMIN_KULLANICI:
-        return jsonify({"ok": False, "error": "Bu hesap için bu yol kapalı."}), 403
-    if _forgot_rate_limited(u):
-        return jsonify({"ok": False, "error": "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin."}), 429
-    if not _auth_verify_security(u, cevap):
-        _forgot_rate_register(u)
-        return jsonify({"ok": False, "error": "Güvenlik cevabı hatalı."}), 403
-    if len(yeni) < 6:
-        return jsonify({"ok": False, "error": "Yeni parola en az 6 karakter olmalı."}), 400
-    try:
-        _auth_set_password(u, yeni)
-        _auth_delete_all_sessions(u)   # sifirlanan hesabin tum acik oturumlarini kes
-    except Exception:
-        return jsonify({"ok": False, "error": "Parola sıfırlanamadı, tekrar deneyin."}), 500
-    _forgot_rate_clear(u)
-    return jsonify({"ok": True})
+    return jsonify({"ok": False, "error": "Şifre kurtarma artık panel.rgmedya.tr'de.", "panel": GX_PANEL_LOGIN_URL}), 410
 
 @app.route('/api/auth/security-set', methods=['POST'])
 def api_auth_security_set():
