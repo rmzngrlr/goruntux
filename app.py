@@ -300,6 +300,7 @@ def _merkezi_sema_garanti(raw):
         "ADD COLUMN p_dl TINYINT(1) NOT NULL DEFAULT 0",
         "ADD COLUMN p_vx TINYINT(1) NOT NULL DEFAULT 0",
         "ADD COLUMN p_cy TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN p_gx TINYINT(1) NOT NULL DEFAULT 1",
         "ADD COLUMN locked TINYINT(1) NOT NULL DEFAULT 0",
         "ADD COLUMN approved TINYINT(1) NOT NULL DEFAULT 1",
         "ADD COLUMN ext_version VARCHAR(255) NULL",
@@ -428,7 +429,7 @@ def _auth_db_init():
         # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
         # [KESTIRME ANAHTARI] xvid_key = kisisel iOS-kestirme anahtari (opak token); xvid_enabled = admin'in
         # ayri 'Kestirme' ac/kapat bayragi (Video Indirme izninden BAGIMSIZ; varsayilan KAPALI -> admin acar).
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1"):
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1", "p_gx INTEGER DEFAULT 1"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
@@ -472,7 +473,8 @@ def _auth_user_dict(row):
         return None
     return {
         "username": row["username"], "is_admin": bool(row["is_admin"]),
-        "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"])},
+        "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"]),
+                  "goruntux": bool(_row_val(row, "p_gx", 1))},
         "locked": _row_locked(row),
         "approved": _row_approved(row),   # [ONAY] admin listesi: yeni kayit onay bekliyor mu
         "ext_version": _row_val(row, "ext_version", ""),
@@ -940,6 +942,16 @@ def _auth_gate():
             if p.startswith("/api/"):
                 return jsonify({"error": "Hesabınız onay bekliyor.", "pending": True, "loggedIn": True}), 403
             rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
+        # [GX ERISIM] p_gx=0 -> GörüntüX kullanma izni admin'ce kapatilmis. Bu UYGULAMA-DUZEYI izin reddi
+        # (hesap kilidi/onayindan AYRI): panele atmaz, GX icinde GörüntüX logolu erisim-yok gosterir.
+        # Alt-izinler (eklenti/indirme/videox) korunur; p_gx tek ANA anahtar. API -> 403. Admin muaf.
+        if not user["is_admin"] and not _row_val(user, "p_gx", 1):
+            if p.startswith("/api/"):
+                return jsonify({"error": "GörüntüX erişiminiz kapalı.", "no_gx": True, "loggedIn": True}), 403
+            return Response(_erisim_yok_sayfa(
+                "GörüntüX erişiminiz yok",
+                "Bu hesabın GörüntüX kullanma izni şu an kapalı.<br>Erişim için yöneticinize başvurun.",
+                "Erişim yok"))
         return None
     # Oturum yok:
     if p.startswith("/api/"):
@@ -1554,7 +1566,8 @@ def api_auth_me():
         "isAdmin": bool(r["is_admin"]),
         "locked": _row_locked(r),   # [KILIT] istemci yoklamasi: panel locked->reload, kilit sayfasi !locked->reload
         "approved": _row_approved(r) or bool(r["is_admin"]),   # [ONAY] admin daima onayli; beklemede sayfasi approved->reload
-        "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"])},
+        "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"]),
+                  "goruntux": bool(_row_val(r, "p_gx", 1)) or bool(r["is_admin"])},  # [GX ERISIM] ANA izin (admin daima)
         "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
         "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
         "xvid_key": _row_val(r, "xvid_key", "") or "",        # [KESTIRME ANAHTARI] sahibine kendi anahtari (panelde goster/kopyala)
