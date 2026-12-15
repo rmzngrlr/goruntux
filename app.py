@@ -951,7 +951,7 @@ def _auth_gate():
             return Response(_erisim_yok_sayfa(
                 "GörüntüX erişiminiz yok",
                 "Bu hesabın GörüntüX kullanma izni şu an kapalı.<br>Erişim için yöneticinize başvurun.",
-                "Erişim yok"))
+                "Erişim yok", "goruntux"))
         return None
     # Oturum yok:
     if p.startswith("/api/"):
@@ -1335,7 +1335,7 @@ def videox_sayfa():
             return Response(_erisim_yok_sayfa(
                 "Bu sayfaya erişim izniniz yok.",
                 "VideoX'i kullanma yetkiniz bulunmuyor. Erişim için yöneticinizle iletişime geçebilirsiniz.",
-                "Erişim izni yok"
+                "Erişim izni yok", "videox"
             ), mimetype="text/html", status=403)
     return _main_page(True)
 
@@ -1502,11 +1502,14 @@ def _main_page(video_mode=False):
 # Mobil-scroll guvenli: html,body{height:100%} YOK (login'deki hayalet-scroll'un ayni koku); govde min-height:100dvh.
 _ERISIM_YOK_SABLON = _asset_oku("pages/erisim-yok.html")
 
-def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok"):
+def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok", perm_key=""):
+    # perm_key: sayfanin CANLI yoklayacagi izin ("goruntux"/"videox"). Admin izni geri acinca sayfa
+    # kendi kendine reload eder. Bos -> poll yok (statik sayfa, eski davranis).
     h = _ERISIM_YOK_SABLON
     h = h.replace("__BADGE__", badge)
     h = h.replace("__BASLIK__", baslik)
     h = h.replace("__ACIKLAMA__", aciklama)
+    h = h.replace("__POLL_PERM__", perm_key)
     return h
 
 @app.route('/login', methods=['GET'])

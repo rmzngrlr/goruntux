@@ -55,5 +55,26 @@
     <p class="durum-aciklama">__ACIKLAMA__</p>
     <a class="durum-btn" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 5 5 12 12 19"/></svg>GörüntüX'e dön</a>
   </div>
+  <script>
+  /* [CANLI] Erişim-yok sayfası izni ~4sn yoklar: admin ilgili izni (p_gx / p_vx) geri açınca SAYFA
+     KENDİ YENİLENİR — kullanıcının elle yenilemesine gerek yok. İzin geri gelince reload -> kapı
+     uygulamayı sunar. Hesap kilitlenirse panele gider. İzlenen izin = __POLL_PERM__ (boşsa poll yok). */
+  (function(){
+    var KEY = "__POLL_PERM__";
+    if(!KEY){ return; }
+    try{
+      setInterval(function(){
+        fetch("/api/auth/me", { credentials: "same-origin" })
+          .then(function(r){ return r.json(); })
+          .then(function(d){
+            if(!d || !d.loggedIn){ return; }
+            if(d.locked){ try{ location.replace("https://panel.rgmedya.tr/"); }catch(e){} return; }
+            if(d.perms && d.perms[KEY] === true){ try{ location.reload(); }catch(e){} }
+          })
+          .catch(function(){});
+      }, 1500);
+    }catch(e){}
+  })();
+  </script>
 </body>
 </html>
