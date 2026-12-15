@@ -7526,7 +7526,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (p && p.classList.contains("open") && !p.contains(e.target)) p.classList.remove("open");
         });
         try { if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", gxAuthProfilYukle); } else { gxAuthProfilYukle(); } } catch (e) {}
-        // [AUTH CANLI] Panel ~4sn /api/auth/me yoklar. Admin kilit VEYA izin (extension/videox) VEYA admin
+        // [AUTH CANLI] Panel ~1.5sn /api/auth/me yoklar. Admin kilit VEYA izin (extension/videox) VEYA admin
         // degisikligi -> SAYFA YENILENMEDEN yansir: kilit overlay (gxKilitUygula) + eklenti izin kutusu
         // (__gxExtIzin -> refreshStatus "Eklenti izni yok") + profil pill (videox/admin butonlari).
         // Imza ayni kaldikca gxAuthProfilDoldur (ve onun refreshStatus /api/status fetch'i) TETIKLENMEZ -> fazladan poll yok.
@@ -7558,7 +7558,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                             })
                             .catch(function () {});
                     } catch (e) {}
-                }, 4000);
+                }, 1500);   // [HIZ] kilit/izin/p_gx canli yansimasi acilma (erisim-yok 1.5sn poll) ile ESIT
             }
         } catch (e) {}
 
