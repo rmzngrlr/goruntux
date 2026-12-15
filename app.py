@@ -196,12 +196,168 @@ GX_SSO_SECRET = os.environ.get("SSO_SECRET", "")
 GX_SSO_COOKIE = os.environ.get("SSO_COOKIE", "sso_session")
 GX_SSO_KABUL = (os.environ.get("GX_SSO_KABUL", "0") == "1")
 
+# [FAZ 5c] MERKEZI DB (MySQL xserver/cctv_db = panel+Canli Yayin ile ayni kullanici deposu).
+# BAYRAK GX_MERKEZI_DB=1 OLMADIKCA KAPALI -> mevcut yerel SQLite davranisi BIREBIR korunur (sifir risk).
+GX_MERKEZI_DB = (os.environ.get("GX_MERKEZI_DB", "0") == "1")
+GX_MYSQL_HOST = os.environ.get("GX_MYSQL_HOST", "host.docker.internal")
+GX_MYSQL_PORT = int(os.environ.get("GX_MYSQL_PORT", "3306") or "3306")
+GX_MYSQL_USER = os.environ.get("GX_MYSQL_USER", "root")
+GX_MYSQL_PASSWORD = os.environ.get("GX_MYSQL_PASSWORD", "")
+GX_MYSQL_DB = os.environ.get("GX_MYSQL_DB", "cctv_db")
+
 _AUTH_LOCK = threading.RLock()
 _AUTH_DB = None
+
+
+# =====================================================================================
+# [FAZ 5c] MERKEZI DB (MySQL) KATMANI — bayrak GX_MERKEZI_DB (env).
+#   KAPALI (varsayilan): asagidaki SQLite yolu BIREBIR kullanilir (SIFIR regresyon).
+#   ACIK: ayni auth cekirdegi MySQL (xserver/cctv_db) uzerinde calisir. GX kodu
+#   pass_hash/sec_q/sec_a_hash adlarini kullanir; merkezi (CY baz) tablo
+#   password_hash/security_question/security_answer_hash tutar -> sim bu adlari + '?'
+#   yer-tutucusunu cevirir ve satirlara GX-adi takma anahtar ekler. Tum DB erisimi
+#   _AUTH_LOCK ile serilestirilir (gunicorn -w1) -> tek paylasimli baglanti.
+#   /api/x-video (Kestirme) xvid_key aramasi da ayni sim uzerinden MySQL'e gider.
+# =====================================================================================
+_COL_MAP = {"pass_hash": "password_hash", "sec_q": "security_question", "sec_a_hash": "security_answer_hash"}
+_COL_RE = re.compile(r"\b(" + "|".join(map(re.escape, _COL_MAP)) + r")\b")
+
+
+def _sql_cevir(sql):
+    # GX kolon adlari -> merkezi adlar, sonra '?' -> '%s' (GX auth SQL'inde LIKE/% YOK -> guvenli).
+    return _COL_RE.sub(lambda m: _COL_MAP[m.group(1)], sql).replace("?", "%s")
+
+
+class _MyRes:
+    """fetchone/fetchall sonuclarina GX-adi takma anahtar ekler, cursor'i kapatir."""
+    __slots__ = ("_cur",)
+
+    def __init__(self, cur):
+        self._cur = cur
+
+    @staticmethod
+    def _fix(row):
+        if row is None:
+            return None
+        for p, c in _COL_MAP.items():
+            if c in row:
+                row[p] = row[c]   # r["pass_hash"] vb. GX adiyla da okunabilsin
+        return row
+
+    def fetchone(self):
+        if self._cur is None:
+            return None
+        r = self._fix(self._cur.fetchone())
+        self._cur.close()
+        return r
+
+    def fetchall(self):
+        if self._cur is None:
+            return []
+        rows = [self._fix(x) for x in self._cur.fetchall()]
+        self._cur.close()
+        return rows
+
+
+class _MyConn:
+    """SQLite baglanti arayuzunu (execute/commit) MySQL uzerinde taklit eder (DictCursor)."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    def execute(self, sql, params=()):
+        try:
+            self._conn.ping(reconnect=True)
+        except Exception:
+            pass
+        cur = self._conn.cursor()
+        cur.execute(_sql_cevir(sql), params)
+        if cur.description is None:   # INSERT/UPDATE/DELETE -> sonuc kumesi yok
+            cur.close()
+            return _MyRes(None)
+        return _MyRes(cur)
+
+    def commit(self):
+        self._conn.commit()
+
+
+def _merkezi_sema_garanti(raw):
+    # users CY tarafindan olusturulmus; eksik GX kolonlarini idempotent ekle (panel 5b ile ayni sema).
+    import pymysql
+    eklemeler = [
+        "ADD COLUMN p_ext TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN p_dl TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN p_vx TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN p_cy TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN locked TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN approved TINYINT(1) NOT NULL DEFAULT 1",
+        "ADD COLUMN ext_version VARCHAR(255) NULL",
+        "ADD COLUMN ext_seen DOUBLE NULL",
+        "ADD COLUMN xvid_key VARCHAR(255) NULL",
+        "ADD COLUMN xvid_enabled TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN created DOUBLE NULL",
+        "ADD COLUMN last_seen DOUBLE NULL",
+    ]
+    with raw.cursor() as cur:
+        for a in eklemeler:
+            try:
+                cur.execute("ALTER TABLE users " + a)
+            except pymysql.err.OperationalError as e:
+                if not (e.args and e.args[0] == 1060):  # ER_DUP_FIELDNAME
+                    raise
+        # GX INSERT'leri sec_q/sec_a_hash vermez -> NOT NULL DEFAULT '' (idempotent MODIFY).
+        for mod in ("security_question", "security_answer_hash"):
+            try:
+                cur.execute("ALTER TABLE users MODIFY " + mod + " VARCHAR(255) NOT NULL DEFAULT ''")
+            except pymysql.err.OperationalError:
+                pass
+        try:
+            cur.execute("CREATE INDEX idx_users_xvid_key ON users (xvid_key)")
+        except pymysql.err.OperationalError as e:
+            if not (e.args and e.args[0] == 1061):  # ER_DUP_KEYNAME
+                raise
+        cur.execute("""CREATE TABLE IF NOT EXISTS xvid_devices (
+            username VARCHAR(255) NOT NULL, dev VARCHAR(255) NOT NULL,
+            first_seen DOUBLE, last_seen DOUBLE, cnt INT NOT NULL DEFAULT 0,
+            PRIMARY KEY (username, dev))""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS sessions (
+            token VARCHAR(255) PRIMARY KEY, username VARCHAR(255),
+            created DOUBLE, last_seen DOUBLE, ua TEXT)""")
+    raw.commit()
+
+
+def _mysql_baglan():
+    import pymysql
+    raw = pymysql.connect(
+        host=GX_MYSQL_HOST, port=GX_MYSQL_PORT, user=GX_MYSQL_USER,
+        password=GX_MYSQL_PASSWORD, database=GX_MYSQL_DB, charset="utf8mb4",
+        cursorclass=pymysql.cursors.DictCursor, autocommit=False)
+    _merkezi_sema_garanti(raw)
+    print("[goruntux] MERKEZI DB aktif: MySQL %s:%s/%s" % (GX_MYSQL_HOST, GX_MYSQL_PORT, GX_MYSQL_DB), flush=True)
+    return _MyConn(raw)
+
+
+def _sifre_dogrula(saklanan, parola):
+    """Merkezi DB'de hash'ler KARISIK: werkzeug (pbkdf2/scrypt) veya bcrypt ($2, eski CY).
+    Ikisini de dogrular. Yeni/degisen parolalar werkzeug uretir (generate_password_hash)."""
+    h = saklanan or ""
+    if not h:
+        return False
+    try:
+        if h[:4] in ("$2a$", "$2b$", "$2y$"):
+            import bcrypt
+            return bcrypt.checkpw(parola.encode("utf-8"), h.encode("utf-8"))
+        return check_password_hash(h, parola)
+    except Exception:
+        return False
+
 
 def _auth_db():
     global _AUTH_DB
     if _AUTH_DB is None:
+        if GX_MERKEZI_DB:
+            _AUTH_DB = _mysql_baglan()
+            return _AUTH_DB
         try:
             os.makedirs(GX_DATA_DIR, exist_ok=True)
         except Exception as e:
@@ -216,6 +372,9 @@ def _auth_db():
 
 def _auth_db_init():
     with _AUTH_LOCK:
+        if GX_MERKEZI_DB:
+            _auth_db()   # baglanirken _merkezi_sema_garanti kolonlari/tablolari idempotent olusturur
+            return
         db = _auth_db()
         db.execute("""CREATE TABLE IF NOT EXISTS users(
             username TEXT PRIMARY KEY, pass_hash TEXT, is_admin INTEGER DEFAULT 0,
@@ -334,7 +493,7 @@ def _auth_verify_security(username, cevap):
     if not h:
         return False
     try:
-        return check_password_hash(h, _auth_norm_cevap(cevap))
+        return _sifre_dogrula(h, _auth_norm_cevap(cevap))   # werkzeug + bcrypt (merkezi DB karisik hash)
     except Exception:
         return False
 
@@ -435,7 +594,7 @@ def _auth_verify(username, password):
     if not r:
         return False
     try:
-        return check_password_hash(r["pass_hash"], password)
+        return _sifre_dogrula(r["pass_hash"], password)   # werkzeug + bcrypt (merkezi DB karisik hash)
     except Exception:
         return False
 
