@@ -333,10 +333,21 @@ def _merkezi_sema_garanti(raw):
 
 def _mysql_baglan():
     import pymysql
-    raw = pymysql.connect(
+    _kw = dict(
         host=GX_MYSQL_HOST, port=GX_MYSQL_PORT, user=GX_MYSQL_USER,
         password=GX_MYSQL_PASSWORD, database=GX_MYSQL_DB, charset="utf8mb4",
         cursorclass=pymysql.cursors.DictCursor, autocommit=False)
+    try:
+        raw = pymysql.connect(**_kw)
+    except Exception:
+        # MySQL 8 caching_sha2_password + TLS'siz + cache-miss -> parola RSA ile sifrelenir
+        # (cryptography gerekir; bazi surumlerde "Encryption/decryption failed" patlar). TLS ile
+        # (dogrulamasiz) baglaninca parola sifreli kanaldan duz gider, RSA/cryptography gerekmez.
+        import ssl as _ssl
+        _ctx = _ssl.create_default_context()
+        _ctx.check_hostname = False
+        _ctx.verify_mode = _ssl.CERT_NONE
+        raw = pymysql.connect(ssl=_ctx, **_kw)
     _merkezi_sema_garanti(raw)
     print("[goruntux] MERKEZI DB aktif: MySQL %s:%s/%s" % (GX_MYSQL_HOST, GX_MYSQL_PORT, GX_MYSQL_DB), flush=True)
     return _MyConn(raw)
