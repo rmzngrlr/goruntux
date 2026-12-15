@@ -330,15 +330,11 @@ def _merkezi_sema_garanti(raw):
             created DOUBLE, last_seen DOUBLE, ua TEXT)""")
         # [EKLENTI SURUM] GX, sundugu eklentinin EN GUNCEL damgasini ("surum·hash") merkeze yazar;
         # panel admin bunu okuyup kullanicilarin ext_version'u ile karsilastirir (guncel/eski rozeti).
-        # Panel x-word/ dosyalarina sahip degil -> damgayi tek bilen GX. Idempotent upsert.
+        # Panel x-word/ dosyalarina sahip degil -> damgayi tek bilen GX. Tabloyu burada OLUSTUR;
+        # satiri YAZMA: bu fonksiyon import sirasinda (_auth_db_init, ~satir 940) EKLENTI_SURUMU
+        # TANIMLANMADAN once calisir -> damga o an bos olurdu. Yazma, damga tanimli iken
+        # _ext_latest_merkeze_yaz() ile yapilir (EKLENTI_SURUMU tanimindan hemen sonra).
         cur.execute("CREATE TABLE IF NOT EXISTS app_meta (k VARCHAR(64) PRIMARY KEY, v TEXT)")
-        try:
-            _es = EKLENTI_SURUMU
-        except NameError:
-            _es = ""
-        if _es:
-            cur.execute("INSERT INTO app_meta (k, v) VALUES ('ext_latest_version', %s) "
-                        "ON DUPLICATE KEY UPDATE v = VALUES(v)", (_es,))
     raw.commit()
 
 
@@ -1135,6 +1131,30 @@ def _eklenti_icerik_hash():
 _ES_MANIFEST = _eklenti_surumu_oku()
 _EH_ICERIK = _eklenti_icerik_hash()
 EKLENTI_SURUMU = (_ES_MANIFEST + "·" + _EH_ICERIK) if (_ES_MANIFEST and _EH_ICERIK) else _ES_MANIFEST
+
+
+def _ext_latest_merkeze_yaz():
+    """EKLENTI_SURUMU damgasini merkezi app_meta'ya yazar -> panel admin 'guncel/eski' rozeti.
+    AYRI adim cunku _merkezi_sema_garanti import sirasinda (_auth_db_init, ~satir 940) bu global
+    TANIMLANMADAN once calisir. Burada, damga tanimliyken, idempotent yazariz. Merkezi DB kapaliysa
+    veya damga bossa no-op. _auth_db() import'ta zaten baglandi -> ayni cache'li baglantiyi kullanir."""
+    if not GX_MERKEZI_DB or not EKLENTI_SURUMU:
+        return
+    try:
+        with _AUTH_LOCK:
+            db = _auth_db()
+            db.execute("INSERT INTO app_meta (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)",
+                       ("ext_latest_version", EKLENTI_SURUMU))
+            db.commit()
+        print("[eklenti_surum] merkeze yazildi: ext_latest_version=" + EKLENTI_SURUMU, flush=True)
+    except Exception as e:
+        print(f"[eklenti_surum] app_meta'ya yazilamadi: {e}", flush=True)
+
+
+try:
+    _ext_latest_merkeze_yaz()
+except Exception as _exv_e:
+    print(f"[eklenti_surum] yazma adimi hatasi: {_exv_e}", flush=True)
 
 
 def _uygulama_surumu_hesapla():
