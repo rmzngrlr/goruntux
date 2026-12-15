@@ -195,6 +195,11 @@ GX_COOKIE_MAXAGE = 10 * 365 * 24 * 3600     # ~10 yil = "cerez silinene kadar ot
 GX_SSO_SECRET = os.environ.get("SSO_SECRET", "")
 GX_SSO_COOKIE = os.environ.get("SSO_COOKIE", "sso_session")
 GX_SSO_KABUL = (os.environ.get("GX_SSO_KABUL", "0") == "1")
+# [SSO TEK-CIKIS] Uretimde ".rgmedya.tr" -> cikista panelin sso_session cerezini de dusur (yoksa
+# cikis gorunur etkisiz: SSO ile aninda tekrar girilir). Panelin SSO_DOMAIN'i ile AYNI olmali.
+GX_SSO_DOMAIN = os.environ.get("SSO_DOMAIN", "")
+# [BIRLESIK YONETIM] GX /admin sistem disi -> panel.rgmedya.tr/admin'e yonlendir.
+GX_PANEL_ADMIN_URL = os.environ.get("GX_PANEL_ADMIN_URL", "https://panel.rgmedya.tr/admin")
 
 # [FAZ 5c] MERKEZI DB (MySQL xserver/cctv_db = panel+Canli Yayin ile ayni kullanici deposu).
 # BAYRAK GX_MERKEZI_DB=1 OLMADIKCA KAPALI -> mevcut yerel SQLite davranisi BIREBIR korunur (sifir risk).
@@ -800,6 +805,17 @@ def _auth_clear_cookie(resp):
             secure=sec, samesite=("None" if sec else "Lax"), path="/")
     except Exception:
         pass
+    # [SSO TEK-CIKIS] Panelin .rgmedya.tr sso_session cerezini de dusur -> cikinca SSO ile
+    # OTOMATIK TEKRAR GIRILMESIN (yoksa logout gorunur etkisiz kalir). Panel ile ayni attribute'lar
+    # (domain=SSO_DOMAIN, path=/). Cerez yoksa no-op (zararsiz).
+    try:
+        sec = _auth_secure_req()
+        kw = dict(max_age=0, httponly=True, secure=sec, samesite=("None" if sec else "Lax"), path="/")
+        if GX_SSO_DOMAIN:
+            kw["domain"] = GX_SSO_DOMAIN
+        resp.set_cookie(GX_SSO_COOKIE, "", **kw)
+    except Exception:
+        pass
     return resp
 
 def _auth_bootstrap_admin():
@@ -869,26 +885,15 @@ def _auth_gate():
         return None
     if _auth_public_path(p):
         return None
-    user = _auth_current()
-    # Admin sayfasi + admin uclari -> admin SART (kilitli ise de reddet).
+    # [SSO] Birlesik yonetim panel.rgmedya.tr/admin'e TASINDI -> GX /admin + /api/admin/* SISTEM DISI.
+    # /admin sayfasi -> panele 302 yonlendir; /api/admin/* -> 410 Gone (artik GX'te yonetim yok).
     if p == "/admin" or p.startswith("/api/admin/"):
-        if not user:
-            return _auth_login_redirect() if p == "/admin" else (jsonify({"error": "giris gerekli"}), 401)
-        # Kilitli: API -> JSON 403; /admin sayfasi -> tam-ekran kilit bildirimi (admin de olsa).
-        if _row_locked(user):
-            if p.startswith("/api/"):
-                return jsonify({"error": "Hesabınız kilitli.", "locked": True, "loggedIn": True}), 403
-            return Response(LOCKED_PAGE, mimetype="text/html")
-        # Admin degil: API -> JSON 403; /admin sayfasi -> kilit ekrani tarzinda sik "erisim yok" sayfasi.
-        if not user["is_admin"]:
-            if p.startswith("/api/"):
-                return (jsonify({"error": "Yetkisiz"}), 403)
-            return Response(_erisim_yok_sayfa(
-                "Bu sayfaya erişim izniniz yok.",
-                "Yönetim paneline yalnızca yöneticiler erişebilir.",
-                "Yetkisiz erişim"
-            ), mimetype="text/html", status=403)
-        return None
+        if p == "/admin":
+            rr = Response(status=302)
+            rr.headers["Location"] = GX_PANEL_ADMIN_URL
+            return rr
+        return jsonify({"error": "Yonetim paneli panel.rgmedya.tr/admin'e tasindi.", "moved": True}), 410
+    user = _auth_current()
     if user:
         # [KILIT] Kilitli hesap girisli kalir ama panele/SPA'ya GIREMEZ: sayfa istegi -> tam-ekran kilit
         # bildirimi (LOCKED_PAGE); API istegi -> 403. Kilit her istekte canli okunur (admin kilitleyince hemen,
