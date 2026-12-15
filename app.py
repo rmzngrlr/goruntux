@@ -344,7 +344,8 @@ def _mysql_baglan():
     _kw = dict(
         host=GX_MYSQL_HOST, port=GX_MYSQL_PORT, user=GX_MYSQL_USER,
         password=GX_MYSQL_PASSWORD, database=GX_MYSQL_DB, charset="utf8mb4",
-        cursorclass=pymysql.cursors.DictCursor, autocommit=False)
+        cursorclass=pymysql.cursors.DictCursor, autocommit=False,
+        connect_timeout=5)   # [COLD-START] boot'ta MySQL bir an erisilemezse worker'i 10sn+ asma; hizli-basarisiz
     try:
         raw = pymysql.connect(**_kw)
     except Exception:
