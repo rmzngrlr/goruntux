@@ -203,6 +203,9 @@ GX_PANEL_ADMIN_URL = os.environ.get("GX_PANEL_ADMIN_URL", "https://panel.rgmedya
 GX_PANEL_AYARLAR_URL = os.environ.get("GX_PANEL_AYARLAR_URL", "https://panel.rgmedya.tr/ayarlar")
 # [TEK GIRIS] GX kendi /login'i EMEKLI -> tek giris panel.rgmedya.tr/login (kurtarma da panelde).
 GX_PANEL_LOGIN_URL = os.environ.get("GX_PANEL_LOGIN_URL", "https://panel.rgmedya.tr/login")
+# [KILIT/ONAY] Hesap seviyesi durum ekrani TEK ve PANELDE: kilitli/onay-bekleyen kullanici panel koku
+# (panel.rgmedya.tr/) acilinca orada gate A-logolu kilit/onay ekranini gosterir. GX kendi kilit/onay sayfasini GOSTERMEZ.
+GX_PANEL_URL = os.environ.get("GX_PANEL_URL", "https://panel.rgmedya.tr/")
 
 # [FAZ 5c] MERKEZI DB (MySQL xserver/cctv_db = panel+Canli Yayin ile ayni kullanici deposu).
 # BAYRAK GX_MERKEZI_DB=1 OLMADIKCA KAPALI -> mevcut yerel SQLite davranisi BIREBIR korunur (sifir risk).
@@ -925,19 +928,18 @@ def _auth_gate():
         return jsonify({"error": "Yonetim paneli panel.rgmedya.tr/admin'e tasindi.", "moved": True}), 410
     user = _auth_current()
     if user:
-        # [KILIT] Kilitli hesap girisli kalir ama panele/SPA'ya GIREMEZ: sayfa istegi -> tam-ekran kilit
-        # bildirimi (LOCKED_PAGE); API istegi -> 403. Kilit her istekte canli okunur (admin kilitleyince hemen,
-        # acinca hemen kalkar; istemci /api/auth/me yoklamasi reload tetikler).
+        # [KILIT] Kilitli hesap girisli kalir ama GX'e GIREMEZ. TEK kilit ekrani PANELDE (A logolu):
+        # sayfa istegi -> panel koku (panel.rgmedya.tr/) 302; API istegi -> 403. Kilit her istekte canli okunur.
         if _row_locked(user):
             if p.startswith("/api/"):
                 return jsonify({"error": "Hesabınız kilitli.", "locked": True, "loggedIn": True}), 403
-            return Response(LOCKED_PAGE, mimetype="text/html")
-        # [ONAY] Yeni kayit (approved=0) + admin DEGIL -> panel yerine "onay bekliyor" sayfasi (kill-switch
-        # kilidinden AYRI, karsilayici ton). Admin muaf. Admin onaylayinca sayfa canli yoklama ile panele doner.
+            rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
+        # [ONAY] Yeni kayit (approved=0) + admin DEGIL -> onay-bekliyor ekrani da PANELDE: sayfa istegi
+        # -> panel koku 302; API istegi -> 403. Admin muaf. Admin onaylayinca istemci yoklamasi panele atar.
         if not user["is_admin"] and not _row_approved(user):
             if p.startswith("/api/"):
                 return jsonify({"error": "Hesabınız onay bekliyor.", "pending": True, "loggedIn": True}), 403
-            return Response(PENDING_PAGE, mimetype="text/html")
+            rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
         return None
     # Oturum yok:
     if p.startswith("/api/"):
@@ -1479,18 +1481,12 @@ def _main_page(video_mode=False):
 # [TEK GIRIS] GX /login + /ayarlar + /admin EMEKLI -> hepsi panele 302 yonlenir;
 # LOGIN_PAGE / ADMIN_PAGE / AYARLAR_PAGE asset'leri kaldirildi (olu koddu).
 
-# [KILIT] Kilitli hesabin PANEL yerine gordugu tam-ekran bildirim sayfasi (before_request gate servis eder).
-# Giris yapabilir ama panele giremez. ~4sn /api/auth/me yoklar: kilit kalkinca (veya oturum dususe) reload ->
-# gate panele/login'e yonlendirir. Ham r''' (apostrof serbest, '''  KULLANMA; JS cift-tirnak).
-LOCKED_PAGE = _asset_oku("pages/locked.html")
-# [ONAY] Yeni kayit olan (approved=0) kullanicinin PANEL yerine gordugu karsilayici "onay bekliyor" sayfasi.
-# Kill-switch kilidinden (LOCKED_PAGE) AYRI sistem: bu yeni uyeyedir, cezalandirici degil. ~4sn /api/auth/me
-# yoklar; admin onaylayinca (approved=1) reload -> gate panele atar. (before_request gate servis eder.)
-PENDING_PAGE = _asset_oku("pages/beklemede.html")
+# [KILIT/ONAY] GX kendi kilitli/onay-bekliyor sayfasini GOSTERMEZ: bu hesap-seviyesi durumlar artik
+# PANELDE (gate kilitli/onay -> panel koku 302). locked.html + beklemede.html kaldirildi.
 
 # ===================== ERISIM YOK (yetkisiz) sayfasi =====================
-# Kilit ekrani (LOCKED_PAGE) tarzinda sik, ortali, scroll'suz "erisim izniniz yok" sayfasi + "GörüntüX'e dön"
-# butonu (-> /). Kullanimlar: (1) videox izni olmayan kullanici /videox'u acinca, (2) admin olmayan kullanici /admin'e.
+# Ince-kart "erisim izniniz yok" sayfasi (GörüntüX logolu) + "GörüntüX'e dön" butonu (-> /). Bu UYGULAMA-izni
+# durumu GX'te kalir. Kullanimlar: (1) videox izni olmayan kullanici /videox'u acinca, (2) admin olmayan kullanici /admin'e.
 # Mobil-scroll guvenli: html,body{height:100%} YOK (login'deki hayalet-scroll'un ayni koku); govde min-height:100dvh.
 _ERISIM_YOK_SABLON = _asset_oku("pages/erisim-yok.html")
 
