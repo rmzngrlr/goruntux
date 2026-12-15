@@ -200,6 +200,7 @@ GX_SSO_KABUL = (os.environ.get("GX_SSO_KABUL", "0") == "1")
 GX_SSO_DOMAIN = os.environ.get("SSO_DOMAIN", "")
 # [BIRLESIK YONETIM] GX /admin sistem disi -> panel.rgmedya.tr/admin'e yonlendir.
 GX_PANEL_ADMIN_URL = os.environ.get("GX_PANEL_ADMIN_URL", "https://panel.rgmedya.tr/admin")
+GX_PANEL_AYARLAR_URL = os.environ.get("GX_PANEL_AYARLAR_URL", "https://panel.rgmedya.tr/ayarlar")
 
 # [FAZ 5c] MERKEZI DB (MySQL xserver/cctv_db = panel+Canli Yayin ile ayni kullanici deposu).
 # BAYRAK GX_MERKEZI_DB=1 OLMADIKCA KAPALI -> mevcut yerel SQLite davranisi BIREBIR korunur (sifir risk).
@@ -1497,23 +1498,13 @@ def admin_page():
 
 @app.route('/ayarlar', methods=['GET'])
 def ayarlar_page():
-    # [AYARLAR] Sifre/guvenlik + Kestirme + Kilavuz ayar sayfasi (sifre modali buraya tasindi). URL=/ayarlar.
-    # Auth gate (before_request) korur: girissiz -> login, kilitli -> LOCKED_PAGE (/ayarlar public DEGIL).
-    # __gxUser (xvidOn dahil) enjekte edilir -> Kestirme sekmesi SENKRON gizlenir/gosterilir (titreme yok),
-    # tipki SPA'daki enjeksiyon gibi; onbellek user-agnostik kalir (kopya uzerine enjekte).
-    html = AYARLAR_PAGE
-    try:
-        row = _auth_current()
-        ud = _auth_user_dict(row) if row else None
-        if ud:
-            veri = json.dumps({"loggedIn": True, "username": ud["username"], "isAdmin": ud["is_admin"],
-                               "perms": ud["perms"], "xvidOn": bool(ud.get("xvid_enabled", 0)) or bool(ud["is_admin"])})
-        else:
-            veri = '{"loggedIn":false}'
-        html = html.replace("</head>", "<script>window.__gxUser=" + veri + ";window.__gxAppBuild=" + json.dumps(UYGULAMA_SURUMU) + ";</script></head>", 1)
-    except Exception:
-        pass
-    return Response(html, mimetype='text/html; charset=utf-8')
+    # [AYARLAR] Birlesik ayar sayfasi artik PANELDE (panel.rgmedya.tr/ayarlar): Guvenlik + Kestirme +
+    # Kilavuz/Gizlilik hepsi orada (merkezi hesap). GX /ayarlar EMEKLI -> panele 302. Mevcut tum
+    # gear/PWA baglantilari (location.href='/ayarlar') otomatik yonlenir. AYARLAR_PAGE artik olu kod
+    # (tipki /admin -> GX_PANEL_ADMIN_URL gibi). Auth gate (before_request) /ayarlar'i zaten korur.
+    rr = Response(status=302)
+    rr.headers["Location"] = GX_PANEL_AYARLAR_URL
+    return rr
 
 @app.route('/api/auth/register', methods=['POST'])
 def api_auth_register():
