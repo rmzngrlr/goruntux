@@ -1524,6 +1524,9 @@ def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok", perm_key=""):
     h = h.replace("__BASLIK__", baslik)
     h = h.replace("__ACIKLAMA__", aciklama)
     h = h.replace("__POLL_PERM__", perm_key)
+    # [PANELE DÖN] Erişim-yok butonu GörüntüX'e değil PANELE döner (CY erişim-yok ekranıyla birebir;
+    # oradan kullanıcı erişebildiği programa geçer). GX_PANEL_URL config'inden (env ile değiştirilebilir).
+    h = h.replace("__PANEL_URL__", GX_PANEL_URL)
     return h
 
 @app.route('/login', methods=['GET'])
