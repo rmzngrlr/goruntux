@@ -1102,8 +1102,7 @@
         .gx-profile.open .gx-prof-menu { max-width: 190px; opacity: 1; }
         .gx-prof-item { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 50%; text-decoration: none; transition: background 0.15s ease; }
         .gx-prof-item svg { width: 17px; height: 17px; flex: none; }
-        .gx-prof-item.gx-admin { color: #e3b341; }
-        .gx-prof-item.gx-admin:hover { background: rgba(227, 179, 65, 0.14); }
+        .gx-prof-item.gx-panel:hover { background: rgba(29, 155, 240, 0.14); }   /* [PANEL BUTONU] nötr ikon, accent hover (eski gx-admin amber yerine) */
         .gx-prof-item.gx-videox { color: var(--accent-color); }
         /* [MARKA IKON] VideoX<->GoruntuX gecis butonlari HEDEF panelin marka logosu (renkli mini-logo). */
         .gx-prof-item.gx-goruntux { color: var(--accent-color); }
@@ -1762,7 +1761,8 @@
                         </div>
                     </div>
                             <div class="gx-prof-sep"></div>
-                            <a class="gx-prof-item gx-admin" id="gx-prof-admin" href="https://panel.rgmedya.tr/admin" target="_blank" rel="noopener" style="display:none;" title="Yönetim"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l6 2.2v4.3c0 3.8-2.6 6.4-6 7.5-3.4-1.1-6-3.7-6-7.5V4.7z"/><path d="M7.4 10l1.8 1.8L12.9 8"/></svg></a><div class="gx-prof-sep" id="gx-prof-admin-sep" style="display:none;"></div>
+                            <!-- [PANEL BUTONU] Admin kisayolu KALDIRILDI (panel.rgmedya.tr'de admin zaten var). Yerine: >=2 programi olan kullaniciya panele donus (app-grid ikonu). cokProgram ile gosterilir. -->
+                            <a class="gx-prof-item gx-panel" id="gx-prof-panel" href="https://panel.rgmedya.tr/" style="display:none;" title="Panel"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="5.5" height="5.5" rx="1.3"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.3"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.3"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.3"/></svg></a><div class="gx-prof-sep" id="gx-prof-panel-sep" style="display:none;"></div>
                             {% if video_mode %}<a class="gx-prof-item gx-goruntux" id="gx-prof-goruntux" href="/" title="GörüntüX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#1d9bf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg></a><div class="gx-prof-sep"></div>{% else %}<a class="gx-prof-item gx-videox" id="gx-prof-videox" href="/videox" style="display:none;" title="VideoX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#f4212e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#f4212e"/></svg></a><div class="gx-prof-sep" id="gx-prof-sep" style="display:none;"></div>{% endif %}
                             <button class="gx-prof-item gx-cikis" onclick="gxLogout()" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
                         </div>
@@ -1782,10 +1782,10 @@
                         var av = document.getElementById("gx-prof-av");
                         if (ad) ad.textContent = u.username;
                         if (av) av.textContent = (String(u.username).charAt(0) || "?").toUpperCase();
-                        var adm = document.getElementById("gx-prof-admin");
-                        var admSep = document.getElementById("gx-prof-admin-sep");
-                        if (adm) adm.style.display = u.isAdmin ? "inline-flex" : "none";
-                        if (admSep) admSep.style.display = u.isAdmin ? "block" : "none";
+                        var pnl = document.getElementById("gx-prof-panel");
+                        var pnlSep = document.getElementById("gx-prof-panel-sep");
+                        if (pnl) pnl.style.display = u.cokProgram ? "inline-flex" : "none";
+                        if (pnlSep) pnlSep.style.display = u.cokProgram ? "block" : "none";
                         var vx = document.getElementById("gx-prof-videox");
                         var sep = document.getElementById("gx-prof-sep");
                         var vxv = !!(u.perms && u.perms.videox);
@@ -7498,11 +7498,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var av = document.getElementById("gx-prof-av");
             if (ad) ad.textContent = d.username;
             if (av) av.textContent = (String(d.username).charAt(0) || "?").toUpperCase();
-            var adm = document.getElementById("gx-prof-admin");
-            var admSep = document.getElementById("gx-prof-admin-sep");
-            var admVar = !!d.isAdmin;
-            if (adm) adm.style.display = admVar ? "inline-flex" : "none";
-            if (admSep) admSep.style.display = admVar ? "block" : "none";
+            var pnl = document.getElementById("gx-prof-panel");
+            var pnlSep = document.getElementById("gx-prof-panel-sep");
+            var pnlVar = !!d.cokProgram;   // [PANEL BUTONU] >=2 program -> panele donus kisayolu (admin butonu KALDIRILDI)
+            if (pnl) pnl.style.display = pnlVar ? "inline-flex" : "none";
+            if (pnlSep) pnlSep.style.display = pnlVar ? "block" : "none";
             var vx = document.getElementById("gx-prof-videox");
             var sep = document.getElementById("gx-prof-sep");
             var vxVar = !!(d.perms && d.perms.videox);
@@ -7550,7 +7550,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                                 gxKilitUygula(!!d.locked);   // kilit her poll'de (ucuz DOM toggle)
                                 gxErisimUygula(d);           // [GX ERISIM] p_gx kapandiysa reload -> GörüntüX erisim-yok
                                 var _imza = "";
-                                try { _imza = JSON.stringify([!!d.locked, !!d.isAdmin, d.perms || {}]); } catch (e) {}
+                                try { _imza = JSON.stringify([!!d.locked, !!d.isAdmin, !!d.cokProgram, d.perms || {}]); } catch (e) {}
                                 if (_imza !== window.__gxAuthImza) {
                                     window.__gxAuthImza = _imza;   // DEGISTI -> pill + eklenti izin kutusu + videox/admin butonlari + kilit canli tazele
                                     try { gxAuthProfilDoldur(d); } catch (e) {}

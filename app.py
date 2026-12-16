@@ -468,6 +468,19 @@ def _row_val(row, key, default=None):
     except Exception:
         return default
 
+def _cok_program(row):
+    """Kullanicinin portalda >=2 programi var mi (GörüntüX p_gx + Canlı Yayın p_cy + admin->Hesabını Bil).
+    Pill'deki 'Panel' butonu YALNIZ bu True iken gosterilir (tek program -> panele donmek anlamsiz)."""
+    if not row:
+        return False
+    adm = bool(row["is_admin"])
+    n = 0
+    if adm or _row_val(row, "p_gx", 1): n += 1   # GörüntüX
+    if adm or _row_val(row, "p_cy", 0): n += 1   # Canlı Yayın
+    if adm: n += 1                               # Hesabını Bil (admin)
+    return n >= 2
+
+
 def _auth_user_dict(row):
     if not row:
         return None
@@ -475,6 +488,7 @@ def _auth_user_dict(row):
         "username": row["username"], "is_admin": bool(row["is_admin"]),
         "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"]),
                   "goruntux": bool(_row_val(row, "p_gx", 1))},
+        "cokProgram": _cok_program(row),   # [PANEL BUTONU] pill: >=2 program -> panel.rgmedya.tr kisayolu
         "locked": _row_locked(row),
         "approved": _row_approved(row),   # [ONAY] admin listesi: yeni kayit onay bekliyor mu
         "ext_version": _row_val(row, "ext_version", ""),
@@ -1571,6 +1585,7 @@ def api_auth_me():
         "approved": _row_approved(r) or bool(r["is_admin"]),   # [ONAY] admin daima onayli; beklemede sayfasi approved->reload
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"]),
                   "goruntux": bool(_row_val(r, "p_gx", 1)) or bool(r["is_admin"])},  # [GX ERISIM] ANA izin (admin daima)
+        "cokProgram": _cok_program(r),   # [PANEL BUTONU] pill canli: >=2 program -> panel kisayolu goster
         "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
         "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
         "xvid_key": _row_val(r, "xvid_key", "") or "",        # [KESTIRME ANAHTARI] sahibine kendi anahtari (panelde goster/kopyala)
