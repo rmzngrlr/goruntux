@@ -315,9 +315,13 @@ def _merkezi_sema_garanti(raw):
         for a in eklemeler:
             try:
                 cur.execute("ALTER TABLE users " + a)
-            except pymysql.err.OperationalError as e:
-                if not (e.args and e.args[0] == 1060):  # ER_DUP_FIELDNAME
-                    raise
+            except Exception as e:
+                # [DAYANIKLILIK] Tek bir ADD COLUMN hatasi (zaten var=1060 / ALTER yetkisi yok / baska)
+                # TUM app'i dusurmesin -> logla, devam et. Eksik kolonu kod _row_val/try-except ile tolere eder.
+                try:
+                    print("[gx merkezi-sema] ADD COLUMN atlandi: " + str(a) + " -> " + str(e), flush=True)
+                except Exception:
+                    pass
         # GX INSERT'leri sec_q/sec_a_hash vermez -> NOT NULL DEFAULT '' (idempotent MODIFY).
         for mod in ("security_question", "security_answer_hash"):
             try:
@@ -371,7 +375,11 @@ def _mysql_baglan():
     with raw.cursor() as _c:
         _c.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")
     raw.commit()
-    _merkezi_sema_garanti(raw)
+    try:
+        _merkezi_sema_garanti(raw)
+    except Exception as _se:
+        # [DAYANIKLILIK] Sema garanti tumuyle patlasa bile baglanti donsun -> app ayakta kalir (public rotalar calisir).
+        print("[goruntux] merkezi sema garanti HATASI (atlandi, app ayakta): %s" % _se, flush=True)
     print("[goruntux] MERKEZI DB aktif: MySQL %s:%s/%s" % (GX_MYSQL_HOST, GX_MYSQL_PORT, GX_MYSQL_DB), flush=True)
     return _MyConn(raw)
 
