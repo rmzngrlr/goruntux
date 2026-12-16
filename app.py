@@ -311,6 +311,7 @@ def _merkezi_sema_garanti(raw):
         "ADD COLUMN last_seen DOUBLE NULL",
         "ADD COLUMN xvid_dev_limit INT NOT NULL DEFAULT 1",
         "ADD COLUMN kvkk_onay BIGINT NOT NULL DEFAULT 0",   # [KVKK] panel ile ayni kolon (GX yalniz OKUR)
+        "ADD COLUMN kvkk_kapsam TEXT NULL",   # [KVKK] onay kapsami "<surum>|<apps>"; GX "gx" uyeligini OKUR
     ]
     with raw.cursor() as cur:
         for a in eklemeler:
@@ -439,7 +440,7 @@ def _auth_db_init():
         # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
         # [KESTIRME ANAHTARI] xvid_key = kisisel iOS-kestirme anahtari (opak token); xvid_enabled = admin'in
         # ayri 'Kestirme' ac/kapat bayragi (Video Indirme izninden BAGIMSIZ; varsayilan KAPALI -> admin acar).
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1", "p_gx INTEGER DEFAULT 1", "xvid_dev_limit INTEGER DEFAULT 1", "kvkk_onay INTEGER DEFAULT 0"):
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1", "p_gx INTEGER DEFAULT 1", "xvid_dev_limit INTEGER DEFAULT 1", "kvkk_onay INTEGER DEFAULT 0", "kvkk_kapsam TEXT"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
@@ -467,14 +468,19 @@ def _row_approved(row):
         return True
 
 def _row_kvkk(row):
-    # [KVKK] Gizlilik/Aydinlatma onayi. Admin MUAF (daima onayli). kvkk_onay = onay epoch'u (>0 = onaylandi).
-    # Kolon panel tarafindan eklenir; GX yalniz OKUR. Yoksa/0 -> onaysiz say -> panele yonlendir (onay modali).
+    # [KVKK] GX erisimi icin onay GUNCEL mi. Admin MUAF. Onay kapsami panel tarafindan "<surum>|<apps>"
+    # yazilir (kvkk_kapsam); GX yalniz "gx" UYGULAMA uyeligini denetler (metin surumunu PANEL zorlar).
+    # kvkk_onay=0 veya "gx" kapsamda degil -> onaysiz say -> panele yonlendir (orada onay modali).
     try:
         if bool(row["is_admin"]):
             return True
     except Exception:
         pass
-    return bool(_row_val(row, "kvkk_onay", 0))
+    if not bool(_row_val(row, "kvkk_onay", 0)):
+        return False
+    raw = _row_val(row, "kvkk_kapsam", "") or ""
+    apps = raw.partition("|")[2] if "|" in raw else ""
+    return "gx" in set(a for a in apps.split(",") if a)
 
 def _auth_ad_gecerli(u):
     u = (u or "").strip().lower()
@@ -997,16 +1003,10 @@ def _auth_gate():
             if p.startswith("/api/"):
                 return jsonify({"error": "Hesabınız onay bekliyor.", "pending": True, "loggedIn": True}), 403
             rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
-        # [KVKK] Gizlilik/Aydinlatma onayi vermemis (kvkk_onay=0) + admin DEGIL -> onay ekrani da PANELDE:
-        # sayfa istegi -> panel koku 302 (portal onay modali cikar); API istegi -> 403. Admin muaf. Hesap
-        # seviyesi (locked/onay gibi), p_gx'ten ONCE: onaylayana dek GX kullanilamaz. Onaylayinca ayni oturum.
-        if not _row_kvkk(user):
-            if p.startswith("/api/"):
-                return jsonify({"error": "Gizlilik onayı gerekli.", "kvkk": True, "loggedIn": True}), 403
-            rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
         # [GX ERISIM] p_gx=0 -> GörüntüX kullanma izni admin'ce kapatilmis. Bu UYGULAMA-DUZEYI izin reddi
         # (hesap kilidi/onayindan AYRI): panele atmaz, GX icinde GörüntüX logolu erisim-yok gosterir.
         # Alt-izinler (eklenti/indirme/videox) korunur; p_gx tek ANA anahtar. API -> 403. Admin muaf.
+        # KVKK'dan ONCE: GX'i olmayana GX onayi sordurmayiz (panele bounce yerine dogru "erisim yok").
         if not user["is_admin"] and not _row_val(user, "p_gx", 1):
             if p.startswith("/api/"):
                 return jsonify({"error": "GörüntüX erişiminiz kapalı.", "no_gx": True, "loggedIn": True}), 403
@@ -1014,6 +1014,13 @@ def _auth_gate():
                 "GörüntüX erişiminiz yok",
                 "Bu hesabın GörüntüX kullanma izni şu an kapalı.<br>Erişim için yöneticinize başvurun.",
                 "Erişim yok", "goruntux"))
+        # [KVKK] Buraya ulasan kullanicinin GX erisimi VAR. Onay kapsaminda "gx" yoksa (surum/uygulama kapsami
+        # panelde kontrol; GX yalniz "gx" uyeligine bakar) -> onay ekrani da PANELDE: sayfa istegi -> panel
+        # koku 302 (portal onay modali cikar); API istegi -> 403. Admin muaf (_row_kvkk icinde). Onaylayinca ayni oturum.
+        if not _row_kvkk(user):
+            if p.startswith("/api/"):
+                return jsonify({"error": "Gizlilik onayı gerekli.", "kvkk": True, "loggedIn": True}), 403
+            rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
         return None
     # Oturum yok:
     if p.startswith("/api/"):
