@@ -309,6 +309,7 @@ def _merkezi_sema_garanti(raw):
         "ADD COLUMN xvid_enabled TINYINT(1) NOT NULL DEFAULT 0",
         "ADD COLUMN created DOUBLE NULL",
         "ADD COLUMN last_seen DOUBLE NULL",
+        "ADD COLUMN xvid_dev_limit INT NOT NULL DEFAULT 1",
     ]
     with raw.cursor() as cur:
         for a in eklemeler:
@@ -429,7 +430,7 @@ def _auth_db_init():
         # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
         # [KESTIRME ANAHTARI] xvid_key = kisisel iOS-kestirme anahtari (opak token); xvid_enabled = admin'in
         # ayri 'Kestirme' ac/kapat bayragi (Video Indirme izninden BAGIMSIZ; varsayilan KAPALI -> admin acar).
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1", "p_gx INTEGER DEFAULT 1"):
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1", "p_gx INTEGER DEFAULT 1", "xvid_dev_limit INTEGER DEFAULT 1"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
@@ -589,7 +590,18 @@ def _auth_set_xvid_enabled(username, enabled):
         _auth_db().execute("UPDATE users SET xvid_enabled=? WHERE username=?", (1 if enabled else 0, username))
         _auth_db().commit()
 
-_XVID_CIHAZ_LIMIT = 3   # [KESTIRME CIHAZ] bir kullanicinin tek anahtarla kullanabilecegi en cok cihaz sayisi
+_XVID_CIHAZ_LIMIT = 1   # [KESTIRME CIHAZ] VARSAYILAN cihaz limiti (per-user users.xvid_dev_limit yoksa fallback). Admin panelden kullanici basina degistirir.
+
+def _xvid_limit_from_row(row):
+    # [KESTIRME CIHAZ] Kullanici basina cihaz limiti (users.xvid_dev_limit); yok/NULL -> _XVID_CIHAZ_LIMIT. 1..99.
+    # Admin -> cihaz limiti yok (daima acik, cok cihaz serbest).
+    try:
+        if row is not None and _row_val(row, "is_admin", 0):
+            return 999
+        v = _row_val(row, "xvid_dev_limit", None)
+        return _XVID_CIHAZ_LIMIT if v is None else min(99, max(1, int(v)))
+    except Exception:
+        return _XVID_CIHAZ_LIMIT
 
 def _xvid_norm_dev(dev):
     # [KESTIRME CIHAZ] Cihaz adini sadelestir (bas/son bosluk, ic bosluk tekle, <=60). Bos -> "(bilinmeyen)".
@@ -634,7 +646,17 @@ def _xvid_touch_device(username, dev):
             n = db.execute("SELECT COUNT(*) AS n FROM xvid_devices WHERE username=?", (username,)).fetchone()["n"]
             return True, n
         n = db.execute("SELECT COUNT(*) AS n FROM xvid_devices WHERE username=?", (username,)).fetchone()["n"]
-        if n >= _XVID_CIHAZ_LIMIT:
+        lim = _XVID_CIHAZ_LIMIT
+        try:
+            lr = db.execute("SELECT xvid_dev_limit AS lim, is_admin AS adm FROM users WHERE username=?", (username,)).fetchone()
+            if lr is not None:
+                if lr["adm"]:
+                    lim = 999   # admin -> cihaz limiti yok
+                elif lr["lim"] is not None:
+                    lim = min(99, max(1, int(lr["lim"])))
+        except Exception:
+            lim = _XVID_CIHAZ_LIMIT
+        if n >= lim:
             return False, n
         db.execute("INSERT INTO xvid_devices(username,dev,first_seen,last_seen,cnt) VALUES(?,?,?,?,1)", (username, dev, now, now))
         db.commit()
@@ -693,7 +715,7 @@ def _auth_list_users():
         d = _auth_user_dict(r)
         # [KESTIRME CIHAZ] admin: kac cihazda kullaniliyor + cihaz listesi (ad/son-gorulme/sayi)
         d["xvid_dev_count"] = _xvid_device_count(r["username"])
-        d["xvid_dev_limit"] = _XVID_CIHAZ_LIMIT
+        d["xvid_dev_limit"] = _xvid_limit_from_row(r)
         d["xvid_devices"] = _xvid_device_list(r["username"])
         out.append(d)
     return out
@@ -1594,7 +1616,7 @@ def api_auth_me():
         "xvid_key": _row_val(r, "xvid_key", "") or "",        # [KESTIRME ANAHTARI] sahibine kendi anahtari (panelde goster/kopyala)
         "xvid_enabled": bool(_row_val(r, "xvid_enabled", 0)) or bool(r["is_admin"]),  # kestirme acik mi (admin daima)
         "xvid_dev_count": _xvid_device_count(r["username"]),  # kac cihazda kullaniliyor
-        "xvid_dev_limit": _XVID_CIHAZ_LIMIT,
+        "xvid_dev_limit": _xvid_limit_from_row(r),
         "xvid_devices": _xvid_device_list(r["username"]),     # [KESTIRME CIHAZ] sahibine kendi cihaz listesi (modal: listele+sil)
     })
     return jsonify(out)
@@ -1692,7 +1714,7 @@ def api_auth_xvid_device_remove():
         return jsonify({"ok": False, "error": "Cihaz belirtilmedi."}), 400
     _xvid_remove_device(r["username"], dev)
     return jsonify({"ok": True, "devices": _xvid_device_list(r["username"]),
-                    "count": _xvid_device_count(r["username"]), "limit": _XVID_CIHAZ_LIMIT})
+                    "count": _xvid_device_count(r["username"]), "limit": _xvid_limit_from_row(r)})
 
 @app.route('/api/auth/ext-report', methods=['POST'])
 def api_auth_ext_report():
