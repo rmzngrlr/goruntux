@@ -709,7 +709,10 @@
   var _tipEl=null, _tipTmr=null;
   function _edAktifMi(){ var m=document.getElementById('editorModal'); return !!(m && m.classList.contains('active')); }
   function _tipHedef(t){ return (t && t.closest) ? t.closest('[title],[data-tip]') : null; }
-  function _tipMetin(el){ var t=el.getAttribute('data-tip'); if(t==null){ t=el.getAttribute('title'); if(t!=null){ el.setAttribute('data-tip', t); el.removeAttribute('title'); } } return t||''; }
+  // [NATIVE-ÖNCELİK] Native 'title' VARSA otoriter kabul edilir (data-tip'e taşınır, title kaldırılır) -> dinamik
+  // güncellenen title'lar (tam-ekran butonu b.title=..., forcetray) bayat data-tip / çift-tooltip yapmaz.
+  // [A11Y] aria-label yoksa title'dan yaz; engine-sahipli aria (el.__tipA) dinamik title'la tazelenir (yazar aria'sı korunur).
+  function _tipMetin(el){ var nt=el.getAttribute('title'); if(nt!=null){ el.setAttribute('data-tip', nt); if(nt){ var a=el.getAttribute('aria-label'); if(!a || el.__tipA){ try{ el.setAttribute('aria-label', nt); el.__tipA=true; }catch(_){} } } el.removeAttribute('title'); return nt; } return el.getAttribute('data-tip')||''; }
   function _tipGoster(el, text){
     var tip=document.getElementById('ed-tip'); if(!tip) return;
     tip.textContent=text; tip.style.display='block'; tip.style.visibility='hidden'; tip.style.left='0px'; tip.style.top='0px'; tip.style.removeProperty('--ok');
@@ -726,14 +729,12 @@
   function _tipGizle(){ var tip=document.getElementById('ed-tip'); if(tip) tip.style.display='none'; }
   function _tooltipKur(){
     if(window.__edTipKur) return; window.__edTipKur=true;
+    try{ if(window.matchMedia && window.matchMedia('(hover: none)').matches) return; }catch(_){}   // [DOKUNMA] kaba işaretçide (mobil) motor kurulmaz -> takılı balon olmaz
     var tip=document.createElement('div'); tip.id='ed-tip'; tip.style.display='none'; (document.body||document.documentElement).appendChild(tip);
     document.addEventListener('mouseover', function(e){
       var el=_tipHedef(e.target); if(!el) return;
-      var _trayIci=!!(el.closest && el.closest('.ed-yak-dock'));   // [YAKALAMA TEPSİSİ] global tepsi -> editör aktif olmasa da temalı tooltip
-      var _edIci=!!(_edAktifMi() && document.getElementById('editorModal') && (document.getElementById('editorModal').contains(el) || (el.closest && el.closest('.ed-gd-ov'))));   // [ÇİZİM] editör/overlay (aktifken)
-      var _menuIci=!!(el.closest && el.closest('.ed-tepsi-menu'));   // [RAFA GÖNDER MENÜSÜ] body'e fixed açılır menü -> sistem temalı tooltip (aksi halde native title çıkardı)
-      var _rtIci=!!(el.closest && el.closest('#ed-rt-panel'));   // [SAĞ-TIK PANELİ] biçim/liste paneli body'e ekli -> sistem temalı tooltip (liste/girinti + B/I/U/hiza butonları; aksi halde native title)
-      if(!_trayIci && !_edIci && !_menuIci && !_rtIci) return;
+      // [KAPSAM — HER YERDE] Eskiden yalnız editör/yakalama-tepsisi/rafa-gönder menüsü/sağ-tık paneli temalı tooltip
+      // alırdı; artık TÜM uygulamada her [title]/[data-tip] öğesi alır (ana araç çubuğu, profil pill, nav, galeri...).
       if(el===_tipEl) return; _tipEl=el;
       var t=_tipMetin(el); clearTimeout(_tipTmr); _tipGizle();
       if(!t) return;
@@ -749,6 +750,8 @@
     window.addEventListener('scroll', function(){ clearTimeout(_tipTmr); _tipGizle(); }, true);
   }
   try{ window.__xEdTooltipKur=_tooltipKur; }catch(_){}   // [YAKALAMA TEPSİSİ] tepsi global -> editör açılmadan da temalı tooltip kurulabilsin
+  // [YÜK-ANI] Editör/tepsi hiç açılmasa da tooltip motoru her sayfa yüklenince kurulsun (kapsam: tüm uygulama).
+  try{ if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', function(){ try{ _tooltipKur(); }catch(_){} }); } else { _tooltipKur(); } }catch(_){}
   // [LİNK AÇ] link URL metnini protokol ekleyip (https:// yoksa) yeni sekmede açar.
   // TEK KAYNAK: hem köşedeki "Aç" butonu hem Ctrl/Cmd+tık bunu kullanır.
   function _edLinkAc(url){ if(url==null) return; url=String(url).trim(); if(!url) return; if(!/^(https?:|mailto:|tel:)/i.test(url)) url='https://'+url.replace(/^\/+/,''); try{ window.open(url,'_blank','noopener'); }catch(_){} }
@@ -1179,12 +1182,7 @@ body:not(.light-theme) .x-link-onizle .x-lo-yuk{color:#8899a6;}
 /* [ŞERİT GRUPLARI] Word gibi ayraçlı gruplar: her grup kendi içinde sıkı, gruplar arası dikey çizgi. */
 #editorModal .ed-grp{display:inline-flex;align-items:center;gap:7px;padding-right:12px;border-right:1px solid #bcc6d1;min-height:30px;}
 #editorModal .ed-grp:last-child{border-right:none;padding-right:0;}
-/* [TOOLTIP] Temaya uygun özel tooltip (native 'title' yerine). Koyu, oklu, yumuşak giriş; body'ye eklenir. */
-#ed-tip{position:fixed;z-index:6200;background:#1f2a37;color:#f2f6f9;font-size:12px;font-weight:600;line-height:1.38;padding:7px 11px;border-radius:9px;max-width:270px;box-shadow:0 8px 22px rgba(10,16,24,0.34);pointer-events:none;letter-spacing:.1px;white-space:normal;animation:edTipIn .12s ease;}
-#ed-tip::after{content:'';position:absolute;left:var(--ok,50%);transform:translateX(-50%);border:6px solid transparent;}
-#ed-tip[data-pos="alt"]::after{bottom:100%;border-bottom-color:#1f2a37;}
-#ed-tip[data-pos="ust"]::after{top:100%;border-top-color:#1f2a37;}
-@keyframes edTipIn{from{opacity:0;transform:translateY(-2px);}to{opacity:1;transform:translateY(0);}}
+/* [TOOLTIP] #ed-tip CSS'i html_template.html ana <style>'ına TAŞINDI (token-tabanlı, tema-uyumlu, her sayfa yükte hazır). Burada tekrar TANIMLANMAZ (çift-tanım tema'yı ezerdi). */
 #editorModal .ed-panel label{display:flex;align-items:center;gap:5px;font-size:11px;color:#57606a;font-weight:600;}
 #editorModal .ed-panel select,#editorModal .ed-panel input[type=number]{font-size:12px;padding:4px 6px;border:1px solid #d0d7de;border-radius:7px;color:#15202b;background:#fff;height:30px;box-sizing:border-box;}
 #editorModal .ed-panel select:focus,#editorModal .ed-panel input:focus{outline:none;border-color:#1565c0;box-shadow:0 0 0 2px rgba(21,101,192,0.15);}
