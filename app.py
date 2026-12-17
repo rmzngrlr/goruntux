@@ -468,19 +468,15 @@ def _row_approved(row):
         return True
 
 def _row_kvkk(row):
-    # [KVKK] GX erisimi icin onay GUNCEL mi. Admin MUAF. Onay kapsami panel tarafindan "<surum>|<apps>"
-    # yazilir (kvkk_kapsam); GX yalniz "gx" UYGULAMA uyeligini denetler (metin surumunu PANEL zorlar).
-    # kvkk_onay=0 veya "gx" kapsamda degil -> onaysiz say -> panele yonlendir (orada onay modali).
+    # [KVKK] GX erisimi icin onay VERILMIS mi. Admin MUAF. Onay bir kez verilmis (kvkk_onay>0) yeter;
+    # atanmis uygulama kumesine BAKILMAZ (yeni uygulama atanmasi re-onay tetiklemez). Metin surumunu PANEL
+    # zorlar. kvkk_onay=0 -> onaysiz say -> panele yonlendir (orada onay modali).
     try:
         if bool(row["is_admin"]):
             return True
     except Exception:
         pass
-    if not bool(_row_val(row, "kvkk_onay", 0)):
-        return False
-    raw = _row_val(row, "kvkk_kapsam", "") or ""
-    apps = raw.partition("|")[2] if "|" in raw else ""
-    return "gx" in set(a for a in apps.split(",") if a)
+    return bool(_row_val(row, "kvkk_onay", 0))
 
 def _auth_ad_gecerli(u):
     u = (u or "").strip().lower()
