@@ -27,6 +27,17 @@
       linear-gradient(180deg, #15202b 0%, #0e1621 100%);
     background-attachment:fixed; background-repeat:no-repeat;
   }
+  /* [AÇIK TEMA] body.light-theme + localStorage 'theme' (GX ana şablonu ile AYNI anahtar/konvansiyon). Panel
+     durum ekranıyla aynı açık palet; kırmızı aksan parıltısı açık zeminde de korunur. */
+  body.light-theme{
+    --fg:#0f1419; --muted:#536471; --card-bg:#ffffff; --card-bd:rgba(0,0,0,0.12);
+    --card-sh:0 10px 30px -14px rgba(0,0,0,0.22); color-scheme:light;
+    background-color:#f5f8fa;
+    background-image:
+      radial-gradient(1100px 760px at 12% -12%, rgba(29,155,240,0.08) 0%, transparent 60%),
+      radial-gradient(900px 640px at 100% 0%, rgba(243,33,46,0.08) 0%, transparent 55%),
+      linear-gradient(180deg, #f5f8fa 0%, #e6edf2 100%);
+  }
   .durum-kart{
     display:flex; flex-direction:column; align-items:center; gap:16px;
     width:100%; max-width:460px; padding:36px 28px;
@@ -48,12 +59,14 @@
   .durum-btn svg{ width:17px; height:17px; flex:none; }
   /* [ERISIM TALEBI] "Panele dön" ikincil (hayalet), "Yöneticiden talep et" birincil (dolgulu üstte). İletildi=yeşil pasif. */
   .durum-btn.ghost{ background:transparent; border:1px solid var(--card-bd); color:var(--fg); font-weight:600; }
-  .durum-btn.ghost:hover{ background:rgba(255,255,255,0.06); }
+  .durum-btn.ghost:hover{ background:rgba(127,127,127,0.12); }
   .durum-btn.iletildi{ background:rgba(0,186,124,0.16); border:1px solid rgba(0,186,124,0.5); color:#2fcf93; cursor:default; }
   .durum-btn.iletildi:hover{ background:rgba(0,186,124,0.16); }
 </style>
 </head>
 <body>
+  <script>/* [TEMA ÖN-YÜKLEME] render'dan önce uygula (yanıp sönme yok); GX ana şablonuyla aynı 'theme' anahtarı. */
+    try{ if(localStorage.getItem('theme')==='light'){ document.body.classList.add('light-theme'); document.documentElement.style.backgroundColor='#f5f8fa'; } }catch(e){}</script>
   <div class="durum-kart">
     <svg class="durum-logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="32" rx="7" fill="#1d9bf0"/><g fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 12V9.5H12"/><path d="M20 9.5h2.5V12"/><path d="M22.5 20v2.5H20"/><path d="M12 22.5H9.5V20"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg>
     <div class="durum-rozet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg><span>__BADGE__</span></div>
