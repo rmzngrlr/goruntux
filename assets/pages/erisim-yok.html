@@ -46,6 +46,11 @@
           transition:background .15s ease; }
   .durum-btn:hover{ background:var(--accent-h); }
   .durum-btn svg{ width:17px; height:17px; flex:none; }
+  /* [ERISIM TALEBI] "Panele dön" ikincil (hayalet), "Yöneticiden talep et" birincil (dolgulu üstte). İletildi=yeşil pasif. */
+  .durum-btn.ghost{ background:transparent; border:1px solid var(--card-bd); color:var(--fg); font-weight:600; }
+  .durum-btn.ghost:hover{ background:rgba(255,255,255,0.06); }
+  .durum-btn.iletildi{ background:rgba(0,186,124,0.16); border:1px solid rgba(0,186,124,0.5); color:#2fcf93; cursor:default; }
+  .durum-btn.iletildi:hover{ background:rgba(0,186,124,0.16); }
 </style>
 </head>
 <body>
@@ -54,7 +59,8 @@
     <div class="durum-rozet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg><span>__BADGE__</span></div>
     <p class="durum-baslik">__BASLIK__</p>
     <p class="durum-aciklama">__ACIKLAMA__</p>
-    <a class="durum-btn" href="__PANEL_URL__"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 5 5 12 12 19"/></svg>Panele dön</a>
+    __TALEP__
+    <a class="durum-btn ghost" href="__PANEL_URL__"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 5 5 12 12 19"/></svg>Panele dön</a>
   </div>
   <script>
   /* [CANLI] Erişim-yok sayfası izni ~4sn yoklar: admin ilgili izni (p_gx / p_vx) geri açınca SAYFA
@@ -76,6 +82,24 @@
       }, 1500);
     }catch(e){}
   })();
+  </script>
+  <script>
+  /* [ERISIM TALEBI] "Yöneticiden talep et" -> panel (çapraz-origin; SSO çerezi .rgmedya.tr'de ortak).
+     Buton (data-app="gx") yalnız p_gx=0 reddinde sunucuca eklenir; VideoX reddinde yoktur. */
+  function _talepEt(btn){
+    try{
+      var app = btn ? (btn.getAttribute("data-app") || "") : "";
+      if(!app){ return; }
+      if(btn){ btn.disabled = true; }
+      var base = "__PANEL_URL__".replace(/\/+$/, "");
+      fetch(base + "/api/auth/talep", { method:"POST", credentials:"include",
+            headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ app: app }) })
+        .then(function(r){ return r.json(); })
+        .then(function(j){ if(j && j.ok){ if(btn){ btn.textContent = "Talebiniz iletildi ✓"; btn.classList.add("iletildi"); } }
+                           else if(btn){ btn.disabled = false; } })
+        .catch(function(){ if(btn){ btn.disabled = false; } });
+    }catch(e){ if(btn){ btn.disabled = false; } }
+  }
   </script>
 </body>
 </html>

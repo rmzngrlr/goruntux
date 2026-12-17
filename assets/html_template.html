@@ -1762,7 +1762,7 @@
                     </div>
                             <div class="gx-prof-sep"></div>
                             <!-- [PANEL BUTONU] Admin kisayolu KALDIRILDI (panel.rgmedya.tr'de admin zaten var). Yerine: >=2 programi olan kullaniciya panele donus (app-grid ikonu). cokProgram ile gosterilir. -->
-                            <a class="gx-prof-item gx-panel" id="gx-prof-panel" href="https://panel.rgmedya.tr/" style="display:none;" title="Panel"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="4" width="18" height="18" rx="5" fill="#1d9bf0"/><rect x="26" y="4" width="18" height="18" rx="5" fill="#1d9bf0" opacity="0.5"/><rect x="4" y="26" width="18" height="18" rx="5" fill="#1d9bf0" opacity="0.5"/><rect x="26" y="26" width="18" height="18" rx="5" fill="#1d9bf0"/></svg></a><div class="gx-prof-sep" id="gx-prof-panel-sep" style="display:none;"></div>
+                            <a class="gx-prof-item gx-panel" id="gx-prof-panel" href="https://panel.rgmedya.tr/?hub=1" style="display:none;" title="Panel"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="4" width="18" height="18" rx="5" fill="#1d9bf0"/><rect x="26" y="4" width="18" height="18" rx="5" fill="#1d9bf0" opacity="0.5"/><rect x="4" y="26" width="18" height="18" rx="5" fill="#1d9bf0" opacity="0.5"/><rect x="26" y="26" width="18" height="18" rx="5" fill="#1d9bf0"/></svg></a><div class="gx-prof-sep" id="gx-prof-panel-sep" style="display:none;"></div>
                             {% if video_mode %}<a class="gx-prof-item gx-goruntux" id="gx-prof-goruntux" href="/" title="GörüntüX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#1d9bf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/><path d="M13 13l6 6M19 13l-6 6"/></g></svg></a><div class="gx-prof-sep"></div>{% else %}<a class="gx-prof-item gx-videox" id="gx-prof-videox" href="/videox" style="display:none;" title="VideoX"><svg viewBox="6 6 20 20"><g fill="none" stroke="#f4212e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V9h3"/><path d="M20 9h3v3"/><path d="M23 20v3h-3"/><path d="M12 23H9v-3"/></g><circle cx="16" cy="16" r="3.2" fill="#f4212e"/></svg></a><div class="gx-prof-sep" id="gx-prof-sep" style="display:none;"></div>{% endif %}
                             <button class="gx-prof-item gx-cikis" onclick="gxLogout()" title="Çıkış yap"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M13 14l4-4-4-4"/><path d="M17 10H8"/></svg></button>
                         </div>
@@ -1784,8 +1784,9 @@
                         if (av) av.textContent = (String(u.username).charAt(0) || "?").toUpperCase();
                         var pnl = document.getElementById("gx-prof-panel");
                         var pnlSep = document.getElementById("gx-prof-panel-sep");
-                        if (pnl) pnl.style.display = u.cokProgram ? "inline-flex" : "none";
-                        if (pnlSep) pnlSep.style.display = u.cokProgram ? "block" : "none";
+                        // [PANEL BUTONU] Her oturumda goster (tek-uygulamali da) -> portala kisayol; ?hub=1 ile silik kartlar/talep gorunur.
+                        if (pnl) pnl.style.display = "inline-flex";
+                        if (pnlSep) pnlSep.style.display = "block";
                         var vx = document.getElementById("gx-prof-videox");
                         var sep = document.getElementById("gx-prof-sep");
                         var vxv = !!(u.perms && u.perms.videox);
@@ -7500,9 +7501,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (av) av.textContent = (String(d.username).charAt(0) || "?").toUpperCase();
             var pnl = document.getElementById("gx-prof-panel");
             var pnlSep = document.getElementById("gx-prof-panel-sep");
-            var pnlVar = !!d.cokProgram;   // [PANEL BUTONU] >=2 program -> panele donus kisayolu (admin butonu KALDIRILDI)
-            if (pnl) pnl.style.display = pnlVar ? "inline-flex" : "none";
-            if (pnlSep) pnlSep.style.display = pnlVar ? "block" : "none";
+            // [PANEL BUTONU] Her oturumda goster (tek-uygulamali da) -> portala kisayol (?hub=1 ile silik kartlar/talep).
+            if (pnl) pnl.style.display = "inline-flex";
+            if (pnlSep) pnlSep.style.display = "block";
             var vx = document.getElementById("gx-prof-videox");
             var sep = document.getElementById("gx-prof-sep");
             var vxVar = !!(d.perms && d.perms.videox);

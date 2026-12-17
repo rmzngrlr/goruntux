@@ -1013,7 +1013,7 @@ def _auth_gate():
             return Response(_erisim_yok_sayfa(
                 "GörüntüX erişiminiz yok",
                 "Bu hesabın GörüntüX kullanma izni şu an kapalı.<br>Erişim için yöneticinize başvurun.",
-                "Erişim yok", "goruntux"))
+                "Erişim yok", "goruntux", talep_app="gx"))
         # [KVKK] Buraya ulasan kullanicinin GX erisimi VAR. Onay kapsaminda "gx" yoksa (surum/uygulama kapsami
         # panelde kontrol; GX yalniz "gx" uyeligine bakar) -> onay ekrani da PANELDE: sayfa istegi -> panel
         # koku 302 (portal onay modali cikar); API istegi -> 403. Admin muaf (_row_kvkk icinde). Onaylayinca ayni oturum.
@@ -1571,14 +1571,26 @@ def _main_page(video_mode=False):
 # Mobil-scroll guvenli: html,body{height:100%} YOK (login'deki hayalet-scroll'un ayni koku); govde min-height:100dvh.
 _ERISIM_YOK_SABLON = _asset_oku("pages/erisim-yok.html")
 
-def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok", perm_key=""):
+def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok", perm_key="", talep_app=""):
     # perm_key: sayfanin CANLI yoklayacagi izin ("goruntux"/"videox"). Admin izni geri acinca sayfa
     # kendi kendine reload eder. Bos -> poll yok (statik sayfa, eski davranis).
+    # talep_app: "gx" -> "Yöneticiden talep et" butonu (panele caprazorigin POST /api/auth/talep).
+    #   Bos -> buton yok (orn. VideoX reddi; o izin ayri yonetilir).
     h = _ERISIM_YOK_SABLON
     h = h.replace("__BADGE__", badge)
     h = h.replace("__BASLIK__", baslik)
     h = h.replace("__ACIKLAMA__", aciklama)
     h = h.replace("__POLL_PERM__", perm_key)
+    if talep_app:
+        talep_html = (
+            '<button type="button" class="durum-btn talep-btn" data-app="' + talep_app + '" onclick="_talepEt(this)">'
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+            'stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>'
+            '<path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>Yöneticiden talep et</button>'
+        )
+    else:
+        talep_html = ""
+    h = h.replace("__TALEP__", talep_html)
     # [PANELE DÖN] Erişim-yok butonu GörüntüX'e değil PANELE döner (CY erişim-yok ekranıyla birebir;
     # oradan kullanıcı erişebildiği programa geçer). GX_PANEL_URL config'inden (env ile değiştirilebilir).
     h = h.replace("__PANEL_URL__", GX_PANEL_URL)
