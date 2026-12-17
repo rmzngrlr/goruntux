@@ -1587,8 +1587,10 @@ def _erisim_yok_sayfa(baslik, aciklama, badge="Erişim yok", perm_key="", talep_
     else:
         talep_html = ""
     h = h.replace("__TALEP__", talep_html)
-    # [PANELE DÖN] Erişim-yok butonu GörüntüX'e değil PANELE döner (CY erişim-yok ekranıyla birebir;
-    # oradan kullanıcı erişebildiği programa geçer). GX_PANEL_URL config'inden (env ile değiştirilebilir).
+    # [PANELE DÖN] Buton MERKEZI PORTALA (?hub=1) doner -> panel koku tek-erisimli kullaniyi otomatik
+    # erisebildigi uygulamaya atar; ?hub=1 bunu ATLAR, portal/hub gorunur (atanmamis uygulamalar silik kart).
+    # __PANEL_HUB__ = buton href'i; __PANEL_URL__ = talep-JS'inin API tabani (kök; ?hub=1 KOYULMAZ).
+    h = h.replace("__PANEL_HUB__", GX_PANEL_URL.rstrip("/") + "/?hub=1")
     h = h.replace("__PANEL_URL__", GX_PANEL_URL)
     return h
 
