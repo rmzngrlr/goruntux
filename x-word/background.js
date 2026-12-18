@@ -943,6 +943,36 @@ function openPanelBackground(origin) {
   });
 }
 
+// ===================== [CY TEMİZ KAYIT yardımcıları] =====================
+var _cyRec = {};   // recId -> { tabId, ad }
+
+function _cyCaptureEnjekte(tabId, cb) {
+  try {
+    chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, files: ['cy-capture.js'] }, function () {
+      void chrome.runtime.lastError;   // bazi frame'lere enjekte basarisiz olabilir (zararsiz)
+      if (cb) try { cb(); } catch (e) {}
+    });
+  } catch (e) { if (cb) try { cb(); } catch (_) {} }
+}
+
+// CY üst-frame'indeki bridge.js'e ilet -> o da sayfaya window.postMessage(CY_REC_STATUS) atar.
+function _cyDurumYolla(tabId, recId, durum, mesaj) {
+  if (!tabId) return;
+  try { chrome.tabs.sendMessage(tabId, { action: "cyRecStatus", recId: recId, durum: durum, mesaj: mesaj || "" }, function () { void chrome.runtime.lastError; }); } catch (e) {}
+}
+
+function _cyDosyaAdi(ad) {
+  var t = "";
+  try {
+    var d = new Date();
+    var p = function (n) { return ("0" + n).slice(-2); };
+    t = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  } catch (e) {}
+  var base = String(ad || "kayit").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "kayit";
+  return t ? (base + " - " + t) : base;
+}
+// ========================================================================
+
 // v3.88: GECERSIZ sayfada (anasayfa, foto, alakasiz) widget'i KALDIR. SPA gezinmede
 // widget.js yeniden calismadigi icin eski widget kalabiliyordu; onUpdated her gezinmede
 // tetiklendiginden burada temizliyoruz. xRaporLastUrl sifirlanir ki GECERLI sayfaya (hatta
@@ -1822,6 +1852,59 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     try { sendResponse({ status: "error", message: "link/dataUrl yok" }); } catch (_) {}
     return false;
   }
+
+  // ===================== [CY TEMİZ KAYIT] =====================
+  // CY (Canlı Yayın) sayfasının kayıt düğmesi -> bridge -> buraya. cy-capture.js'i TÜM frame'lere enjekte
+  // et (HLS=üst frame, YouTube=embed iframe) + başlat komutu yolla. Kayıt bitince cyCapData -> downloads.
+  if (message.action === "cyRecStart") {
+    var _cyTid = sender && sender.tab && sender.tab.id;
+    if (!_cyTid) { try { sendResponse({ status: "error", message: "tab yok" }); } catch (e) {} return false; }
+    _cyRec[message.recId] = { tabId: _cyTid, ad: message.ad || "" };
+    _cyCaptureEnjekte(_cyTid, function () {
+      try {
+        chrome.tabs.sendMessage(_cyTid, { action: "cyCapStart", recId: message.recId, mode: message.mode, videoId: message.videoId || "", ad: message.ad || "" }, function () { void chrome.runtime.lastError; });
+      } catch (e) {}
+    });
+    try { sendResponse({ status: "ok" }); } catch (e) {}
+    return false;
+  }
+  if (message.action === "cyRecStop") {
+    var _cyR = _cyRec[message.recId];
+    var _cyTid2 = (_cyR && _cyR.tabId) || (sender && sender.tab && sender.tab.id);
+    if (_cyTid2) { try { chrome.tabs.sendMessage(_cyTid2, { action: "cyCapStop", recId: message.recId }, function () { void chrome.runtime.lastError; }); } catch (e) {} }
+    try { sendResponse({ status: "ok" }); } catch (e) {}
+    return false;
+  }
+  // cy-capture.js'ten durum (started/error) -> CY sayfasına ilet.
+  if (message.action === "cyCapStatus") {
+    var _cyR2 = _cyRec[message.recId] || {};
+    _cyDurumYolla(_cyR2.tabId || (sender && sender.tab && sender.tab.id), message.recId, message.durum, message.mesaj);
+    return false;
+  }
+  // cy-capture.js'ten tamamlanmış kayıt (data-URL) -> chrome.downloads ile indir.
+  if (message.action === "cyCapData") {
+    var _cyR3 = _cyRec[message.recId] || {};
+    var _cyTid3 = _cyR3.tabId || (sender && sender.tab && sender.tab.id);
+    var _cyDosya = "CY Kayıt/" + _cyDosyaAdi(message.ad || _cyR3.ad) + ".webm";
+    if (!chrome.downloads || !chrome.downloads.download) {
+      _cyDurumYolla(_cyTid3, message.recId, "error", "Eklenti indirme izni yok (güncelleme gerekli).");
+      delete _cyRec[message.recId];
+      return false;
+    }
+    try {
+      chrome.downloads.download({ url: message.dataUrl, filename: _cyDosya, saveAs: false }, function (id) {
+        var err = chrome.runtime.lastError;
+        if (err || id == null) _cyDurumYolla(_cyTid3, message.recId, "error", "İndirilemedi: " + ((err && err.message) || "bilinmeyen"));
+        else _cyDurumYolla(_cyTid3, message.recId, "done", _cyDosya);
+        delete _cyRec[message.recId];
+      });
+    } catch (e) {
+      _cyDurumYolla(_cyTid3, message.recId, "error", "İndirme hatası.");
+      delete _cyRec[message.recId];
+    }
+    return false;
+  }
+  // ===========================================================
 
   // [RT VİDEO] widget'tan gelen RT listesi videosunu panele ilet (pending_videos + flush + retry).
   if (message.action === "deliverVideo") {

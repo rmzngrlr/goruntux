@@ -152,6 +152,18 @@ window.addEventListener("message", (event) => {
     try { chrome.runtime.sendMessage({ action: "videomatikBaslat", links: (event.data.links || []) }, () => { void chrome.runtime.lastError; }); } catch (e) {}
     return;
   }
+  // [CY TEMİZ KAYIT] Canlı Yayın sayfası (meta[name=cy-kayit]) kayıt düğmesi -> SW'ye ilet (serverless klip).
+  // Yalnız CY işaretli sayfada relay edilir; rastgele site eklentiyi tetikleyemesin.
+  if (event.data && (event.data.type === "CY_REC_START" || event.data.type === "CY_REC_STOP") && document.querySelector('meta[name="cy-kayit"]')) {
+    try {
+      if (event.data.type === "CY_REC_START") {
+        chrome.runtime.sendMessage({ action: "cyRecStart", recId: event.data.recId, mode: event.data.mode, videoId: event.data.videoId || "", url: event.data.url || "", ad: event.data.ad || "" }, () => { void chrome.runtime.lastError; });
+      } else {
+        chrome.runtime.sendMessage({ action: "cyRecStop", recId: event.data.recId }, () => { void chrome.runtime.lastError; });
+      }
+    } catch (e) {}
+    return;
+  }
   if (!document.querySelector('meta[name="x-rapor-panel"]')) return;   // yalnizca GERCEK panel
 
   // [PDF WEBSHOT] Panelde PDF overlay'inden yakalanan gorsel -> havuza (webshot addToPool ile AYNI yol: meta sunucuya, gorsel yerele).
@@ -229,6 +241,11 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
     try {
       if (msg && msg.action === "localImage" && msg.link && msg.dataUrl) {
         window.postMessage({ type: "X_RAPOR_LOCAL_IMAGE", link: msg.link, dataUrl: msg.dataUrl, mime: msg.mime || "" }, "*");
+        sendResponse && sendResponse({ status: "ok" });
+      }
+      // [CY TEMİZ KAYIT] SW -> CY sayfası: kayıt durumu (started/done/error). SW->sayfa yönü (meta kapısı gerekmez).
+      if (msg && msg.action === "cyRecStatus") {
+        window.postMessage({ type: "CY_REC_STATUS", recId: msg.recId, durum: msg.durum, mesaj: msg.mesaj || "" }, "*");
         sendResponse && sendResponse({ status: "ok" });
       }
       // [RT VİDEO] SW -> panel: RT listesi videosunu panele ilet (panel IndexedDB'ye yazar, 1 gün saklar).
