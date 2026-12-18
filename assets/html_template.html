@@ -5287,7 +5287,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 }
                 else if (xForceTrayMi() && window.__xYak) {   // [FORCE TRAY] aktif rapor VAR + bu raporda force-tray AÇIK -> yeni sosyal yakalamayı tepsiye divert (Rapor'matik HARİÇ)
                     var _stF = null; try { _stF = await fetch('/api/status').then(function (r) { return r.json(); }); } catch (e) {}
-                    var _rmF = !!(_stF && _stF.status && _stF.status !== 'idle');
+                    var _rmF = !!(_stF && _stF.status === 'running');   // [FORCE-TRAY COMPLETED FIX] yalnız AKTİF tarama ('running') divert'i engeller; BİTMİŞ tarama ('completed', idle'e dönmeden asılı kalır) engellememeli -> yoksa Rapor'matik raporunda raf açıkken tekil yakalama rafa gitmeyip rapora yazılıyordu
                     if (!_rmF) { try { await _xForceTrayDivert(id); } catch (e) {} }
                 }
                 var ad = window.__xActiveReportName || '';
@@ -8071,7 +8071,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     var _edAcik = !!(_edM && _edM.classList.contains('active') && window.XEditor && window.XEditor.ac);
                     var _simdikiSayi = (data.manuel_count || 0);
                     var _edDeb = true; try { _edDeb = (localStorage.getItem('x_ed_refresh_debounce') !== '0'); } catch (e) {}
-                    var _ftAcik = false; try { _ftAcik = (typeof xForceTrayMi === 'function' && xForceTrayMi() && (!data.status || data.status === 'idle')); } catch (e) {}   // [FORCE-TRAY CASE 3 FIX] rafa ekleme açık + idle (Rapor'matik DEĞİL; divert'le tutarlı) ise dış yakalama RAFA gider -> editörü havuzdan yeniden-plan ETME (yoksa yakalama editör belgesine BÖLÜM olarak sızar = hem rapor hem raf). "Bu Rapora Ekle" o yolda AÇIKÇA re-render eder.
+                    var _ftAcik = false; try { _ftAcik = (typeof xForceTrayMi === 'function' && xForceTrayMi() && (!data.status || data.status !== 'running')); } catch (e) {}   // [FORCE-TRAY CASE 3 FIX] rafa ekleme açık + tarama AKTİF DEĞİL (status 'running' değil; divert'le tutarlı -> 'completed' de dahil) ise dış yakalama RAFA gider -> editörü havuzdan yeniden-plan ETME (yoksa yakalama editör belgesine BÖLÜM olarak sızar = hem rapor hem raf). "Bu Rapora Ekle" o yolda AÇIKÇA re-render eder.   // [COMPLETED FIX] eskiden yalnız 'idle'di -> Rapor'matik bitince ('completed' asılı) editör re-plan edilip yakalama rapora sızıyordu
                     if (_edAcik && !window.__xEdAcCalisiyor && !_ftAcik) {
                         var _ae = document.activeElement;
                         var _yaziyor = !!(_ae && (_ae.isContentEditable || _ae.tagName === 'INPUT' || _ae.tagName === 'TEXTAREA') && _ae.closest && _ae.closest('#editorModal'));
@@ -8149,6 +8149,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 } else if (data.status === 'completed') {
                     // [KUYRUK OTO-SIFIRLA] tarama YENİ bittiyse (running->completed): havuza GİREN linkleri kuyruktan sil, başarısızları bırak.
                     if (_oncekiTaramaDurum === 'running') { try { xTaranankuyrukTemizle(data.manuel_list); } catch (e) {} }
+                    // [FORCE-TRAY COMPLETED FIX] Tarama bittiğinde (running->completed) force-tray AÇIKSA baseline'ı
+                    // YENİDEN seed et: taranan içerik "görülen"e (baseline) girsin -> raporda KALIR. Böylece _rmF artık
+                    // 'completed'de divert'e izin verse de taranan tweetler rafa ÇEKİLMEZ; yalnız BUNDAN SONRAKİ tekil
+                    // yakalamalar rafa divert edilir. (Raf tarama ÖNCESİ açıksa bu olmadan taranan tweetler rafa kaçardı.)
+                    if (_oncekiTaramaDurum === 'running') { try { if (typeof xForceTrayMi === 'function' && xForceTrayMi() && typeof xForceTraySeed === 'function') xForceTraySeed(); } catch (e) {} }
                     if (automationTimerInterval) {
                         clearInterval(automationTimerInterval);
                         automationTimerInterval = null;
