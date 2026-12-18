@@ -417,6 +417,20 @@ function _xSplashNobetTemizle(tabId) { try { var w = _xSplashWatch[tabId]; if (w
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   try {
+    // [PANEL BAYATLAMA FIX] Panel sekmesi (panel_tab_id) GX origin'inden AYRILIRSA (ayni sekmede CY/portal'a
+    // gecis) id'yi HEMEN birak -> sonraki yakalama/toolbar YANLIS sekmeye (CY) GITMESIN. Yalniz bu sekme icin;
+    // GX'e geri donulunce registerPanel yeniden yazar. (Kullanimdaki _panelGecerli dogrulamasiyla cift-kemer.)
+    if (changeInfo.url || changeInfo.status === 'complete') {
+      chrome.storage.local.get(['panel_tab_id', 'server_origin'], (pr) => {
+        if (chrome.runtime.lastError || !pr || pr.panel_tab_id !== tabId) return;
+        const _so = pr.server_origin || "https://goruntux.rgmedya.tr";
+        const _u = (tab && tab.url) || changeInfo.url || "";
+        if (_u && !_ayniOrigin(_u, _so)) {
+          chrome.storage.local.remove('panel_tab_id', () => {});
+          try { logToServer(`[panelBayat] Panel sekmesi (${tabId}) GX'ten ayrildi -> panel_tab_id birakildi.`); } catch (e) {}
+        }
+      });
+    }
     if ((changeInfo.status === 'complete' || changeInfo.url) && tab.url) {
       // SILINDI (v3.62): 'config_role.html' URL koklayicisi. HERHANGI bir sayfa
       // ?role=link_only&server_token=... ile acildiginda server_origin'i KENDI origin'ine
@@ -780,13 +794,20 @@ function flushPendingLocalImages(origin) {
         } catch (e) { kalan.push(item); if (--bekleyen === 0) bitir(); }
       });
     };
+    const gxOrigin = origin || r.server_origin;
     if (panelTabId) {
-      chrome.tabs.get(panelTabId, (t) => {
-        if (chrome.runtime.lastError || !t) { openPanelBackground(origin || r.server_origin); }
-        else { teslim(panelTabId); }
+      // Sekme yasiyor mu DEGIL -> HALA GX mi? (bayat panel_tab_id: ayni sekmede GX->CY). Degilse teslim ETME.
+      _panelGecerli(panelTabId, gxOrigin, (ok) => {
+        if (ok) { teslim(panelTabId); }
+        else {
+          // Bayat/yanlis panel -> id'yi birak, gercek GX'i ac. Ogeler KUYRUKTA kalir; GX kaydolunca
+          // (registerPanel flush) + periyodik retry ile KESIN teslim -> gorsel/video KAYBOLMAZ.
+          chrome.storage.local.remove('panel_tab_id', () => {});
+          openPanelBackground(gxOrigin);
+        }
       });
     } else {
-      openPanelBackground(origin || r.server_origin);
+      openPanelBackground(gxOrigin);
     }
   });
 }
@@ -818,13 +839,20 @@ function flushPendingVideos(origin) {
         } catch (e) { kalan.push(item); if (--bekleyen === 0) bitir(); }
       });
     };
+    const gxOrigin = origin || r.server_origin;
     if (panelTabId) {
-      chrome.tabs.get(panelTabId, (t) => {
-        if (chrome.runtime.lastError || !t) { openPanelBackground(origin || r.server_origin); }
-        else { teslim(panelTabId); }
+      // Sekme yasiyor mu DEGIL -> HALA GX mi? (bayat panel_tab_id: ayni sekmede GX->CY). Degilse teslim ETME.
+      _panelGecerli(panelTabId, gxOrigin, (ok) => {
+        if (ok) { teslim(panelTabId); }
+        else {
+          // Bayat/yanlis panel -> id'yi birak, gercek GX'i ac. Ogeler KUYRUKTA kalir; GX kaydolunca
+          // (registerPanel flush) + periyodik retry ile KESIN teslim -> gorsel/video KAYBOLMAZ.
+          chrome.storage.local.remove('panel_tab_id', () => {});
+          openPanelBackground(gxOrigin);
+        }
       });
     } else {
-      openPanelBackground(origin || r.server_origin);
+      openPanelBackground(gxOrigin);
     }
   });
 }
@@ -883,16 +911,33 @@ try {
   }, 3500);
 } catch (e) {}
 
+// [PANEL BAYATLAMA FIX] panel_tab_id, AYNI sekmede GX->CY (portal/SSO) gecisiyle bayatlayabilir: sekme
+// yasiyor ama artik GX DEGIL -> yakalama/toolbar yanlis sekmeye (CY) gider, gorsel sessizce DUSER.
+// Cozum: panel_tab_id'yi KULLANMADAN ONCE origin'ini dogrula. Otorite = server_origin (gercek GX panelinin
+// registerPanel'de yazdigi origin). Yeni domain SABIT-KODLANMAZ; GX adres degistirse de calisir.
+function _ayniOrigin(url, origin) {
+  try { const a = new URL(url), b = new URL(origin); return a.protocol === b.protocol && a.host === b.host; }
+  catch (e) { return false; }
+}
+// tabId yasiyor VE origin'i gxOrigin ile ayni mi? -> cb(gecerliMi, tab).
+function _panelGecerli(tabId, gxOrigin, cb) {
+  if (!tabId) { try { cb(false); } catch (e) {} return; }
+  try {
+    chrome.tabs.get(tabId, (t) => {
+      if (chrome.runtime.lastError || !t) { try { cb(false); } catch (e) {} return; }
+      try { cb(_ayniOrigin(t.url || t.pendingUrl || "", gxOrigin), t); } catch (e) {}
+    });
+  } catch (e) { try { cb(false); } catch (_) {} }
+}
+
 // Paneli ARKA PLANDA ac (active:false -> kullanici X'te kalir). Zaten bir panel sekmesi
-// (3011) aciksa/yukleniyorsa YENISINI ACMA (birden cok tiklamada coklu sekme olmasin).
+// aciksa/yukleniyorsa YENISINI ACMA (birden cok tiklamada coklu sekme olmasin).
 function openPanelBackground(origin) {
   let panelUrl = (origin || "https://goruntux.rgmedya.tr");
-  let panelHost = ""; try { panelHost = new URL(panelUrl).hostname; } catch (e) {}
   chrome.tabs.query({}, (tabs) => {
-    const varOlan = tabs.find(t => {
-      try { const u = new URL(t.url || ""); return u.hostname === panelHost && u.port === "3011"; }
-      catch (e) { return false; }
-    });
+    // Mevcut GX sekmesini ORIGIN ile bul. Eski ':3011' dev-portu kontrolu uretimde HIC eslesmiyordu
+    // -> her tiklamada/teslimde yeni sekme aciliyordu. Origin karsilastirmasi hem dev hem prod calisir.
+    const varOlan = tabs.find(t => _ayniOrigin(t.url || "", panelUrl));
     if (varOlan) return;   // panel zaten var/yukleniyor
     chrome.tabs.create({ url: panelUrl, active: false }, () => { if (chrome.runtime.lastError) {} });
   });
@@ -2181,18 +2226,20 @@ chrome.action.onClicked.addListener((tab) => {
       chrome.tabs.update(t.id, { active: true }, () => { if (chrome.runtime.lastError) { /* ignore */ } });
       if (t.windowId != null) chrome.windows.update(t.windowId, { focused: true }, () => { if (chrome.runtime.lastError) { /* ignore */ } });
     };
+    const gxOrigin = res.server_origin || "https://goruntux.rgmedya.tr";
     const findOrOpen = () => {
       chrome.tabs.query({}, (tabs) => {
-        let existingTab = tabs.find(t => t.url && t.url.includes(':3011'));
+        // Mevcut GX'i ORIGIN ile bul (eski ':3011' dev-portu uretimde eslesmiyordu -> hep yeni sekme).
+        let existingTab = tabs.find(t => _ayniOrigin(t.url || "", gxOrigin));
         if (existingTab) focusTab(existingTab);
         else chrome.tabs.create({ url: panelUrl });
       });
     };
-    // Once guvenilir panel_tab_id: canliysa dogrudan ona git.
+    // panel_tab_id: yasiyor DEGIL -> HALA GX mi? (bayat olabilir: ayni sekmede GX->CY). Degilse birak + GX ac.
     if (res.panel_tab_id) {
-      chrome.tabs.get(res.panel_tab_id, (pt) => {
-        if (!chrome.runtime.lastError && pt) focusTab(pt);
-        else findOrOpen();
+      _panelGecerli(res.panel_tab_id, gxOrigin, (ok, pt) => {
+        if (ok && pt) focusTab(pt);
+        else { chrome.storage.local.remove('panel_tab_id', () => {}); findOrOpen(); }
       });
     } else {
       findOrOpen();
