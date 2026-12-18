@@ -5354,14 +5354,18 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var _kayitId = id || generateUUID();
                 // [PROFIL RAPOR ADI] SIFIRDAN oto-oluşan rapor: bekleyen profil adı (X_RAPOR_PROFIL_TARA) VEYA
                 // havuzdaki profil kartından türetilen @handle -> yoksa ad/tarih-damgası.
-                var _yeniAd = _yeniMi ? (window.__xProfilRaporAdi || xProfilRaporAdiCoz(r.snapItems) || ad || xTarihSaatDamgasi()) : null;
+                // [TIK/MANUEL AD FIX] Profil taramasında ad = __xProfilRaporAdi (taze set). MANUEL/tik Rapor'matik
+                // çalışmasında (__xRaporMatikManuel=true) havuzdaki (leftover/bayat) profil kartından @handle TÜRETME
+                // -> yoksa tik raporu yanlışlıkla "@handle" adını alıyordu. Gerçek profil taraması bayrağı false bırakır.
+                var _havuzAd = (window.__xRaporMatikManuel === true) ? '' : xProfilRaporAdiCoz(r.snapItems);
+                var _yeniAd = _yeniMi ? (window.__xProfilRaporAdi || _havuzAd || ad || xTarihSaatDamgasi()) : null;
                 var meta = await window.XSavedReports.save({
                     id: _kayitId,
                     name: (id ? (window.__xActiveReportName || null) : _yeniAd),
                     items: r.snapItems, images: r.images, pdfs: r.pdfs, blob: r.blob, filename: r.filename,
                     editorStyle: xBuildStyleOpts(), manualClusters: (window.__xManualClusters || [])
                 });
-                if (_yeniMi) { try { if (window.xTeshisLog) window.xTeshisLog('[profil-ad] yeni rapor adi=' + (_yeniAd || '?') + ' (bekleyen=' + (window.__xProfilRaporAdi || '-') + ', havuzdan=' + (xProfilRaporAdiCoz(r.snapItems) || '-') + ')'); } catch (e) {} try { window.__xProfilRaporAdi = null; } catch (e) {} }   // profil adı tüketildi
+                if (_yeniMi) { try { if (window.xTeshisLog) window.xTeshisLog('[profil-ad] yeni rapor adi=' + (_yeniAd || '?') + ' (bekleyen=' + (window.__xProfilRaporAdi || '-') + ', havuzdan=' + (xProfilRaporAdiCoz(r.snapItems) || '-') + ')'); } catch (e) {} try { window.__xProfilRaporAdi = null; window.__xRaporMatikManuel = false; } catch (e) {} }   // profil adı tüketildi (+ manuel bayrağı sıfırla: sonraki tekil yakalama normal davransın)
                 // Oto-oluştur: havuzda içerik vardı ama aktif rapor yoktu -> yeni rapor DOĞDU. Yalnız HÂLÂ
                 // aktif yoksa benimse (bir yükleme bu arada aktifi kurduysa, içerik yine de kayıtlı kalır).
                 if (_yeniMi && meta && meta.id && xAktifRaporId() === '') {
@@ -7576,6 +7580,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             // Başlat) temizle; böylece eski bir profil adı manuel taramanın oto-oluşan raporuna SIZMAZ. Profil
             // handler adı set edip hemen startAutomation'ı çağırdığından taze (<4sn) kalır.
             try { if (window.__xProfilRaporAdi && (Date.now() - (window.__xProfilRaporAdiTS || 0) > 4000)) { window.__xProfilRaporAdi = null; } } catch (e) {}
+            // [TIK/MANUEL AD FIX] Bu Rapor'matik çalışması PROFİL taraması mı (bekleyen profil-adı taze), yoksa
+            // MANUEL/tik link listesi mi? Manuel ise oto-oluşan raporu havuzdaki (unify modunda temizlenmeyen
+            // BAYAT/leftover) profil kartından @handle ile ADLANDIRMA -> tarih-damgası kullan (bkz. 5357 adlandırma).
+            try { window.__xRaporMatikManuel = !window.__xProfilRaporAdi; } catch (e) {}
             if (!window.extensionConnected) {
                 showToast('Taramayı başlatmak için eklentinin bağlı ve hazır olması gerekmektedir. Lütfen Chrome eklentisini aktif edin!', 'warning');
                 return;
