@@ -716,6 +716,13 @@
   function _tipGoster(el, text){
     var tip=document.getElementById('ed-tip'); if(!tip) return;
     tip.textContent=text; tip.style.display='block'; tip.style.visibility='hidden'; tip.style.left='0px'; tip.style.top='0px'; tip.style.removeProperty('--ok');
+    /* [SAG BOSLUK] max-width'te icerik sarinca kutu max-width'te kalip sagda bosluk birakiyordu.
+       Icerigin gercek en-genis satirina gore kutuyu daralt (Range bbox); kisa/tek-satir tooltip degismez. */
+    tip.style.width='';
+    try{ var _rg=document.createRange(); _rg.selectNodeContents(tip); var _lw=_rg.getBoundingClientRect().width;
+      if(_lw>0){ var _cs=getComputedStyle(tip);   /* border-box ise icerik _lw kadar kalsin diye yatay padding+border ekle (yoksa metin tekrar daralip sarar) */
+        var _ex=(_cs.boxSizing==='border-box')?(parseFloat(_cs.paddingLeft)+parseFloat(_cs.paddingRight)+parseFloat(_cs.borderLeftWidth)+parseFloat(_cs.borderRightWidth)):0;
+        tip.style.width=Math.ceil(_lw+_ex)+'px'; } }catch(_){}
     var r=el.getBoundingClientRect(); var tw=tip.offsetWidth, th=tip.offsetHeight;
     var cx=r.left + r.width/2;
     var left=cx - tw/2; if(left<6) left=6; if(left+tw>window.innerWidth-6) left=window.innerWidth-tw-6;
