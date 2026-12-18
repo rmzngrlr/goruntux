@@ -5354,18 +5354,22 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var _kayitId = id || generateUUID();
                 // [PROFIL RAPOR ADI] SIFIRDAN oto-oluşan rapor: bekleyen profil adı (X_RAPOR_PROFIL_TARA) VEYA
                 // havuzdaki profil kartından türetilen @handle -> yoksa ad/tarih-damgası.
-                // [TIK/MANUEL AD FIX] Profil taramasında ad = __xProfilRaporAdi (taze set). MANUEL/tik Rapor'matik
-                // çalışmasında (__xRaporMatikManuel=true) havuzdaki (leftover/bayat) profil kartından @handle TÜRETME
-                // -> yoksa tik raporu yanlışlıkla "@handle" adını alıyordu. Gerçek profil taraması bayrağı false bırakır.
-                var _havuzAd = (window.__xRaporMatikManuel === true) ? '' : xProfilRaporAdiCoz(r.snapItems);
-                var _yeniAd = _yeniMi ? (window.__xProfilRaporAdi || _havuzAd || ad || xTarihSaatDamgasi()) : null;
+                // [TIK/MANUEL AD FIX v2] MANUEL/tik Rapor'matik çalışmasında (__xRaporMatikManuel===true) yeni raporun
+                // adı DAİMA tarih-damgası: havuzdaki (leftover) profil kartı (xProfilRaporAdiCoz), BAYAT aktif-rapor adı
+                // (ad=__xActiveReportName, ör. önceki profil raporundan kalma @handle) ve eski profil adı SIZMASIN.
+                // Gerçek profil taraması __xProfilRaporAdi'yi taze set edip startAutomation'ı çağırır -> manuel=false ->
+                // aşağıdaki normal sıra (bekleyen @handle -> havuz -> ad -> damga) çalışır (bozulmaz).
+                var _yeniAd;
+                if (!_yeniMi) { _yeniAd = null; }
+                else if (window.__xRaporMatikManuel === true) { _yeniAd = xTarihSaatDamgasi(); }
+                else { _yeniAd = (window.__xProfilRaporAdi || xProfilRaporAdiCoz(r.snapItems) || ad || xTarihSaatDamgasi()); }
                 var meta = await window.XSavedReports.save({
                     id: _kayitId,
                     name: (id ? (window.__xActiveReportName || null) : _yeniAd),
                     items: r.snapItems, images: r.images, pdfs: r.pdfs, blob: r.blob, filename: r.filename,
                     editorStyle: xBuildStyleOpts(), manualClusters: (window.__xManualClusters || [])
                 });
-                if (_yeniMi) { try { if (window.xTeshisLog) window.xTeshisLog('[profil-ad] yeni rapor adi=' + (_yeniAd || '?') + ' (bekleyen=' + (window.__xProfilRaporAdi || '-') + ', havuzdan=' + (xProfilRaporAdiCoz(r.snapItems) || '-') + ')'); } catch (e) {} try { window.__xProfilRaporAdi = null; window.__xRaporMatikManuel = false; } catch (e) {} }   // profil adı tüketildi (+ manuel bayrağı sıfırla: sonraki tekil yakalama normal davransın)
+                if (_yeniMi) { try { if (window.xTeshisLog) window.xTeshisLog('[profil-ad] yeni rapor adi=' + (_yeniAd || '?') + ' (manuel=' + String(window.__xRaporMatikManuel) + ', bekleyen=' + (window.__xProfilRaporAdi || '-') + ', havuzdan=' + (xProfilRaporAdiCoz(r.snapItems) || '-') + ', ad=' + (ad || '-') + ')'); } catch (e) {} try { window.__xProfilRaporAdi = null; window.__xRaporMatikManuel = false; } catch (e) {} }   // profil adı tüketildi (+ manuel bayrağı sıfırla: sonraki tekil yakalama normal davransın)
                 // Oto-oluştur: havuzda içerik vardı ama aktif rapor yoktu -> yeni rapor DOĞDU. Yalnız HÂLÂ
                 // aktif yoksa benimse (bir yükleme bu arada aktifi kurduysa, içerik yine de kayıtlı kalır).
                 if (_yeniMi && meta && meta.id && xAktifRaporId() === '') {
