@@ -1922,6 +1922,63 @@ def get_tweet_oembed():
 
 
 
+_XVID_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
+
+def _x_video_coz(tid):
+    # [X VIDEO KAYNAGI] X, cdn.syndication.twimg.com'u SUNUCU-TARAFLI isteklerde 403'ledi (Ara 2026;
+    # dogru token'la bile). Sira: FxTwitter -> VxTwitter (ikisi de en iyi mp4'u DOGRUDAN verir)
+    # -> syndication (son care, su an 403 ama ileride acilabilir). Her kaynak ayri try: biri coker/
+    # bulamazsa digeri denenir. Doner (urls, user, kaynak):
+    #   urls=liste -> tweet bulundu (bos liste = videosuz tweet); urls=None -> bulunamadi/erisim.
+    _bulunamadi = False   # en az bir kaynak kesin 'tweet yok' dedi
+    # --- 1) FxTwitter ---
+    try:
+        r = requests.get("https://api.fxtwitter.com/status/%s" % tid,
+                         headers={"User-Agent": _XVID_UA}, timeout=6)
+        try:
+            j = r.json()   # FxTwitter HER durumda (404 dahil) JSON doner -> 'code'u durumdan bagimsiz oku
+        except Exception:
+            j = None
+        if isinstance(j, dict):
+            if j.get("code") == 200:
+                tw = j.get("tweet") or {}
+                vids = ((tw.get("media") or {}).get("videos")) or []
+                urls = [v.get("url") for v in vids if isinstance(v, dict) and v.get("url")]
+                return urls, (((tw.get("author") or {}).get("screen_name")) or ""), "fxtwitter"
+            if j.get("code") in (401, 404):
+                _bulunamadi = True
+    except Exception:
+        pass
+    # --- 2) VxTwitter ---
+    try:
+        r = requests.get("https://api.vxtwitter.com/status/%s" % tid,
+                         headers={"User-Agent": _XVID_UA}, timeout=6)
+        if r.status_code == 200:
+            j = r.json()
+            me = j.get("media_extended") or []
+            urls = [x.get("url") for x in me
+                    if isinstance(x, dict) and x.get("type") in ("video", "gif") and x.get("url")]
+            if j.get("tweetID") or me or (j.get("text") is not None):
+                return urls, (j.get("user_screen_name") or ""), "vxtwitter"
+        elif r.status_code in (400, 404):
+            _bulunamadi = True
+    except Exception:
+        pass
+    # --- 3) syndication (son care) ---
+    try:
+        token = _x_syn_token(tid)
+        r = requests.get("https://cdn.syndication.twimg.com/tweet-result?id=%s&token=%s&lang=en" % (tid, token),
+                         headers={"User-Agent": _XVID_UA}, timeout=6)
+        if r.status_code == 200:
+            j = r.json()
+            if isinstance(j, dict) and j.get("__typename"):
+                return _x_syn_video_list(j), ((j.get("user") or {}).get("screen_name") or ""), "syndication"
+    except Exception:
+        pass
+    return None, "", ("bulunamadi" if _bulunamadi else "erisim")
+
+
 @app.route('/api/x-video', methods=['GET'])
 def api_x_video():
     # [KESTIRME - JSON GARANTISI] iOS Kestirme bu uctan JSON (Sozluk) bekler. Govdede YAKALANMAMIS bir istisna
@@ -1991,44 +2048,37 @@ def _api_x_video_impl():
     if not re.fullmatch(r'\d+', tid or ''):
         return jsonify({"error": "gecersiz id (id veya url parametresi gerekli)"}), 400
     try:
-        token = _x_syn_token(tid)
-        r = requests.get(
-            f"https://cdn.syndication.twimg.com/tweet-result?id={tid}&token={token}&lang=en",
-            headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"},
-            timeout=6
-        )
-        if r.status_code != 200:
-            return jsonify({"error": f"syndication {r.status_code}"}), 502
-        try:
-            j = r.json()
-        except Exception:
-            return jsonify({"error": "yanit cozulemedi"}), 502
-        if not isinstance(j, dict) or not j.get("__typename"):
-            return jsonify({"error": "tweet bulunamadi (korumali/silinmis olabilir)"}), 404
-        urls = _x_syn_video_list(j)
-        if not urls:
-            return jsonify({"error": "videolu tweet degil"}), 404
-        # Mobil kestirme (iOS Shortcuts) icin kolaylik: ?redirect=1 -> en iyi mp4'e 302.
-        # Boylece "URL Icerigini Al" yonlendirmeyi izleyip videoyu DOGRUDAN indirir;
-        # JSON ayristirma (Sozluk Degeri Al) adimina gerek kalmaz. ?n= ile hangi video (0 tabanli).
-        if (request.args.get('redirect') or request.args.get('go') or '').strip().lower() in ('1', 'true', 'yes', 'evet'):
-            try:
-                idx = max(0, min(len(urls) - 1, int(request.args.get('n') or '0')))
-            except Exception:
-                idx = 0
-            rr = Response(status=302)
-            rr.headers["Location"] = urls[idx]
-            rr.headers["Access-Control-Allow-Origin"] = "*"
-            return rr
-        try:
-            user = (j.get("user") or {}).get("screen_name") or ""
-        except Exception:
-            user = ""
-        resp = jsonify({"id": tid, "user": user, "count": len(urls), "url": urls[0], "urls": urls})
-        resp.headers["Access-Control-Allow-Origin"] = "*"   # ileride mobil web sayfasi da cagirabilsin
-        return resp
+        urls, user, kaynak = _x_video_coz(tid)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        rr = jsonify({"error": str(e)}); rr.headers["Access-Control-Allow-Origin"] = "*"
+        return rr, 500
+    if urls is None:
+        if kaynak == "erisim":
+            rr = jsonify({"error": "video servisine ulasilamadi, tekrar deneyin"})
+            rr.headers["Access-Control-Allow-Origin"] = "*"
+            return rr, 503
+        rr = jsonify({"error": "tweet bulunamadi (korumali/silinmis olabilir)"})
+        rr.headers["Access-Control-Allow-Origin"] = "*"
+        return rr, 404
+    if not urls:
+        rr = jsonify({"error": "videolu tweet degil"})
+        rr.headers["Access-Control-Allow-Origin"] = "*"
+        return rr, 404
+    # Mobil kestirme (iOS Shortcuts) icin kolaylik: ?redirect=1 -> en iyi mp4'e 302.
+    # Boylece "URL Icerigini Al" yonlendirmeyi izleyip videoyu DOGRUDAN indirir;
+    # JSON ayristirma (Sozluk Degeri Al) adimina gerek kalmaz. ?n= ile hangi video (0 tabanli).
+    if (request.args.get('redirect') or request.args.get('go') or '').strip().lower() in ('1', 'true', 'yes', 'evet'):
+        try:
+            idx = max(0, min(len(urls) - 1, int(request.args.get('n') or '0')))
+        except Exception:
+            idx = 0
+        rr = Response(status=302)
+        rr.headers["Location"] = urls[idx]
+        rr.headers["Access-Control-Allow-Origin"] = "*"
+        return rr
+    resp = jsonify({"id": tid, "user": user, "count": len(urls), "url": urls[0], "urls": urls, "kaynak": kaynak})
+    resp.headers["Access-Control-Allow-Origin"] = "*"   # ileride mobil web sayfasi da cagirabilsin
+    return resp
 
 @app.route('/api/status', methods=['GET'])
 def get_status():
