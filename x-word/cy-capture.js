@@ -6,6 +6,8 @@
 // ⚠ GÖRÜNTÜ = CANVAS KÖPRÜSÜ: video.captureStream() doğrudan video'dan alındığında donanım-decode/MSE'de
 //   SİYAH kare verir (decode karesi GPU'da kalır). O yüzden oynayan video'yu her karede canvas'a çizip
 //   (drawImage, same-origin şart -> taint yok) canvas'tan yakalarız; SES için captureStream track'i temiz.
+//   Canvas DOM'a EKLİ tutulur (detached canvas composite edilmeyip captureStream'i siyah bırakabilir) ve
+//   çizim requestVideoFrameCallback + rAF ile beslenir. console.log('[cy-cap]') teşhis satırları açık.
 // Overlay YOK -> temiz klip. Durdurunca Blob -> data-URL -> SW (background.js) chrome.downloads ile indirir.
 // (Çapraz-frame blob-URL geçersizliği + iframe'de user-gesture olmaması SW+data-URL yoluyla aşılır.)
 //
@@ -16,7 +18,19 @@
   window.__cyCapKuruldu = true;
 
   var MAX_MS = 15 * 60 * 1000;         // RAM-korumalı tavan: 15 dk
-  var st = { rec: null, chunks: [], recId: null, stream: null, srcStream: null, drawStop: null, timer: null, mime: '' };
+  var st = { rec: null, chunks: [], recId: null, stream: null, srcStream: null, drawStop: null, canvasEl: null, timer: null, mime: '' };
+
+  function _log() {
+    try { var a = Array.prototype.slice.call(arguments); a.unshift('[cy-cap]'); console.log.apply(console, a); } catch (e) {}
+  }
+  // Merkez bölgeden ortalama parlaklık (0-255); köşe letterbox siyahı yanıltmasın diye MERKEZ örneklenir.
+  function _parlaklik(ctx, w, h) {
+    var rw = Math.min(w, 80) || 1, rh = Math.min(h, 80) || 1;
+    var x = Math.max(0, ((w - rw) / 2) | 0), y = Math.max(0, ((h - rh) / 2) | 0);
+    var d = ctx.getImageData(x, y, rw, rh).data;
+    var t = 0; for (var i = 0; i < d.length; i += 4) { t += d[i] + d[i + 1] + d[i + 2]; }
+    return d.length ? (t / (d.length / 4) / 3) : 0;
+  }
 
   function _ytFrameMi() {
     try { return /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname); } catch (e) { return false; }
@@ -45,6 +59,7 @@
   function _temizle() {
     try { if (st.timer) { clearTimeout(st.timer); st.timer = null; } } catch (e) {}
     try { if (st.drawStop) { st.drawStop(); st.drawStop = null; } } catch (e) {}   // canvas çizim döngüsünü durdur
+    try { if (st.canvasEl && st.canvasEl.parentNode) st.canvasEl.parentNode.removeChild(st.canvasEl); st.canvasEl = null; } catch (e) {}   // DOM'dan sök
     try { if (st.stream) st.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
     try { if (st.srcStream) st.srcStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}   // kaynak (ses) akışı
     st.stream = null; st.srcStream = null;
@@ -72,8 +87,18 @@
     var srcStream = null;
     try { srcStream = video.captureStream ? video.captureStream() : (video.mozCaptureStream ? video.mozCaptureStream() : null); } catch (e) {}
 
+    _log('basla mode=' + msg.mode + ' top=' + (window.top === window) + ' url=' + String(location.href).slice(0, 80));
+    _log('video tag=' + video.tagName + ' ' + vw + 'x' + vh + ' paused=' + video.paused + ' readyState=' + video.readyState +
+         ' curT=' + (video.currentTime || 0).toFixed(2) + ' srcObj=' + (!!video.srcObject) + ' curSrc=' + String(video.currentSrc || '').slice(0, 40) +
+         ' rVFC=' + (!!video.requestVideoFrameCallback));
+
     var canvas = document.createElement('canvas');
     canvas.width = vw; canvas.height = vh;
+    // ⚠ Canvas DOM'a EKLİ olmalı: ekli olmayan (detached) canvas bazı Chrome yollarında composite edilmez,
+    //   captureStream karesini güncellemez -> siyah. Görünmez tut ama render-ağacında (2px, opak-değil).
+    canvas.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-2147483647';
+    try { (document.body || document.documentElement).appendChild(canvas); } catch (e) {}
+    st.canvasEl = canvas;
     var ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) { _rapor('error', msg.recId, 'Canvas oluşturulamadı.'); return; }
     var _ciz = function () { try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch (e) {} };
@@ -82,20 +107,34 @@
     // Siyah-kare / taint öz-denetimi: ilk kare kapkara VEYA okunamıyorsa (DRM/çapraz-köken) kaydı YAPMA,
     // net hata ver (kapkara dosya üretmektense). getImageData taint'te throw eder -> canvas da yakalayamaz.
     try {
-      var _sw = Math.min(vw, 48) || 1, _sh = Math.min(vh, 48) || 1;
-      var _im = ctx.getImageData(0, 0, _sw, _sh).data;
-      var _tp = 0; for (var _i = 0; _i < _im.length; _i += 4) { _tp += _im[_i] + _im[_i + 1] + _im[_i + 2]; }
-      var _ort = _im.length ? (_tp / (_im.length / 4) / 3) : 0;
+      var _ort = _parlaklik(ctx, canvas.width, canvas.height);
+      _log('ilk-kare parlaklik=' + _ort.toFixed(1));
       if (_ort < 3) { _rapor('error', msg.recId, 'Görüntü yakalanamıyor — içerik korumalı (DRM) olabilir ya da çizilmiyor.'); return; }
     } catch (e) {
+      _log('ilk-kare getImageData THREW: ' + (e && e.message));
       _rapor('error', msg.recId, 'Görüntü okunamıyor (içerik korumalı/çapraz-köken olabilir).'); return;
     }
 
-    // Çizim döngüsü (kaydı besler); durdurmak için st.drawStop'a stop fonksiyonu koyulur (_temizle çağırır).
-    var _ciziyor = true, _raf = 0;
-    var _loop = function () { if (!_ciziyor) return; _ciz(); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
+    // Çizim döngüsü: requestVideoFrameCallback (her yeni video karesinde çiz, en güveniliri) + rAF yedeği.
+    var _ciziyor = true, _raf = 0, _drawN = 0;
+    var _ciz2 = function () { _ciz(); _drawN++; };
+    if (video.requestVideoFrameCallback) {
+      var _vfc = function () { if (!_ciziyor) return; _ciz2(); try { video.requestVideoFrameCallback(_vfc); } catch (e) {} };
+      try { video.requestVideoFrameCallback(_vfc); } catch (e) {}
+    }
+    var _loop = function () { if (!_ciziyor) return; _ciz2(); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
     try { _raf = requestAnimationFrame(_loop); } catch (e) {}
     st.drawStop = function () { _ciziyor = false; try { if (_raf) cancelAnimationFrame(_raf); } catch (e) {} };
+
+    // TEŞHİS: kayıt sırasında (~1.5sn) canvas gerçekten çiziliyor mu — siyah mı, çizim/video ilerliyor mu?
+    setTimeout(function () {
+      if (!_ciziyor) return;
+      try {
+        var p = _parlaklik(ctx, canvas.width, canvas.height);
+        _log('rec@1.5s parlaklik=' + p.toFixed(1) + ' drawN=' + _drawN + ' vCur=' + (video.currentTime || 0).toFixed(2) +
+             ' paused=' + video.paused + ' vis=' + document.visibilityState);
+      } catch (e) { _log('rec@1.5s err ' + (e && e.message)); }
+    }, 1500);
 
     var canvasStream = null;
     try { canvasStream = canvas.captureStream(30); }
@@ -113,11 +152,17 @@
     catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { st.drawStop(); _rapor('error', msg.recId, 'MediaRecorder açılamadı.'); return; } }
 
     st.rec = rec; st.chunks = []; st.recId = msg.recId; st.stream = stream; st.srcStream = srcStream; st.mime = rec.mimeType || mime || 'video/webm';
+    try {
+      var _vt = stream.getVideoTracks()[0];
+      _log('tracks video=' + stream.getVideoTracks().length + ' audio=' + stream.getAudioTracks().length + ' mime=' + st.mime);
+      if (_vt) _log('vtrack readyState=' + _vt.readyState + ' muted=' + _vt.muted + ' enabled=' + _vt.enabled + ' settings=' + JSON.stringify(_vt.getSettings ? _vt.getSettings() : {}));
+    } catch (e) {}
     rec.ondataavailable = function (ev) { try { if (ev.data && ev.data.size > 0) st.chunks.push(ev.data); } catch (e) {} };
     rec.onerror = function () { _rapor('error', msg.recId, 'Kayıt hatası (recorder).'); };
     rec.onstop = function () {
       var blob = null;
       try { blob = new Blob(st.chunks, { type: st.mime }); } catch (e) {}
+      _log('onstop chunks=' + st.chunks.length + ' blobSize=' + (blob ? blob.size : 0));
       _temizle();
       st.rec = null; st.chunks = [];
       if (!blob || !blob.size) { _rapor('error', msg.recId, 'Boş kayıt (içerik yakalanamadı).'); return; }
