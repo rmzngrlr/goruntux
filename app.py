@@ -1924,6 +1924,21 @@ def get_tweet_oembed():
 
 @app.route('/api/x-video', methods=['GET'])
 def api_x_video():
+    # [KESTIRME - JSON GARANTISI] iOS Kestirme bu uctan JSON (Sozluk) bekler. Govdede YAKALANMAMIS bir istisna
+    # (orn. cihaz-takibi DB/sema hatasi) Flask HTML 500 doner -> Kestirme "Zengin Metin -> Sozluk donusturulemedi"
+    # diye COKER. Tum govdeyi sarip HER DURUMDA JSON don (CORS basligiyla). 'detay' hatayi teshis icin tasir.
+    try:
+        return _api_x_video_impl()
+    except Exception as e:
+        try:
+            print("[x-video] YAKALANMAMIS HATA:", repr(e), flush=True)
+        except Exception:
+            pass
+        rr = jsonify({"error": "sunucu hatasi", "detay": str(e)[:300]})
+        rr.headers["Access-Control-Allow-Origin"] = "*"
+        return rr, 500
+
+def _api_x_video_impl():
     # [KISIYE OZEL ANAHTAR - TEK YOL] Mobil uc YALNIZ kisiye ozel anahtarla korunur. Paylasimli
     # X_VIDEO_TOKEN (master token) geri-uyum yolu KALDIRILDI (kullanici karari: yalnizca kisisel
     # anahtarlar gecerli). iOS Kestirme URL'sine &key=<kisisel anahtar>&dev=<cihaz adi> eklenir.
@@ -1940,7 +1955,14 @@ def api_x_video():
                 _yetkili = True   # admin: sinirsiz (cihaz sayilmaz)
             elif bool(_row_val(_u, "xvid_enabled", 0)):
                 # [KESTIRME CIHAZ] 'Kestirme' ACIK -> tek anahtar en cok 3 CIHAZ; kestirme 'dev' adini gonderir.
-                _ok, _cnt = _xvid_touch_device(_u["username"], request.args.get('dev'))
+                try:
+                    _ok, _cnt = _xvid_touch_device(_u["username"], request.args.get('dev'))
+                except Exception as _de:
+                    try:
+                        print("[x-video] cihaz-takibi HATASI (fail-open):", repr(_de), flush=True)
+                    except Exception:
+                        pass
+                    _ok = True   # cihaz-takibi DB/sema hatasi indirmeyi ENGELLEMESIN (gecerli anahtar var -> izin ver)
                 if _ok:
                     _yetkili = True
                 else:
