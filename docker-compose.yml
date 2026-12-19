@@ -20,6 +20,17 @@ services:
     # Uygulama konteyner içinde 0.0.0.0:3011'de dinler; cloudflared iç ağdan goruntux:3011'e erişir (tünel çalışır).
     # Sunucuda yerel hata ayıklama gerekirse geçici: ports: ["127.0.0.1:3011:3011"].
     restart: always
+    # [COLD-START] Rebuild sonrasi ILK istek, worker app.py'yi import edip tunel yeniden baglanana dek
+    # takiliyordu (olcum: ~30s, isininca ~0.2s). healthcheck worker GERCEKTEN /gizlilik servis edene dek
+    # "starting" der, sonra "healthy". Rebuild betigi "healthy"yi bekleyip oyle "hazir" der -> 30s'lik
+    # tarayici takilmasi yerine terminalde gorunur bekleme. slim image'da curl YOK -> python urllib ile
+    # yoklar. /gizlilik PUBLIC (DB gerektirmez) -> yan etkisiz, auth'a takilmaz. start_period: yavas boot payi.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3011/gizlilik', timeout=4).status==200 else 1)"]
+      interval: 15s
+      timeout: 6s
+      start_period: 150s
+      retries: 3
 
   # Cloudflare Tunnel: https://goruntux.rgmedya.tr -> goruntux:3011 (aynı compose ağı).
   # Token .env'de CF_TUNNEL_TOKEN olarak tutulur (gizli, commit edilmez). Hesabını Bil ile aynı yöntem.
@@ -28,8 +39,12 @@ services:
     container_name: goruntux_tunnel
     command: tunnel --no-autoupdate run --token ${CF_TUNNEL_TOKEN}
     restart: unless-stopped
+    # [COLD-START] Tam `up`'ta tuneli SOGUK origin'e baglama: goruntux "healthy" olana dek bekle.
+    # (Yalniz goruntux rebuild edilince cloudflared yeniden baslatilmaz; o durumda da yeni origin
+    #  healthy olur olmaz tunel kendiliginden yeniden baglanir.)
     depends_on:
-      - goruntux
+      goruntux:
+        condition: service_healthy
 
 # [AUTH] Kalici adli volume: kullanici/oturum SQLite DB'si (goruntux_data -> /data). Rebuild'den etkilenmez.
 volumes:
