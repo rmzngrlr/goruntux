@@ -1948,32 +1948,39 @@ def _api_x_video_impl():
     # ya da hesabi kilitler/silerse / anahtari silerse o kisinin kestirmesi ANINDA calismaz.
     _k = (request.args.get('key') or request.headers.get('X-GX-Key') or '').strip()
     _yetkili = False
+    _red = "anahtar yok (key parametresi bos)"   # [TESHIS] reddetme sebebi -> yanitta 'sebep' alani
     if _k:
         _u = _auth_user_by_xvid_key(_k)
-        if _u is not None and not _row_locked(_u):
-            if bool(_u["is_admin"]):
-                _yetkili = True   # admin: sinirsiz (cihaz sayilmaz)
-            elif bool(_row_val(_u, "xvid_enabled", 0)):
-                # [KESTIRME CIHAZ] 'Kestirme' ACIK -> tek anahtar en cok 3 CIHAZ; kestirme 'dev' adini gonderir.
+        if _u is None:
+            _red = ("anahtar taninmadi (bir hesabin xvid_key'iyle BIREBIR eslesmiyor)"
+                    if len(_k) >= 16 else "anahtar cok kisa (<16 karakter) -> gecersiz")
+        elif _row_locked(_u):
+            _red = "hesap kilitli"
+        elif bool(_u["is_admin"]):
+            _yetkili = True   # admin: sinirsiz (cihaz sayilmaz)
+        elif bool(_row_val(_u, "xvid_enabled", 0)):
+            # [KESTIRME CIHAZ] 'Kestirme' ACIK -> tek anahtar en cok 3 CIHAZ; kestirme 'dev' adini gonderir.
+            try:
+                _ok, _cnt = _xvid_touch_device(_u["username"], request.args.get('dev'))
+            except Exception as _de:
                 try:
-                    _ok, _cnt = _xvid_touch_device(_u["username"], request.args.get('dev'))
-                except Exception as _de:
-                    try:
-                        print("[x-video] cihaz-takibi HATASI (fail-open):", repr(_de), flush=True)
-                    except Exception:
-                        pass
-                    _ok = True   # cihaz-takibi DB/sema hatasi indirmeyi ENGELLEMESIN (gecerli anahtar var -> izin ver)
-                if _ok:
-                    _yetkili = True
-                else:
-                    rr = jsonify({"error": "Cihaz sınırı aşıldı (en fazla 3 cihaz). Yöneticiden cihaz sıfırlaması isteyin."})
-                    rr.headers["Access-Control-Allow-Origin"] = "*"
-                    return rr, 403
+                    print("[x-video] cihaz-takibi HATASI (fail-open):", repr(_de), flush=True)
+                except Exception:
+                    pass
+                _ok = True   # cihaz-takibi DB/sema hatasi indirmeyi ENGELLEMESIN (gecerli anahtar var -> izin ver)
+            if _ok:
+                _yetkili = True
+            else:
+                rr = jsonify({"error": "Cihaz sınırı aşıldı (en fazla 3 cihaz). Yöneticiden cihaz sıfırlaması isteyin."})
+                rr.headers["Access-Control-Allow-Origin"] = "*"
+                return rr, 403
+        else:
+            _red = "Kestirme izni KAPALI (yoneticiden actirin: /admin -> kullanici -> Kestirme)"
     if (not _yetkili) and (not GX_AUTH_ZORUNLU):
         _yetkili = True       # YALNIZ dev (GX_AUTH_ZORUNLU=0): acik erisim. Uretimde (auth zorunlu) bu dal
                               # CALISMAZ -> gecerli kisisel anahtar / admin yoksa 403 (paylasimli token ARTIK YOK).
     if not _yetkili:
-        rr = jsonify({"error": "yetkisiz"})
+        rr = jsonify({"error": "yetkisiz", "sebep": _red})
         rr.headers["Access-Control-Allow-Origin"] = "*"
         return rr, 403
     tid = (request.args.get('id') or '').strip()
