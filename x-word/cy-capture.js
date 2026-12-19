@@ -102,8 +102,14 @@
          ' curT=' + (video.currentTime || 0).toFixed(2) + ' srcObj=' + (!!video.srcObject) + ' curSrc=' + String(video.currentSrc || '').slice(0, 40) +
          ' rVFC=' + (!!video.requestVideoFrameCallback));
 
+    // [SABİT ÇÖZÜNÜRLÜK — kullanici karari] Çıktı DAİMA 1920x1080: kaynak kalitesi ne olursa olsun (akis
+    //   sonradan kaliteyi yukseltse/dusurse bile) klip sabit 1080p olur. En-boy orani KORUNUR -> kare
+    //   dolmazsa siyah kenar (letterbox; dikey kaynakta yan bosluk). Canvas boyutu kayit ortasinda
+    //   degistirilemez (MediaRecorder bozulur), bu yuzden hedef BASTA sabitlenir; _ciz her karede anlik
+    //   kaynagi bu kareye sigdirir.
+    var TW = 1920, TH = 1080;
     var canvas = document.createElement('canvas');
-    canvas.width = vw; canvas.height = vh;
+    canvas.width = TW; canvas.height = TH;
     // ⚠ Canvas DOM'a EKLİ olmalı: ekli olmayan (detached) canvas bazı Chrome yollarında composite edilmez,
     //   captureStream karesini güncellemez -> siyah. Görünmez tut ama render-ağacında (2px, opak-değil).
     canvas.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-2147483647';
@@ -111,7 +117,17 @@
     st.canvasEl = canvas;
     var ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) { _rapor('error', msg.recId, 'Canvas oluşturulamadı.'); return; }
-    var _ciz = function () { try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch (e) {} };
+    var _ciz = function () {
+      try {
+        var cw = video.videoWidth || vw, ch = video.videoHeight || vh;   // anlik kaynak (akis kalite degistirse de 1080'e sigar)
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, TW, TH);              // letterbox zemini + onceki kareyi sil
+        if (cw > 0 && ch > 0) {
+          var s = Math.min(TW / cw, TH / ch);                           // en-boy koru (kucukse buyut, buyukse kucult)
+          var dw = Math.round(cw * s), dh = Math.round(ch * s);
+          ctx.drawImage(video, Math.round((TW - dw) / 2), Math.round((TH - dh) / 2), dw, dh);   // ortala
+        }
+      } catch (e) {}
+    };
     _ciz();   // ilk kare
 
     // Siyah-kare / taint öz-denetimi: ilk kare kapkara VEYA okunamıyorsa (DRM/çapraz-köken) kaydı YAPMA,
