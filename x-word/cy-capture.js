@@ -170,16 +170,23 @@
     rec.ondataavailable = function (ev) { try { if (ev.data && ev.data.size > 0) st.chunks.push(ev.data); } catch (e) {} };
     rec.onerror = function () { _rapor('error', msg.recId, 'Kayıt hatası (recorder).'); };
     rec.onstop = function () {
+      // ⚠ [DATA-URL VİRGÜL HATASI — kök neden] st.mime = 'video/mp4;codecs=avc1.640029,mp4a.40.2' (veya
+      //   'video/webm;codecs=vp9,opus') İÇİNDE VİRGÜL var. Blob'u bu mime'la kurarsak readAsDataURL
+      //   'data:video/mp4;codecs=avc1.640029,mp4a.40.2;base64,...' üretir; data-URL ayrıştırıcısı İLK virgülü
+      //   (codecs'teki) veri-ayıracı sanar -> virgülden sonrası base64 DEĞİL düz-metin olarak indirilir ->
+      //   dosya BOZUK iner (QuickTime+Chrome 0:00, "siyah"). ÇÖZÜM: konteyner mime'ından ;codecs kısmını AT;
+      //   temel tür (video/mp4 | video/webm) data-URL için yeterli, bayt içeriği zaten codec'i taşır.
+      var temizMime = String(st.mime || 'video/mp4').split(';')[0].trim() || 'video/mp4';
       var blob = null;
-      try { blob = new Blob(st.chunks, { type: st.mime }); } catch (e) {}
-      _log('onstop chunks=' + st.chunks.length + ' blobSize=' + (blob ? blob.size : 0));
+      try { blob = new Blob(st.chunks, { type: temizMime }); } catch (e) {}
+      _log('onstop chunks=' + st.chunks.length + ' blobSize=' + (blob ? blob.size : 0) + ' mime=' + temizMime);
       _temizle();
       st.rec = null; st.chunks = [];
       if (!blob || !blob.size) { _rapor('error', msg.recId, 'Boş kayıt (içerik yakalanamadı).'); return; }
       try {
         var fr = new FileReader();
         fr.onload = function () {
-          try { chrome.runtime.sendMessage({ action: 'cyCapData', recId: msg.recId, dataUrl: fr.result, mime: st.mime, ad: msg.ad || '' }, function () { void chrome.runtime.lastError; }); } catch (e) {}
+          try { chrome.runtime.sendMessage({ action: 'cyCapData', recId: msg.recId, dataUrl: fr.result, mime: temizMime, ad: msg.ad || '' }, function () { void chrome.runtime.lastError; }); } catch (e) {}
         };
         fr.onerror = function () { _rapor('error', msg.recId, 'Dosya okunamadı.'); };
         fr.readAsDataURL(blob);
