@@ -69,22 +69,12 @@ client_jobs = {}
 # (eskiden "duplicate" ile reddediliyordu) -> panelin force-tray divert'i onu Taslak Rafı'na taşır.
 client_force_tray = {}
 
-# ----------------- TESHIS (kalici, sifre korumali tani sayfasi) -----------------
-# Panel [teshis] loglarini buraya POST eder; /teshis sayfasi (sifre ile) gosterir. Konsol yerine
-# buradan bakilir. Sifre: env TESHIS_SIFRE varsa o (duz), yoksa asagidaki HASH (repo'da yalniz hash).
-TESHIS_SIFRE_HASH = "1f8de283b8564e9db20bfe63215bf16b9117801c3712f32c7c21690fa0856b18"
+# ----------------- TESHIS (kalici tani sayfasi; YALNIZ ADMIN) -----------------
+# Panel [teshis] loglarini /api/teshis/log'a POST eder (authsiz YAZMA; panel admin olmayabilir). /teshis sayfasi +
+# /api/teshis/data + /clear = YALNIZ ADMIN -> asil auth (login) korur, admin kapisi _auth_gate'te. Eski ayri
+# TESHIS_SIFRE mekanizmasi (hash/env + _teshis_ok) KALDIRILDI (kullanici karari: ayri sifreye gerek yok).
 _teshis_log = []   # [{t, lvl, msg}] — son 800 kayit (RAM; docker restart'ta sifirlanir)
 _TESHIS_MAX = 800
-
-def _teshis_ok(k):
-    try:
-        k = k or ""
-        env = os.environ.get("TESHIS_SIFRE")
-        if env:
-            return hmac.compare_digest(str(k), str(env))
-        return hmac.compare_digest(hashlib.sha256(k.encode("utf-8")).hexdigest(), TESHIS_SIFRE_HASH)
-    except Exception:
-        return False
 
 def _teshis_ekle(lvl, msg):
     try:
@@ -938,12 +928,13 @@ def _auth_bootstrap_admin():
         print(f"[auth] admin bootstrap hatasi: {e}", flush=True)
 
 # Kapi atlayan (public) yollar: login/kayit sayfasi+uclari, /api/auth/me (login probe),
-# x-video (token), gizlilik, teshis (kendi sifresi), statik asset'ler.
+# x-video (token), gizlilik, teshis LOG YAZMA (panel authsiz loglar), statik asset'ler.
+# ⚠ /teshis sayfasi + /api/teshis/data + /clear PUBLIC DEGIL -> _auth_gate'te YALNIZ ADMIN.
 _AUTH_PUBLIC_TAM = {
     "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/exists", "/api/auth/logout",
     "/api/auth/forgot/question", "/api/auth/forgot/reset",   # [GUVENLIK SORUSU] sifre kurtarma (public; security-set OTURUMLU -> public DEGIL)
-    "/api/x-video", "/gizlilik", "/teshis",
-    "/api/teshis/log", "/api/teshis/data", "/api/teshis/clear",
+    "/api/x-video", "/gizlilik",
+    "/api/teshis/log",   # YALNIZ log YAZMA public; /teshis + data/clear admin-only (_auth_gate)
     "/sw.js", "/manifest.webmanifest", "/icon-512.png", "/favicon.ico",
 }
 
@@ -985,6 +976,19 @@ def _auth_gate():
             rr.headers["Location"] = GX_PANEL_ADMIN_URL
             return rr
         return jsonify({"error": "Yonetim paneli panel.rgmedya.tr/admin'e tasindi.", "moved": True}), 410
+    # [TESHIS] /teshis + data/clear = YALNIZ ADMIN (ayri TESHIS_SIFRE kaldirildi; asil auth korur).
+    #   /api/teshis/log YUKARIDA public (panel authsiz loglar). Admin kapisi genel akistan ONCE.
+    if p == "/teshis" or p == "/api/teshis/data" or p == "/api/teshis/clear":
+        _tu = _auth_current()
+        if not _tu:
+            if p.startswith("/api/"):
+                return jsonify({"error": "giris gerekli", "loggedIn": False}), 401
+            return _auth_login_redirect()
+        if not _tu["is_admin"]:
+            if p.startswith("/api/"):
+                return jsonify({"error": "yalniz yonetici", "admin_only": True, "loggedIn": True}), 403
+            rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
+        return None   # admin -> gec (kilit/onay/kvkk admin'de zaten muaf)
     user = _auth_current()
     if user:
         # [KILIT] Kilitli hesap girisli kalir ama GX'e GIREMEZ. TEK kilit ekrani PANELDE (A logolu):
@@ -3117,16 +3121,12 @@ def teshis_log_ekle():
 
 @app.route('/api/teshis/data', methods=['POST'])
 def teshis_data():
-    d = request.json or {}
-    if not _teshis_ok(d.get('k')):
-        return jsonify({"ok": False}), 403
+    # [YALNIZ ADMIN] _auth_gate admin kapisi korur; ayri TESHIS_SIFRE yok.
     return jsonify({"ok": True, "logs": _teshis_log[-400:], "app_build": UYGULAMA_SURUMU, "now": time.time()})
 
 @app.route('/api/teshis/clear', methods=['POST'])
 def teshis_clear():
-    d = request.json or {}
-    if not _teshis_ok(d.get('k')):
-        return jsonify({"ok": False}), 403
+    # [YALNIZ ADMIN] _auth_gate admin kapisi korur; ayri TESHIS_SIFRE yok.
     try:
         _teshis_log.clear()
     except Exception:

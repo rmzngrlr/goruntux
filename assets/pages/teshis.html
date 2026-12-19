@@ -38,14 +38,8 @@
  .kopya-ok{background:#113a22 !important;color:#7ee6a8 !important;}
 </style></head>
 <body>
-<div id="giris"><div class="box">
-  <h2>GörüntüX Teşhis</h2>
-  <p>Şifre korumalı tanı paneli.</p>
-  <input id="sifre" type="password" placeholder="Teşhis şifresi" autocomplete="off">
-  <button id="giris-btn" style="width:100%;">Giriş</button>
-  <div class="hata" id="giris-hata">Şifre yanlış.</div>
-</div></div>
-<div id="panel" style="display:none;">
+<!-- [YALNIZ ADMIN] Eski teshis sifre kutusu kaldirildi; sayfaya yalniz admin ulasir (sunucu _auth_gate korur). -->
+<div id="panel">
  <header>
   <b>GörüntüX Teşhis</b>
   <button id="yenile">Yenile</button>
@@ -54,7 +48,6 @@
   <button class="sec" id="indbtn">İndir</button>
   <button class="sec" id="havbtn">Havuz</button>
   <button class="sec" id="tembtn">Temizle</button>
-  <button class="sec" id="cikbtn">Çıkış</button>
   <span id="durum">bekleniyor...</span>
  </header>
  <div class="ozet" id="ozet"></div>
@@ -63,15 +56,14 @@
  <div id="liste"></div>
 </div>
 <script>
-var K=''; try{ K=localStorage.getItem('x_teshis_k')||''; }catch(e){}
+var K='';   // [YALNIZ ADMIN] eski teshis sifresi kaldirildi (auth asil login'de); k alani kullanilmiyor
 var oto=true, sonVeri=null, sonDepo=null, sonMetas=[], _poll=null;
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function fmtB(n){ if(!(n>0)) return '0 B'; var u=['B','KB','MB','GB']; var i=Math.floor(Math.log(n)/Math.log(1024)); i=Math.min(i,3); return (n/Math.pow(1024,i)).toFixed(i?1:0)+' '+u[i]; }
 function fmtT(t){ try{ return new Date(t*1000).toLocaleTimeString('tr-TR'); }catch(e){ return ''; } }
 async function veri(){ try{ var r=await fetch('/api/teshis/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:K}),cache:'no-store'}); if(r.status===403) return {ok:false}; return await r.json(); }catch(e){ return {ok:false,hata:String(e&&e.message||e)}; } }
-async function giris(){ K=$('sifre').value||''; var d=await veri(); if(d&&d.ok){ try{ localStorage.setItem('x_teshis_k',K); }catch(e){} $('giris').style.display='none'; $('panel').style.display='block'; $('giris-hata').style.display='none'; basla(); } else { $('giris-hata').style.display='block'; } }
-function cikis(){ try{ localStorage.removeItem('x_teshis_k'); }catch(e){} K=''; if(_poll) clearInterval(_poll); $('panel').style.display='none'; $('giris').style.display='flex'; }
+// [YALNIZ ADMIN] giris()/cikis() ve sifre kapisi kaldirildi; panel acilista dogrudan yuklenir (bkz en altta basla()).
 function logClass(l){ if(l.lvl==='error') return 'err'; var m=l.msg||''; if(m.indexOf('[openRapor]')>=0||m.indexOf('[merge]')>=0) return 'op'; return ''; }
 function renderLog(logs){ logs=logs||[]; var lst=$('liste'); if(!logs.length){ lst.innerHTML='<div class="bos">Henüz log yok. Bir rapor açmayı/birleştirmeyi dene; aşamalar burada belirir.</div>'; return; } lst.innerHTML=logs.map(function(l){ return '<div class="satir '+logClass(l)+'"><span class="t">'+esc(fmtT(l.t))+'</span>'+esc(l.msg||'')+'</div>'; }).join(''); if(oto) window.scrollTo(0, document.body.scrollHeight); }
 async function depolama(){ try{ if(navigator.storage&&navigator.storage.estimate){ var e=await navigator.storage.estimate(); sonDepo={u:e.usage||0,q:e.quota||0}; } else { sonDepo=null; } }catch(e){ sonDepo=null; } }
@@ -123,7 +115,7 @@ async function kopyala(){
   var eski=btn.textContent; btn.textContent='Kopyalandı ✓'; btn.classList.add('kopya-ok'); setTimeout(function(){ btn.textContent=eski; btn.classList.remove('kopya-ok'); },1400);
 }
 function indir(){ try{ var txt=metinUret(); var b=new Blob([txt],{type:'text/plain'}); var u=URL.createObjectURL(b); var a=document.createElement('a'); a.href=u; a.download='goruntux-teshis-'+Date.now()+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },1500); }catch(e){} }
-async function tur(){ var d=await veri(); if(d&&d.ok){ sonVeri=d; renderLog(d.logs); $('durum').textContent=(d.logs?d.logs.length:0)+' satır — '+new Date().toLocaleTimeString('tr-TR'); } else if(d&&!d.ok){ cikis(); } }
+async function tur(){ var d=await veri(); if(d&&d.ok){ sonVeri=d; renderLog(d.logs); $('durum').textContent=(d.logs?d.logs.length:0)+' satır — '+new Date().toLocaleTimeString('tr-TR'); } else if(d&&!d.ok){ if(_poll) clearInterval(_poll); $('durum').textContent='oturum/yetki sona erdi — sayfayı yenileyin'; } }
 async function basla(){ await depolama(); sonMetas=await idbMetas(); ozetCiz(); await tur(); if(_poll) clearInterval(_poll); _poll=setInterval(tur,1500); }
 // [HAVUZ TEŞHİS] Bu tarayıcının havuz öğelerini göster (webshot gruplama + link teşhisi).
 // client_id localStorage'tan (panel ile aynı origin) -> /api/status manuel_list. AYNI sayfadan
@@ -151,14 +143,11 @@ async function havuzGetir(){
   try{ fetch('/api/teshis/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg:'[havuz] '+items.length+' oge | IndexedDB gorsel='+idbN+' | IDB-EKSIK='+eksik, lvl:(eksik?'error':'info')})}); }catch(e){}
 }
 $('havbtn').addEventListener('click', havuzGetir);
-$('giris-btn').addEventListener('click', giris);
-$('sifre').addEventListener('keydown', function(e){ if(e.key==='Enter') giris(); });
 $('yenile').addEventListener('click', basla);
 $('otobtn').addEventListener('click', function(){ oto=!oto; $('otobtn').textContent='Oto: '+(oto?'AÇIK':'KAPALI'); });
 $('kopbtn').addEventListener('click', kopyala);
 $('indbtn').addEventListener('click', indir);
 $('tembtn').addEventListener('click', async function(){ try{ await fetch('/api/teshis/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:K})}); }catch(e){} tur(); });
-$('cikbtn').addEventListener('click', cikis);
-if(K){ (async function(){ var d=await veri(); if(d&&d.ok){ $('giris').style.display='none'; $('panel').style.display='block'; basla(); } })(); }
+basla();   // [YALNIZ ADMIN] sayfaya yalniz admin ulasir (sunucu korur) -> panel dogrudan yuklenir
 </script>
 </body></html>
