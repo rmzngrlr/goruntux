@@ -1885,7 +1885,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "cyCapData") {
     var _cyR3 = _cyRec[message.recId] || {};
     var _cyTid3 = _cyR3.tabId || (sender && sender.tab && sender.tab.id);
-    var _cyDosya = "CY Kayıt/" + _cyDosyaAdi(message.ad || _cyR3.ad) + ".webm";
+    var _cyUzanti = (/mp4/i.test(message.mime || "") ? ".mp4" : ".webm");   // mime'a göre uzantı (mp4 tercih edilir)
+    var _cyDosya = "CY Kayıt/" + _cyDosyaAdi(message.ad || _cyR3.ad) + _cyUzanti;
     if (!chrome.downloads || !chrome.downloads.download) {
       _cyDurumYolla(_cyTid3, message.recId, "error", "Eklenti indirme izni yok (güncelleme gerekli).");
       delete _cyRec[message.recId];

@@ -36,7 +36,17 @@
     try { return /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname); } catch (e) { return false; }
   }
   function _mimeSec() {
-    var adaylar = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    // ⚠ mp4/H.264 TERCİH: canvas-captureStream webm'i Chrome'da bile siyah oynatıyordu (1.9MB içerik VAR ama
+    //   konteyner/oynatma sorunu). mp4 konteyneri düzgün + macOS yerinde oynatır. Desteklenmezse webm'e düşer.
+    var adaylar = [
+      'video/mp4;codecs=avc1.640029,mp4a.40.2',   // H.264 High + AAC
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',   // H.264 Baseline + AAC
+      'video/mp4;codecs=avc1,mp4a.40.2',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm'
+    ];
     for (var i = 0; i < adaylar.length; i++) {
       try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(adaylar[i])) return adaylar[i]; } catch (e) {}
     }
