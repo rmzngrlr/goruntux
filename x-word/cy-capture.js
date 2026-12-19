@@ -1,8 +1,11 @@
 // [CY TEMİZ KAYIT] GörüntüX eklentisi -> Canlı Yayın (CY) için SERVERLESS klip kaydı.
 // Bu script CY sekmesinin TÜM frame'lerine (allFrames) enjekte edilir:
-//   - HLS   : video CY ÜST-frame'indedir (hls.js MSE, same-origin -> captureStream TEMİZ).
+//   - HLS   : video CY ÜST-frame'indedir (hls.js MSE, same-origin).
 //   - YouTube: video embed iframe'indedir. Script iframe İÇİNDE (youtube.com origin) çalıştığı için
-//              video same-origin -> captureStream TEMİZ (sayfanın kendi JS'i cross-origin'den YAPAMAZ).
+//              video same-origin (sayfanın kendi JS'i cross-origin'den YAPAMAZ).
+// ⚠ GÖRÜNTÜ = CANVAS KÖPRÜSÜ: video.captureStream() doğrudan video'dan alındığında donanım-decode/MSE'de
+//   SİYAH kare verir (decode karesi GPU'da kalır). O yüzden oynayan video'yu her karede canvas'a çizip
+//   (drawImage, same-origin şart -> taint yok) canvas'tan yakalarız; SES için captureStream track'i temiz.
 // Overlay YOK -> temiz klip. Durdurunca Blob -> data-URL -> SW (background.js) chrome.downloads ile indirir.
 // (Çapraz-frame blob-URL geçersizliği + iframe'de user-gesture olmaması SW+data-URL yoluyla aşılır.)
 //
@@ -13,7 +16,7 @@
   window.__cyCapKuruldu = true;
 
   var MAX_MS = 15 * 60 * 1000;         // RAM-korumalı tavan: 15 dk
-  var st = { rec: null, chunks: [], recId: null, stream: null, timer: null, mime: '' };
+  var st = { rec: null, chunks: [], recId: null, stream: null, srcStream: null, drawStop: null, timer: null, mime: '' };
 
   function _ytFrameMi() {
     try { return /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname); } catch (e) { return false; }
@@ -41,8 +44,10 @@
 
   function _temizle() {
     try { if (st.timer) { clearTimeout(st.timer); st.timer = null; } } catch (e) {}
+    try { if (st.drawStop) { st.drawStop(); st.drawStop = null; } } catch (e) {}   // canvas çizim döngüsünü durdur
     try { if (st.stream) st.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
-    st.stream = null;
+    try { if (st.srcStream) st.srcStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}   // kaynak (ses) akışı
+    st.stream = null; st.srcStream = null;
   }
   function _durdur() {
     try { if (st.rec && st.rec.state !== 'inactive') st.rec.stop(); } catch (e) {}
@@ -56,22 +61,58 @@
     if (!video) return;                       // bu frame hedef değil -> SESSİZ (başka frame raporlar)
     if (st.rec) { try { _durdur(); } catch (e) {} }
 
-    var stream = null;
-    try { stream = video.captureStream ? video.captureStream() : (video.mozCaptureStream ? video.mozCaptureStream() : null); }
-    catch (e) { _rapor('error', msg.recId, 'captureStream hata (' + (e && e.message ? e.message : '') + ')'); return; }
-    if (!stream) { _rapor('error', msg.recId, 'Bu tarayıcı captureStream desteklemiyor.'); return; }
+    // [SİYAH KARE FIX] captureStream'i DOĞRUDAN video'dan almak, donanım-decode / MSE videoda (hls.js + YouTube
+    // ikisi de MSE) SİYAH kare verir: decode edilen kare GPU'da kalır, capture video hattına ulaşmaz (bilinen
+    // Chromium kısıtı). ÇÖZÜM = canvas köprüsü: oynayan video'yu her karede bir canvas'a çiz (drawImage = ekranda
+    // GÖRÜNEN gerçek kareyi alır, decode yolundan bağımsız) ve canvas'tan yakala. Ses captureStream'de temiz gelir.
+    var vw = video.videoWidth || 0, vh = video.videoHeight || 0;
+    if (!vw || !vh) { _rapor('error', msg.recId, 'Video henüz hazır değil (oynatmayı başlatıp tekrar deneyin).'); return; }
+
+    // Ses kaynağı: doğrudan captureStream (ses sorunsuz). Video track'ini KULLANMAYIZ (siyah olabilir).
+    var srcStream = null;
+    try { srcStream = video.captureStream ? video.captureStream() : (video.mozCaptureStream ? video.mozCaptureStream() : null); } catch (e) {}
+
+    var canvas = document.createElement('canvas');
+    canvas.width = vw; canvas.height = vh;
+    var ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) { _rapor('error', msg.recId, 'Canvas oluşturulamadı.'); return; }
+    var _ciz = function () { try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch (e) {} };
+    _ciz();   // ilk kare
+
+    // Siyah-kare / taint öz-denetimi: ilk kare kapkara VEYA okunamıyorsa (DRM/çapraz-köken) kaydı YAPMA,
+    // net hata ver (kapkara dosya üretmektense). getImageData taint'te throw eder -> canvas da yakalayamaz.
     try {
-      if (!stream.getVideoTracks || stream.getVideoTracks().length === 0) {
-        _rapor('error', msg.recId, 'Video henüz oynatılmıyor (akışı başlatıp tekrar deneyin).'); return;
-      }
-    } catch (e) {}
+      var _sw = Math.min(vw, 48) || 1, _sh = Math.min(vh, 48) || 1;
+      var _im = ctx.getImageData(0, 0, _sw, _sh).data;
+      var _tp = 0; for (var _i = 0; _i < _im.length; _i += 4) { _tp += _im[_i] + _im[_i + 1] + _im[_i + 2]; }
+      var _ort = _im.length ? (_tp / (_im.length / 4) / 3) : 0;
+      if (_ort < 3) { _rapor('error', msg.recId, 'Görüntü yakalanamıyor — içerik korumalı (DRM) olabilir ya da çizilmiyor.'); return; }
+    } catch (e) {
+      _rapor('error', msg.recId, 'Görüntü okunamıyor (içerik korumalı/çapraz-köken olabilir).'); return;
+    }
+
+    // Çizim döngüsü (kaydı besler); durdurmak için st.drawStop'a stop fonksiyonu koyulur (_temizle çağırır).
+    var _ciziyor = true, _raf = 0;
+    var _loop = function () { if (!_ciziyor) return; _ciz(); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
+    try { _raf = requestAnimationFrame(_loop); } catch (e) {}
+    st.drawStop = function () { _ciziyor = false; try { if (_raf) cancelAnimationFrame(_raf); } catch (e) {} };
+
+    var canvasStream = null;
+    try { canvasStream = canvas.captureStream(30); }
+    catch (e) { st.drawStop(); _rapor('error', msg.recId, 'Canvas yakalama başlatılamadı.'); return; }
+
+    // Birleşik akış: canvas görüntü + kaynak ses
+    var stream = new MediaStream();
+    try { canvasStream.getVideoTracks().forEach(function (t) { stream.addTrack(t); }); } catch (e) {}
+    try { if (srcStream) srcStream.getAudioTracks().forEach(function (t) { stream.addTrack(t); }); } catch (e) {}
+    if (!stream.getVideoTracks || stream.getVideoTracks().length === 0) { st.drawStop(); _rapor('error', msg.recId, 'Video track oluşturulamadı.'); return; }
 
     var mime = _mimeSec();
     var rec;
     try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); }
-    catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { _rapor('error', msg.recId, 'MediaRecorder açılamadı.'); return; } }
+    catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { st.drawStop(); _rapor('error', msg.recId, 'MediaRecorder açılamadı.'); return; } }
 
-    st.rec = rec; st.chunks = []; st.recId = msg.recId; st.stream = stream; st.mime = rec.mimeType || mime || 'video/webm';
+    st.rec = rec; st.chunks = []; st.recId = msg.recId; st.stream = stream; st.srcStream = srcStream; st.mime = rec.mimeType || mime || 'video/webm';
     rec.ondataavailable = function (ev) { try { if (ev.data && ev.data.size > 0) st.chunks.push(ev.data); } catch (e) {} };
     rec.onerror = function () { _rapor('error', msg.recId, 'Kayıt hatası (recorder).'); };
     rec.onstop = function () {
