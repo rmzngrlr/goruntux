@@ -4,7 +4,15 @@
   console.log("X-Rapor Helper inject.js MAIN world script initialized.");
 
   function tagTweets() {
-    const articles = document.querySelectorAll('article[data-testid="tweet"]:not([data-react-tagged])');
+    // [X TESTID GÖÇÜ 2026-12] article[data-testid="tweet"] -> 0 (X testid'yi KALDIRDI). Çıplak <article>'lar;
+    // yalnız status-linkli + NESTED olmayan (alıntı tweet'in iç article'ı hariç) -> widget.js:5618 ile AYNI desen.
+    // Eskiden ölü testid seçicisi 0 article buluyordu -> tagTweets erken return -> data-author-* HİÇ set edilmiyordu
+    // -> Rapor'matik taramasında yazar boş -> bölüm başlığı "@handle"a (küçük harf) düşüyordu. [[x-testid-kaldirma-gocu]]
+    const articles = Array.prototype.slice.call(
+      document.querySelectorAll('article:not([data-react-tagged])')
+    ).filter(function (a) {
+      return a.querySelector('a[href*="/status/"]') && !(a.parentElement && a.parentElement.closest('article'));
+    });
     if (articles.length === 0) return;
 
     articles.forEach(article => {

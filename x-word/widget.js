@@ -10183,23 +10183,32 @@
             } else {
                 accountName = article.getAttribute('data-author-name') || "";
                 username = article.getAttribute('data-author-username') || "";
+                // [X TESTID GÖÇÜ 2026-12] data-author-* yoksa (inject.js tagTweets henüz çalışmadıysa) testid'siz
+                // YEDEK: handle = taranan permalink'ten, görünen ad = a[href="/<handle>"] metni (@ ile başlamayan).
+                // Eski [data-testid="User-Name"] seçicisi X'te KALKTI -> 0 -> boş yazar. [[x-testid-kaldirma-gocu]]
                 if (!accountName || !username) {
-                    const userNameEl = article.querySelector('[data-testid="User-Name"]');
-                    if (userNameEl) {
-                        const spans = userNameEl.querySelectorAll('span');
-                        if (spans.length > 0) {
-                            accountName = spans[0].innerText;
-                        }
-                        for (let span of spans) {
-                            if (span.innerText.startsWith('@')) {
-                                username = span.innerText;
-                                break;
-                            }
+                    const _uh2 = (activeUrl.match(/(?:x|twitter)\.com\/([^/?#]+)\/status\//i) || [])[1] || "";
+                    if (!username && _uh2) username = _uh2;
+                    if (!accountName && _uh2) {
+                        const _pls2 = article.querySelectorAll('a[href="/' + _uh2 + '"]');
+                        for (let _p2 = 0; _p2 < _pls2.length; _p2++) {
+                            const _tt2 = (_pls2[_p2].textContent || '').trim();
+                            if (_tt2 && _tt2.charAt(0) !== '@') { accountName = _tt2; break; }
                         }
                     }
                 }
             }
-            
+
+            // [TIK/TARAMA AD FIX] Bölüm başlığı "Ad (@Kullanıcı)" olmalı. handle'ın DOĞRU büyük/küçük harfi taranan
+            // URL'de korunur (x.com/Ssejderha/...); inject.js data-author-username küçük harfe çevirir -> aynı handle
+            // ise URL yazımını tercih et ki başlık "@ssejderha" değil "@Ssejderha" çıksın.
+            {
+                const _urlHandle = (activeUrl.match(/(?:x|twitter)\.com\/([^/?#]+)\/status\//i) || [])[1] || "";
+                if (_urlHandle && username && username.replace(/^@+/, '').toLowerCase() === _urlHandle.toLowerCase()) {
+                    username = _urlHandle;
+                }
+            }
+
             if (username && !username.startsWith('@')) {
                 username = '@' + username;
             }
