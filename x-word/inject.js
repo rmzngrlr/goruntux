@@ -190,6 +190,22 @@
   // yanlislikla indirmez. Bulunamazsa (detay sayfasi: odakli ana tweet'in tarihi link OLMAYABILIR) ->
   // URL'nin /status/<id>'si, YALNIZ bu makalede alinti-disi bir <video> varsa (ana tweet'in kendi videosu).
   function _gxArticleMainId(a) {
+    // [X ROLE GÖÇÜ 2026-12] role="link" KALKTI -> alinti dislama (link.closest('[role="link"]')) coktu;
+    // article'in ILK /status/ linki ALINTININ oluyordu -> yanlis id -> _gxVideoMap iska -> buton yok.
+    // DETAY sayfasinda ODAKLI tweet id'si = URL id: article URL id'sine TEMIZ permalink iceriyorsa onu kullan
+    // (alintiyi guvenle atlar). Yol /status/ icermezse (feed/profil) devreye GIRMEZ -> sifir regresyon.
+    try {
+      var _dpm = location.pathname.match(/\/([^\/]+)\/status\/(\d+)/);
+      if (_dpm) {
+        var _uid = _dpm[2];
+        var _fl = a.querySelectorAll('a[href*="/status/' + _uid + '"]');
+        for (var _fi = 0; _fi < _fl.length; _fi++) {
+          var _fh = _fl[_fi].getAttribute('href') || '';
+          if (new RegExp('/status/' + _uid + '($|\\?|/(?!photo|video|analytics|quotes))').test(_fh))
+            return { id: _uid, user: (_dpm[1] && _dpm[1] !== 'i' && _dpm[1] !== 'web') ? _dpm[1] : '' };
+        }
+      }
+    } catch (e) {}
     try {
       var links = a.querySelectorAll('a[href*="/status/"]');
       for (var i = 0; i < links.length; i++) {

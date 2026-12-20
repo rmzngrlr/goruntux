@@ -4290,6 +4290,21 @@
     // ANA tweet id+user (alinti embed'ini [role="link"] ve photo/video/analytics ekleri HARIC). Detay
     // fallback: URL id, yalniz alinti-disi <video> varsa. (inject._gxArticleMainId'in widget kopyasi.)
     function _xXVidMainId(a) {
+        // [X ROLE GÖÇÜ 2026-12] role="link" KALKTI -> alinti dislama coktu; DETAY'da odakli tweet id'si = URL id.
+        // Article URL id'sine TEMIZ permalink iceriyorsa onu kullan (alintiyi atlar). Feed/profil YOL'unda /status/
+        // olmadigi icin oralara DOKUNMAZ. (inject._gxArticleMainId ile AYNI.) [[x-detay-indir-id-rol-gocu]]
+        try {
+            var _dpm = location.pathname.match(/\/([^\/]+)\/status\/(\d+)/);
+            if (_dpm) {
+                var _uid = _dpm[2];
+                var _fl = a.querySelectorAll('a[href*="/status/' + _uid + '"]');
+                for (var _fi = 0; _fi < _fl.length; _fi++) {
+                    var _fh = _fl[_fi].getAttribute('href') || '';
+                    if (new RegExp('/status/' + _uid + '($|\\?|/(?!photo|video|analytics|quotes))').test(_fh))
+                        return { id: _uid, user: (_dpm[1] && _dpm[1] !== 'i' && _dpm[1] !== 'web') ? _dpm[1] : '' };
+                }
+            }
+        } catch (e) {}
         try {
             var links = a.querySelectorAll('a[href*="/status/"]');
             for (var i = 0; i < links.length; i++) {
