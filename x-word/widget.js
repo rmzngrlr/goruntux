@@ -4383,6 +4383,13 @@
                         continue;
                     }
                     var btn = mevcut;
+                    if (!btn && mainId) {
+                        // [TITREME FIX] React kumeyi/article'i yeniden yazinca butonumuz kopuyor; her tick YENI klon =
+                        // detay sayfasi acilisinda kurul-kaldir titremesi. Ayni tweet id'si icin onceki node'u sakla ->
+                        // kopmussa (baska yerde degil: !isConnected) yeni klon YERINE AYNI node'u tekrar kullan (duz tasima).
+                        var _cb = window.__xXVidBtnCache && window.__xXVidBtnCache[mainId];
+                        if (_cb && !_cb.isConnected && _cb.classList && _cb.classList.contains('x-gx-xvid')) btn = _cb;
+                    }
                     if (!btn) {
                         // [KLON] Native ⋯ butonunu klonla -> boyut/hiza/hover X'in kendi siniflari (tik ile ayni silik gorunum).
                         var src = kume.querySelector('button[aria-haspopup="menu"]') || kume.querySelector('button');
@@ -4399,6 +4406,7 @@
                         btn.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); try { xXVideoIndirTikla(this); } catch (e) {} }, true);
                     }
                     btn.__gxMiss = 0;   // url var -> silme-teyit sayacini sifirla
+                    if (mainId) { window.__xXVidBtnCache = window.__xXVidBtnCache || {}; window.__xXVidBtnCache[mainId] = btn; }   // [TITREME FIX] node'u sakla -> React yeniden yaziminda ayni node tasinir (yeni klon yok = titreme yok)
                     // Guncel indirme verisi butonda (article React ile yenilense de buton tasir). Liste -> tek/menu.
                     btn.setAttribute('data-gx-vlist', list.join('\n'));
                     var _u = a.getAttribute('data-gx-video-user') || (bil && bil.user) || '';
@@ -4408,12 +4416,14 @@
                     // KONUM: kume FLEX ise gorsel sirayi CSS 'order' belirler (DOM sirasi onemsiz) -> order:-1 =>
                     // buton DAIMA en solda (tik/grok/⋯ default order 0). Yer yarisi YOK + gecikme YOK (HEMEN goster).
                     // Flex degilse (nadir): eski guvenli yol -> pozisyon kesinlesene kadar GIZLI bekle (yer yarisi gorunmesin).
-                    if (!btn.__gxPos) {
+                    // [TITREME FIX] reused (cache'ten) node __gxPos=1 ama KOPMUS olabilir (React kumeyi yeniden yazdi) ->
+                    // parentNode!==kume ise bloga yine gir, ayni node'u YENI kumeye tasi (pending tekrar EKLENMEZ -> gizle-goster flasi yok).
+                    if (!btn.__gxPos || btn.parentNode !== kume) {
                         var flex = false;
                         try { var _d = getComputedStyle(kume).display; flex = (_d === 'flex' || _d === 'inline-flex'); } catch (e) {}
                         if (flex) {
                             btn.style.order = '-1';
-                            if (!btn.parentNode) kume.insertBefore(btn, kume.firstChild);
+                            if (btn.parentNode !== kume) kume.insertBefore(btn, kume.firstChild);
                             btn.__gxPos = 1;   // order daima solda tutar -> hemen sabit
                         } else {
                             var tik = kume.querySelector('.x-gx-tik');
@@ -4425,7 +4435,7 @@
                                 if (kume.firstChild !== btn) kume.insertBefore(btn, kume.firstChild);
                                 btn.__gxPos = 1;   // tik gelmeyecek -> beklemeden sabitle
                             } else {
-                                if (!btn.parentNode) kume.insertBefore(btn, kume.firstChild);   // DOM'da (gizli) kalsin ki tekrar kurulmasin
+                                if (btn.parentNode !== kume) kume.insertBefore(btn, kume.firstChild);   // DOM'da (gizli) kalsin ki tekrar kurulmasin
                                 btn.__gxTry = (btn.__gxTry || 0) + 1;
                                 if (btn.__gxTry >= 12) btn.__gxPos = 1;   // emniyet: tik hic gelmezse yine de goster
                             }
