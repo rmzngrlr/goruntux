@@ -6919,6 +6919,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     if (_basladi || !window.XSavedReports) return;
                     _basladi = true;
                     window.XSavedReports.whenReady()
+                        .then(function () { try { xAcilisKokUzlastir(); } catch (e) {} })   // [AÇILIŞ KÖK] URL kök '/' ise bayat aktif klasörü render'dan ÖNCE temizle -> ana dizinden açılır (flash yok)
                         .then(function () { return renderSavedReports(); })
                         .then(function () { return xRaporRouterVeyaBagla(); })   // Faz 3: URL slug'ı varsa onu aç; yoksa Faz 2 uzlaştırma
                         .then(function () { try { if (typeof xForceTraySunucuSync === 'function') xForceTraySunucuSync(); if (typeof xForceTrayMi === 'function' && xForceTrayMi() && typeof xForceTraySeed === 'function') xForceTraySeed(); } catch (e) {} })   // [FORCE-TRAY] load-restore sonrası: sunucu senkronu (dedup gate) + baseline SEED (havuz dolduktan sonra; lazy-seed'in yakalamayı baz almasını önler)
@@ -7110,6 +7111,27 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 } catch (_) {}
             }, true);   // capture -> tarayıcıdan ÖNCE yakala
         } catch (e) {}
+        // [AÇILIŞ KÖK] Soğuk açılışta (PWA relaunch / yeni sekme — manifest start_url '/') URL kök '/' olurken
+        // localStorage'daki son aktif klasör, render'ı klasör görünümüne sokup URL kökte kalıyordu
+        // (görünüm=klasör, adres=ana dizin -> tutarsız; özellikle rapor AÇIK DEĞİLKEN router'ın no-op yolu
+        // xAktifRaporYenidenBagla boş-id -> return ile URL'yi de klasörü de uzlaştırmıyordu). URL tek doğruluk
+        // kaynağı: klasör-URL açıkken (varsayılan) '/' KESİNLİKLE ana dizin demek -> aktif klasörü temizle ki
+        // ana dizinden tam açılsın. İlk render'dan ÖNCE çağrılır -> klasör->kök flash'ı olmaz.
+        //  - Klasör-URL kapalıysa ('/' bir klasörü de temsil edebilir) DOKUNMA.
+        //  - Sekme-kapat=rapor-kapat opt-out'unda (x_sekme_kapat='0') soğuk açılış son raporu klasörüyle
+        //    yeniden açar -> klasörü KORU.
+        //  - F5/Ctrl+R zaten soft (xSoftYenile; bu boot kodu çalışmaz) -> olduğun yer korunur.
+        // Bayrak x_acilis_koke='0' -> eski davranış (son klasör görünümü korunur).
+        function xAcilisKokUzlastir() {
+            try {
+                if (localStorage.getItem('x_acilis_koke') === '0') return;
+                if (typeof xKlasorUrlAcikMi === 'function' && !xKlasorUrlAcikMi()) return;   // klasör-URL kapalı -> '/' klasör olabilir, dokunma
+                if ((window.location.pathname || '/') !== '/') return;                        // yalnız kök '/' (klasör URL'si '/<slug>')
+                if (localStorage.getItem('x_sekme_kapat') === '0') return;                     // opt-out: son rapor klasörüyle yeniden açılır -> koru
+                if (typeof xKlasorAktifYaz === 'function') xKlasorAktifYaz('');                // ana dizinden tam açıl
+            } catch (e) {}
+        }
+        window.xAcilisKokUzlastir = xAcilisKokUzlastir;
         // Faz 3: Sayfa yüklemede router. URL /<slug> ise O raporu aç (aktif id'yi geçersiz kılar);
         // slug yoksa (/) Faz 2 uzlaştırma + URL'i aktif rapora göre düzelt. Slug var ama rapor yoksa uyar + uzlaştır.
         async function xRaporRouterVeyaBagla() {
