@@ -18,7 +18,7 @@
   window.__cyCapKuruldu = true;
 
   var MAX_MS = 15 * 60 * 1000;         // RAM-korumalı tavan: 15 dk
-  var st = { rec: null, chunks: [], recId: null, stream: null, srcStream: null, drawStop: null, canvasEl: null, timer: null, mime: '' };
+  var st = { rec: null, chunks: [], recId: null, stream: null, srcStream: null, drawStop: null, canvasEl: null, timer: null, mime: '', seg: 1, ad: '' };
 
   function _log() {
     try { var a = Array.prototype.slice.call(arguments); a.unshift('[cy-cap]'); console.log.apply(console, a); } catch (e) {}
@@ -74,8 +74,8 @@
     try { if (st.srcStream) st.srcStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}   // kaynak (ses) akışı
     st.stream = null; st.srcStream = null;
   }
-  function _durdur() {
-    try { if (st.rec && st.rec.state !== 'inactive') st.rec.stop(); } catch (e) {}
+  function _durdur() {   // FINAL stop → onstop canvas/akış köprüsünü SÖKER + 'final' indir
+    try { if (st.rec && st.rec.state !== 'inactive') { st.rec.__final = true; st.rec.stop(); } } catch (e) {}
   }
   function _rapor(durum, recId, mesaj) {
     try { chrome.runtime.sendMessage({ action: 'cyCapStatus', durum: durum, recId: recId, mesaj: mesaj || '' }, function () { void chrome.runtime.lastError; }); } catch (e) {}
@@ -172,51 +172,79 @@
     try { if (srcStream) srcStream.getAudioTracks().forEach(function (t) { stream.addTrack(t); }); } catch (e) {}
     if (!stream.getVideoTracks || stream.getVideoTracks().length === 0) { st.drawStop(); _rapor('error', msg.recId, 'Video track oluşturulamadı.'); return; }
 
-    var mime = _mimeSec();
-    var rec;
-    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); }
-    catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { st.drawStop(); _rapor('error', msg.recId, 'MediaRecorder açılamadı.'); return; } }
-
-    st.rec = rec; st.chunks = []; st.recId = msg.recId; st.stream = stream; st.srcStream = srcStream; st.mime = rec.mimeType || mime || 'video/webm';
+    // Akış hazır → segment recorder'ını _recBaslat kurar (seg 1). KESİT'te _recBaslat TEKRAR çağrılır (sonraki segment).
+    st.stream = stream; st.srcStream = srcStream; st.recId = msg.recId; st.ad = msg.ad || ''; st.seg = 1;
+    st.mime = _mimeSec();   // tercih; gerçek mime _recBaslat'ta rec.mimeType'tan alınır
     try {
-      var _vt = stream.getVideoTracks()[0];
-      _log('tracks video=' + stream.getVideoTracks().length + ' audio=' + stream.getAudioTracks().length + ' mime=' + st.mime);
-      if (_vt) _log('vtrack readyState=' + _vt.readyState + ' muted=' + _vt.muted + ' enabled=' + _vt.enabled + ' settings=' + JSON.stringify(_vt.getSettings ? _vt.getSettings() : {}));
+      var _vt0 = stream.getVideoTracks()[0];
+      _log('tracks video=' + stream.getVideoTracks().length + ' audio=' + stream.getAudioTracks().length + ' mimeTercih=' + st.mime);
+      if (_vt0) _log('vtrack readyState=' + _vt0.readyState + ' muted=' + _vt0.muted + ' enabled=' + _vt0.enabled);
     } catch (e) {}
-    rec.ondataavailable = function (ev) { try { if (ev.data && ev.data.size > 0) st.chunks.push(ev.data); } catch (e) {} };
-    rec.onerror = function () { _rapor('error', msg.recId, 'Kayıt hatası (recorder).'); };
+    if (!_recBaslat()) { try { if (st.drawStop) st.drawStop(); } catch (e) {} return; }   // ilk segment açılamadı → çizimi durdur
+    _rapor('started', msg.recId, '');
+  }
+
+  // [KESİT] st.stream HAZIRKEN yeni bir SEGMENT recorder'ı oluştur + başlat. Her recorder KENDİ _chunks dizisini
+  // (closure) tutar → kesitte eski recorder'ın final flush'ı yeni recorder'ın chunk'larına KARIŞMAZ. onstop:
+  // rec.__final (durdur) ise canvas/akış köprüsünü SÖK + 'final' indir; değilse (kesit) köprü AYAKTA kalır (kayıt
+  // sürer) + parçayı indir. recId/ad oturum boyunca SABİT; seg artan (dosya adı segment'e göre). start(1000)=1sn chunk.
+  function _recBaslat() {
+    if (!st.stream) { _rapor('error', st.recId, 'Akış yok (iç hata).'); return false; }
+    var mime = st.mime || _mimeSec();
+    var rec;
+    try { rec = new MediaRecorder(st.stream, mime ? { mimeType: mime } : {}); }
+    catch (e) { try { rec = new MediaRecorder(st.stream); } catch (e2) { _rapor('error', st.recId, 'MediaRecorder açılamadı.'); return false; } }
+    st.rec = rec; st.mime = rec.mimeType || mime || 'video/webm';
+    var _chunks = [];                   // BU recorder'a özel (st.chunks paylaşımı → kesit yarışı YOK)
+    var _thisSeg = st.seg || 1;         // bu segment'in numarası (onstop async olsa da doğru kalır)
+    rec.ondataavailable = function (ev) { try { if (ev.data && ev.data.size > 0) _chunks.push(ev.data); } catch (e) {} };
+    rec.onerror = function () { _rapor(rec.__final ? 'error' : 'kesit-hata', st.recId, 'Kayıt hatası (recorder).'); };
     rec.onstop = function () {
+      var fin = !!rec.__final;          // bu stop FINAL (durdur) mi yoksa KESİT mi
       // ⚠ [DATA-URL VİRGÜL HATASI — kök neden] st.mime = 'video/mp4;codecs=avc1.640029,mp4a.40.2' (veya
       //   'video/webm;codecs=vp9,opus') İÇİNDE VİRGÜL var. Blob'u bu mime'la kurarsak readAsDataURL
       //   'data:video/mp4;codecs=avc1.640029,mp4a.40.2;base64,...' üretir; data-URL ayrıştırıcısı İLK virgülü
-      //   (codecs'teki) veri-ayıracı sanar -> virgülden sonrası base64 DEĞİL düz-metin olarak indirilir ->
-      //   dosya BOZUK iner (QuickTime+Chrome 0:00, "siyah"). ÇÖZÜM: konteyner mime'ından ;codecs kısmını AT;
-      //   temel tür (video/mp4 | video/webm) data-URL için yeterli, bayt içeriği zaten codec'i taşır.
+      //   (codecs'teki) veri-ayıracı sanar -> virgülden sonrası base64 DEĞİL düz-metin iner -> dosya BOZUK iner
+      //   (QuickTime+Chrome 0:00, "siyah"). ÇÖZÜM: konteyner mime'ından ;codecs kısmını AT; temel tür yeterli.
       var temizMime = String(st.mime || 'video/mp4').split(';')[0].trim() || 'video/mp4';
       var blob = null;
-      try { blob = new Blob(st.chunks, { type: temizMime }); } catch (e) {}
-      _log('onstop chunks=' + st.chunks.length + ' blobSize=' + (blob ? blob.size : 0) + ' mime=' + temizMime);
-      _temizle();
-      st.rec = null; st.chunks = [];
-      if (!blob || !blob.size) { _rapor('error', msg.recId, 'Boş kayıt (içerik yakalanamadı).'); return; }
+      try { blob = new Blob(_chunks, { type: temizMime }); } catch (e) {}
+      _chunks = [];
+      _log('onstop seg=' + _thisSeg + ' final=' + fin + ' blobSize=' + (blob ? blob.size : 0) + ' mime=' + temizMime);
+      if (fin) { _temizle(); st.rec = null; }   // FINAL: köprüyü sök (KESİT'te DOKUNMA → kayıt sürer)
+      if (!blob || !blob.size) { _rapor(fin ? 'error' : 'kesit-hata', st.recId, 'Boş kayıt (içerik yakalanamadı).'); return; }
       try {
         var fr = new FileReader();
         fr.onload = function () {
-          try { chrome.runtime.sendMessage({ action: 'cyCapData', recId: msg.recId, dataUrl: fr.result, mime: temizMime, ad: msg.ad || '' }, function () { void chrome.runtime.lastError; }); } catch (e) {}
+          try { chrome.runtime.sendMessage({ action: 'cyCapData', recId: st.recId, dataUrl: fr.result, mime: temizMime, ad: st.ad || '', seg: _thisSeg, final: fin }, function () { void chrome.runtime.lastError; }); } catch (e) {}
         };
-        fr.onerror = function () { _rapor('error', msg.recId, 'Dosya okunamadı.'); };
+        fr.onerror = function () { _rapor(fin ? 'error' : 'kesit-hata', st.recId, 'Dosya okunamadı.'); };
         fr.readAsDataURL(blob);
-      } catch (e) { _rapor('error', msg.recId, 'Dönüştürme hatası.'); }
+      } catch (e) { _rapor(fin ? 'error' : 'kesit-hata', st.recId, 'Dönüştürme hatası.'); }
     };
     try { rec.start(1000); }               // 1 sn'lik parçalar (moov/webm chunk)
-    catch (e) { _rapor('error', msg.recId, 'Kayıt başlatılamadı (' + (e && e.message ? e.message : '') + ')'); st.rec = null; return; }
-    st.timer = setTimeout(function () { _durdur(); }, MAX_MS);   // güvenlik tavanı
-    _rapor('started', msg.recId, '');
+    catch (e) { _rapor('error', st.recId, 'Kayıt başlatılamadı (' + (e && e.message ? e.message : '') + ')'); st.rec = null; return false; }
+    try { if (st.timer) clearTimeout(st.timer); } catch (e) {}
+    st.timer = setTimeout(function () { _durdur(); }, MAX_MS);   // RAM güvenlik tavanı (per-segment; aşılırsa FINAL stop)
+    return true;
+  }
+
+  // [KESİT] Ara-klip: mevcut segment'i KES (onstop indirir, köprüyü sökmez) + aynı st.stream'de SONRAKİ segmenti
+  // başlat. Kesme noktası = sonraki klibin başlangıcı; kayıt kesintisiz sürer. Arkada ayrı kayıt YOK (tek akış).
+  function _kesit() {
+    try {
+      if (!st.rec || st.rec.state === 'inactive' || !st.stream) return;
+      st.rec.__final = false;   // onstop: teardown YAPMA → parça indir, kayıt devam
+      st.rec.stop();            // segment N → onstop (kesit) indirir
+    } catch (e) { return; }
+    st.seg = (st.seg || 1) + 1; // sonraki segment numarası
+    _recBaslat();               // segment N+1 başlar (aynı akış; köprü ayakta)
   }
 
   chrome.runtime.onMessage.addListener(function (msg) {
     if (!msg || !msg.action) return;
     if (msg.action === 'cyCapStart') { _basla(msg); return; }
+    if (msg.action === 'cyCapCut') { if (!st.recId || st.recId === msg.recId) _kesit(); return; }   // [KESİT] indir + kesintisiz devam
     if (msg.action === 'cyCapStop') { if (!st.recId || st.recId === msg.recId) _durdur(); return; }
   });
 })();

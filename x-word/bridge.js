@@ -154,10 +154,12 @@ window.addEventListener("message", (event) => {
   }
   // [CY TEMİZ KAYIT] Canlı Yayın sayfası (meta[name=cy-kayit]) kayıt düğmesi -> SW'ye ilet (serverless klip).
   // Yalnız CY işaretli sayfada relay edilir; rastgele site eklentiyi tetikleyemesin.
-  if (event.data && (event.data.type === "CY_REC_START" || event.data.type === "CY_REC_STOP") && document.querySelector('meta[name="cy-kayit"]')) {
+  if (event.data && (event.data.type === "CY_REC_START" || event.data.type === "CY_REC_STOP" || event.data.type === "CY_CLIP_CUT") && document.querySelector('meta[name="cy-kayit"]')) {
     try {
       if (event.data.type === "CY_REC_START") {
         chrome.runtime.sendMessage({ action: "cyRecStart", recId: event.data.recId, mode: event.data.mode, videoId: event.data.videoId || "", url: event.data.url || "", ad: event.data.ad || "" }, () => { void chrome.runtime.lastError; });
+      } else if (event.data.type === "CY_CLIP_CUT") {
+        chrome.runtime.sendMessage({ action: "cyClipCut", recId: event.data.recId }, () => { void chrome.runtime.lastError; });   // [KESİT] mevcut parçayı indir + kayda kesintisiz devam
       } else {
         chrome.runtime.sendMessage({ action: "cyRecStop", recId: event.data.recId }, () => { void chrome.runtime.lastError; });
       }

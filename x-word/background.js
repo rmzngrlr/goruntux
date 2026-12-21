@@ -1875,6 +1875,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     try { sendResponse({ status: "ok" }); } catch (e) {}
     return false;
   }
+  // [KESİT] Kayıt sürerken ara-klip: mevcut parçayı indir + aynı akışta kesintisiz devam et (recId AYNI kalır).
+  if (message.action === "cyClipCut") {
+    var _cyRk = _cyRec[message.recId];
+    var _cyTidk = (_cyRk && _cyRk.tabId) || (sender && sender.tab && sender.tab.id);
+    if (_cyTidk) { try { chrome.tabs.sendMessage(_cyTidk, { action: "cyCapCut", recId: message.recId }, function () { void chrome.runtime.lastError; }); } catch (e) {} }
+    try { sendResponse({ status: "ok" }); } catch (e) {}
+    return false;
+  }
   // cy-capture.js'ten durum (started/error) -> CY sayfasına ilet.
   if (message.action === "cyCapStatus") {
     var _cyR2 = _cyRec[message.recId] || {};
@@ -1886,22 +1894,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     var _cyR3 = _cyRec[message.recId] || {};
     var _cyTid3 = _cyR3.tabId || (sender && sender.tab && sender.tab.id);
     var _cyUzanti = (/mp4/i.test(message.mime || "") ? ".mp4" : ".webm");   // mime'a göre uzantı (mp4 tercih edilir)
-    var _cyDosya = "Canlı Yayın Kayıtları/" + _cyDosyaAdi(message.ad || _cyR3.ad) + _cyUzanti;
+    // [KESİT] Çok-parçalı oturumda her segment ayrı iner (seg=1,2,...). Tek klip (hiç kesit yok = seg 1 + final)
+    // eski davranışı korur: SONEK YOK. Çok-parçada "-<seg>" soneki (örn. "... - 20261221-130100-2").
+    var _cySeg = message.seg || 1;
+    var _cyFinal = (message.final !== false);   // eski mesaj (final yok) -> true say -> sonek yok
+    var _cyCok = !(_cySeg === 1 && _cyFinal);
+    var _cyDosya = "Canlı Yayın Kayıtları/" + _cyDosyaAdi(message.ad || _cyR3.ad) + (_cyCok ? ("-" + _cySeg) : "") + _cyUzanti;
     if (!chrome.downloads || !chrome.downloads.download) {
       _cyDurumYolla(_cyTid3, message.recId, "error", "Eklenti indirme izni yok (güncelleme gerekli).");
-      delete _cyRec[message.recId];
+      if (_cyFinal) delete _cyRec[message.recId];
       return false;
     }
+    // [KESİT] final segment -> done/error (UI sıfırlanır); ara-kesit -> kesit/kesit-hata (UI kayıtta KALIR).
+    var _durumOk = _cyFinal ? "done" : "kesit";
+    var _durumErr = _cyFinal ? "error" : "kesit-hata";
     try {
       chrome.downloads.download({ url: message.dataUrl, filename: _cyDosya, saveAs: false }, function (id) {
         var err = chrome.runtime.lastError;
-        if (err || id == null) _cyDurumYolla(_cyTid3, message.recId, "error", "İndirilemedi: " + ((err && err.message) || "bilinmeyen"));
-        else _cyDurumYolla(_cyTid3, message.recId, "done", _cyDosya);
-        delete _cyRec[message.recId];
+        if (err || id == null) _cyDurumYolla(_cyTid3, message.recId, _durumErr, "İndirilemedi: " + ((err && err.message) || "bilinmeyen"));
+        else _cyDurumYolla(_cyTid3, message.recId, _durumOk, _cyDosya);
+        if (_cyFinal) delete _cyRec[message.recId];   // [KESİT] oturum sürüyorsa (final değil) _cyRec'i KORU -> sonraki segmentler tabId/ad'ı bulur
       });
     } catch (e) {
-      _cyDurumYolla(_cyTid3, message.recId, "error", "İndirme hatası.");
-      delete _cyRec[message.recId];
+      _cyDurumYolla(_cyTid3, message.recId, _durumErr, "İndirme hatası.");
+      if (_cyFinal) delete _cyRec[message.recId];
     }
     return false;
   }
