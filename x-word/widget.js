@@ -4440,7 +4440,22 @@
                                 if (btn.__gxTry >= 12) btn.__gxPos = 1;   // emniyet: tik hic gelmezse yine de goster
                             }
                         }
-                        if (btn.__gxPos) btn.classList.remove('x-gx-xvid-pending');   // yer kesin -> goster
+                        if (btn.__gxPos) {
+                            // [GIT-GEL FIX] Detay acilisinda X caret kumesini ~1 kez yeniden yazip butonu kopariyor ->
+                            // tek git-gel. Cozum: detayda butonu HEMEN gosterme; ~300ms "sessizlik" (yeniden kurulus/konum
+                            // olmadan) sonra TEK seferde goster. Her churn timer'i erteler -> olusum bitene dek GIZLI kalir
+                            // (kullanici git-gel gormez). Bir kez gosterildikten sonra tekrar GIZLEME (re-hide = flas) -> post
+                            // churn'de node-cache ayni node'u 1 karede geri koyar (gorsel bosluk ihmal edilir). Feed'de churn
+                            // yok + order:-1 aninda sabit -> HEMEN goster, gecikme olmasin.
+                            if (/\/status\/\d+/.test(location.pathname)) {
+                                if (btn.classList.contains('x-gx-xvid-pending')) {
+                                    clearTimeout(btn.__gxRevealT);
+                                    btn.__gxRevealT = setTimeout(function () { try { btn.classList.remove('x-gx-xvid-pending'); } catch (e) {} }, 300);
+                                }
+                            } else {
+                                btn.classList.remove('x-gx-xvid-pending');   // yer kesin -> goster
+                            }
+                        }
                     }
                 } catch (e) {}
             }
