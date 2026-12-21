@@ -4483,6 +4483,13 @@
                     try {
                         if (window.__xGxCaptureAktif || sched) return;
                         for (var i = 0; i < muts.length; i++) {
+                            // [GECIKME FIX] inject.js data-gx-vlist/data-gx-video yazinca ANINDA buton kur (600ms tag-tick +
+                            // 700/250ms tarama beklemeden). attributeFilter ile yalniz bu iki attribute tetikler -> ucuz.
+                            if (muts[i].type === 'attributes') {
+                                sched = true;
+                                requestAnimationFrame(function () { sched = false; try { xXVideoIndirButonKur(); } catch (e) {} });
+                                return;
+                            }
                             var rm = muts[i].removedNodes;
                             for (var j = 0; j < rm.length; j++) {
                                 var n = rm[j];
@@ -4496,7 +4503,7 @@
                         }
                     } catch (e) {}
                 });
-                window.__xXVidMo.observe(document.body, { subtree: true, childList: true });
+                window.__xXVidMo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-gx-vlist', 'data-gx-video'] });
             }
         } catch (e) {}
     }

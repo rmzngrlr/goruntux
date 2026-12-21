@@ -144,7 +144,7 @@
       for (var k in obj) { try { var v = obj[k]; if (v && typeof v === 'object') _gxHarvest(v, depth + 1, myId); } catch (e) {} }
     }
   }
-  function _gxTryParseText(text) { try { var j = JSON.parse(text); try { if (window.__gxStats) window.__gxStats.gqlParsed++; } catch (e2) {} _gxHarvest(j, 0, null); } catch (e) {} }
+  function _gxTryParseText(text) { try { var j = JSON.parse(text); try { if (window.__gxStats) window.__gxStats.gqlParsed++; } catch (e2) {} _gxHarvest(j, 0, null); _gxTagSoon(); } catch (e) {} }
   // fetch kancasi: yanit KLONLANIR (X'in kendi okumasina dokunmaz), orijinal promise aynen doner.
   try {
     var _origFetch = window.fetch;
@@ -176,7 +176,7 @@
           try {
             var u = xhr.__gxUrl || '';
             if (u.indexOf('/graphql/') >= 0 || u.indexOf('/i/api/') >= 0) {
-              if (xhr.responseType === 'json' && xhr.response) _gxHarvest(xhr.response, 0, null);
+              if (xhr.responseType === 'json' && xhr.response) { _gxHarvest(xhr.response, 0, null); _gxTagSoon(); }
               else if (xhr.responseType === '' || xhr.responseType === 'text') _gxTryParseText(xhr.responseText);
             }
           } catch (e) {}
@@ -255,6 +255,16 @@
           }
         } catch (e) {}
       }
+    } catch (e) {}
+  }
+  // [GECIKME FIX] Harvest sonrasi ANINDA etiketle (600ms tick bekleme). GraphQL yaniti gelir gelmez
+  // data-gx-video yazilir -> widget.js (attribute observer) butonu HEMEN kurar. Coalesce: en fazla bir
+  // bekleyen 0ms + bir 220ms pas (article parse'tan SONRA render olabilir -> ikinci pas yakalar). 600ms net kalir.
+  var _gxSoon0 = null, _gxSoon2 = null;
+  function _gxTagSoon() {
+    try {
+      if (!_gxSoon0) _gxSoon0 = setTimeout(function () { _gxSoon0 = null; try { _gxTagByMap(); } catch (e) {} }, 0);
+      if (!_gxSoon2) _gxSoon2 = setTimeout(function () { _gxSoon2 = null; try { _gxTagByMap(); } catch (e) {} }, 220);
     } catch (e) {}
   }
   setInterval(_gxTagByMap, 600);
