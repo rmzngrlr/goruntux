@@ -4449,8 +4449,10 @@
                             // yok + order:-1 aninda sabit -> HEMEN goster, gecikme olmasin.
                             if (/\/status\/\d+/.test(location.pathname)) {
                                 if (btn.classList.contains('x-gx-xvid-pending')) {
+                                    // Adaptif: her (yeniden)konumda timer ERTELENIR -> acilis churn'u reveal'den ONCE
+                                    // kalir (gizliyken olur, git-gel gorunmez). ~500ms sessizlik sonra TEK seferde goster.
                                     clearTimeout(btn.__gxRevealT);
-                                    btn.__gxRevealT = setTimeout(function () { try { btn.classList.remove('x-gx-xvid-pending'); } catch (e) {} }, 300);
+                                    btn.__gxRevealT = setTimeout(function () { try { btn.classList.remove('x-gx-xvid-pending'); } catch (e) {} }, 500);
                                 }
                             } else {
                                 btn.classList.remove('x-gx-xvid-pending');   // yer kesin -> goster
@@ -4498,31 +4500,32 @@
         // 250ms'de bir, sonra 700ms steady interval'e birak. Boylece buton gec gelmez; surekli yuk binmez.
         var _xvFast = 0;
         var _xvFi = setInterval(function () { _xvFast++; try { xXVideoIndirButonKur(); } catch (e) {} if (_xvFast >= 24) clearInterval(_xvFi); }, 250);
-        // [GIT-GEL FIX] X caret kumesini (Grok/⋯) hover'da React YENIDEN YAZIYOR -> butonumuz (veya onu saran kap)
-        // DOM'dan silinir; 700ms interval geri koyana kadar gorsel bosluk = git-gel. Cozum: butonumuz silinince
-        // ANINDA (rAF, bir sonraki frame) yeniden kur -> silinme ile geri gelme arasinda goz boslugu kalmaz.
+        // [GIT-GEL FIX] X caret kumesini (Grok/⋯) React YENIDEN YAZIYOR -> butonumuz silinir -> gorsel bosluk = git-gel.
+        // Cozum: butonumuz silinince / inject etiketleyince SENKRON (bu karede, PAINT'TEN ONCE) yeniden kur. React
+        // kumeyi ayni commit'te degistiriyorsa buton hic kaybolmadan geri gelir (ESKIDEN rAF bir SONRAKI frame'e
+        // erteliyordu -> arada bir kare bosluk boyanabiliyordu = acilista tek git-gel). sched: kendi insert'imizin
+        // tetikledigi observer cagrilarini bir sonraki frame'e kadar YUT (re-entrancy/dongu yok).
         try {
             if (window.MutationObserver) {
                 var sched = false;
+                var _xvSchedule = function () {
+                    if (sched) return;
+                    sched = true;
+                    try { xXVideoIndirButonKur(); } catch (e) {}                 // SENKRON re-insert (paint'ten once)
+                    requestAnimationFrame(function () { sched = false; });       // kendi mutasyonlarimiz absorbe olana dek guard acik
+                };
                 window.__xXVidMo = new MutationObserver(function (muts) {
                     try {
                         if (window.__xGxCaptureAktif || sched) return;
                         for (var i = 0; i < muts.length; i++) {
-                            // [GECIKME FIX] inject.js data-gx-vlist/data-gx-video yazinca ANINDA buton kur (600ms tag-tick +
-                            // 700/250ms tarama beklemeden). attributeFilter ile yalniz bu iki attribute tetikler -> ucuz.
-                            if (muts[i].type === 'attributes') {
-                                sched = true;
-                                requestAnimationFrame(function () { sched = false; try { xXVideoIndirButonKur(); } catch (e) {} });
-                                return;
-                            }
+                            // inject.js data-gx-vlist/data-gx-video yazinca ANINDA kur (attributeFilter -> yalniz bu ikisi).
+                            if (muts[i].type === 'attributes') { _xvSchedule(); return; }
                             var rm = muts[i].removedNodes;
                             for (var j = 0; j < rm.length; j++) {
                                 var n = rm[j];
                                 if (n && n.nodeType === 1 && n.classList &&
                                     (n.classList.contains('x-gx-xvid') || (n.querySelector && n.querySelector('.x-gx-xvid')))) {
-                                    sched = true;
-                                    requestAnimationFrame(function () { sched = false; try { xXVideoIndirButonKur(); } catch (e) {} });
-                                    return;
+                                    _xvSchedule(); return;
                                 }
                             }
                         }
