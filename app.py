@@ -1404,8 +1404,8 @@ def videox_sayfa():
         if u is not None and not u["is_admin"] and not _row_val(u, "p_vx", 0):
             return Response(_erisim_yok_sayfa(
                 "Bu sayfaya erişim izniniz yok.",
-                "VideoX'i kullanma yetkiniz bulunmuyor. Erişim için yöneticinizle iletişime geçebilirsiniz.",
-                "Erişim izni yok", "videox"
+                "VideoX'i kullanma yetkiniz bulunmuyor. Aşağıdaki butonla yöneticinizden erişim isteyebilirsiniz.",
+                "Erişim izni yok", "videox", "videox"
             ), mimetype="text/html", status=403)
     return _main_page(True)
 
