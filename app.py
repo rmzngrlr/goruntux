@@ -934,6 +934,7 @@ _AUTH_PUBLIC_TAM = {
     "/login", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/exists", "/api/auth/logout",
     "/api/auth/forgot/question", "/api/auth/forgot/reset",   # [GUVENLIK SORUSU] sifre kurtarma (public; security-set OTURUMLU -> public DEGIL)
     "/api/x-video", "/gizlilik",
+    "/api/extension/latest_version",   # [CY] eklenti son surumu — public+CORS; CY (capraz-origin) 3-durum gostergesi okur
     "/api/teshis/log",   # YALNIZ log YAZMA public; /teshis + data/clear admin-only (_auth_gate)
     "/sw.js", "/manifest.webmanifest", "/icon-512.png", "/favicon.ico",
 }
@@ -2837,6 +2838,15 @@ def upload_format():
         return response
     except Exception as e:
         return f"Hata oluştu: {str(e)}", 500
+
+@app.route('/api/extension/latest_version', methods=['GET'])
+def api_extension_latest_version():
+    # [CY 3-DURUM] Canli Yayin (capraz-origin) eklenti gostergesi bu uctan "en son surum"u ceker ve
+    # kurulu <html data-x-rapor-version> ile kiyaslar (GX pill'iyle BIRE BIR: esit=yesil, farkli=sari, yok=kirmizi).
+    # Public (auth YOK) + CORS * : surum degeri hassas degil, kimlik bilgisi tasimaz. Salt-okunur GET.
+    rr = jsonify({"ext_latest_version": EKLENTI_SURUMU, "app_build": UYGULAMA_SURUMU})
+    rr.headers["Access-Control-Allow-Origin"] = "*"
+    return rr
 
 @app.route('/api/extension/download_zip', methods=['GET'])
 def download_extension_zip():
