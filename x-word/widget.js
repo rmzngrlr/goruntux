@@ -4349,6 +4349,7 @@
             var iste = document.createElement('button'); iste.type = 'button'; iste.className = 'x-gx-izin-btn primary'; iste.textContent = 'Yöneticiden iste';
             // [CANLI] modali paylasimli duruma kaydet -> _gxIzinModalYansit sunucu kabul/reddini buna yansitir.
             var durum0 = _gxIzinDurum(app);
+            _GX_IZIN_JUSTSENT[app] = false;        // her acilis TEMIZ: eski optimistik bayrak (kapaliyken iptal edilmis talep) "iletildi" takmasin
             _GX_REQ_SON[app] = !!durum0.pending;   // acilis anindaki server req -> ilk yansitta spurious reconcile olmasin
             var modalObj = { app: app, iste: iste, p: p, pOrijinal: m.govde, sawPending: false, timer: null, __kapaniyor: false };
             _GX_IZIN_MODAL = modalObj;

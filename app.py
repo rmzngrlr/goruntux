@@ -1668,6 +1668,16 @@ def api_auth_me():
         "kvkk_onay": _row_kvkk(r),   # [KVKK] onaysiz sayfa yoklamasi panele yonlendirir (admin daima onayli)
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"]),
                   "goruntux": bool(_row_val(r, "p_gx", 1)) or bool(r["is_admin"])},  # [GX ERISIM] ANA izin (admin daima)
+        # [ERISIM TALEBI] Bekleyen izin talepleri (req_* epoch>0). Eklenti (SW getAuthState -> widget izin modali)
+        # OKUR -> kabul/reddi ANINDA yansitir. Admin -> hepsi False. Panel izin VERINCE req_'i temizler -> kabulde
+        # perms.* true + req.* false; admin IPTAL -> req.* false (izin yok) -> modal "Yeniden iste". Dev SQLite'ta
+        # kolon yoksa _row_val 0 (sifir risk). ⚠/me KENDI out dict'ini kurar (_auth_user_dict DEGIL) -> req BURAYA.
+        "req": ({"ext": False, "download": False, "videox": False, "xvid": False} if bool(r["is_admin"]) else {
+            "ext": bool(int(_row_val(r, "req_ext", 0) or 0)),
+            "download": bool(int(_row_val(r, "req_download", 0) or 0)),
+            "videox": bool(int(_row_val(r, "req_videox", 0) or 0)),
+            "xvid": bool(int(_row_val(r, "req_xvid", 0) or 0)),
+        }),
         "cokProgram": _cok_program(r),   # [PANEL BUTONU] pill canli: >=2 program -> panel kisayolu goster
         "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
         "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
