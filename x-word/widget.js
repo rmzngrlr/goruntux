@@ -824,16 +824,24 @@
                     #x-downloader-widget { display: none !important; }
                     /* [ANINDA IZIN — reload'suz, @git-gel fix] Monitor izin degisince <html>'e sinif koyar;
                        izin kalkinca ilgili yuzeyler SILINMEDEN CSS ile aninda gizlenir -> SAYFA/TWEETLER YENILENMEZ.
-                       x-gx-yetkisiz: eklenti izni yok VEYA hesap KILITLI -> nav + gonderi-basi "+" + indir
+                       x-gx-yetkisiz: GIRIS YOK VEYA hesap KILITLI -> nav + gonderi-basi "+" + indir
                        + X tweet tik ikonu (.x-gx-tik) + alttaki secim cubugu (#x-gx-tik-bar) hepsi gizli.
-                       x-gx-dl-yok: indirme izni yok -> indir butonu GIZLENMEZ, SILIK kalir (tik -> izin modali:
-                       "Yoneticiden iste"). Boylece ozellik gorunur ama pasif. (videox sunucu-zorlamali.) */
+                       x-gx-silik: giris var + kilitsiz + guncel AMA eklenti izni YOK -> ayni yuzeyler GIZLENMEZ,
+                       SILIK gorunur; tik indirme/yakalama/panel YERINE izin modali acar (global kesici _gxSilikKesiciKur).
+                       Boylece "butonlar var ama pasif". (Eski: ext-yok = yetkisiz = gizli; artik = silik.)
+                       x-gx-dl-yok: ext VAR ama indirme izni yok -> yalniz indir butonu silik (tik -> download modali). */
                     html.x-gx-yetkisiz #x-gx-nav-host,
                     html.x-gx-yetkisiz .x-gx-ssbtn,
                     html.x-gx-yetkisiz .x-gx-xvid,
                     html.x-gx-yetkisiz .x-gx-rapor-btn,
                     html.x-gx-yetkisiz .x-gx-tik,
                     html.x-gx-yetkisiz #x-gx-tik-bar { display: none !important; }
+                    html.x-gx-silik #x-gx-nav-host,
+                    html.x-gx-silik .x-gx-ssbtn,
+                    html.x-gx-silik .x-gx-xvid,
+                    html.x-gx-silik .x-gx-rapor-btn,
+                    html.x-gx-silik .x-gx-tik,
+                    html.x-gx-silik #x-gx-tik-bar { opacity: .4 !important; }
                     /* x-gx-eski: eklenti GUNCEL DEGIL -> yesil YUZEYLERI gizle AMA navbar butonu (#x-gx-nav-host) KALIR
                        -> mavi "Guncelle" durumuna gecer (xNavYansit .outdated). Nav ici yesil "+" (.x-gx-ssbtn) yine gizli. */
                     html.x-gx-eski .x-gx-ssbtn,
@@ -1102,20 +1110,29 @@
                 window.__gxAuth = a || null;   // per-tik/alt-izin kontrolleri bunu okur
                 var gateAcik = !(a && a.gateAcik === false);
                 var perms = (a && a.perms) || {};
-                var kilitli = !!(a && a.loggedIn && a.locked);   // [KILIT] giris VAR ama hesap admin tarafindan kilitli
-                var izinli = !gateAcik ? true : !!(a && a.loggedIn && perms.extension && !kilitli);
+                var girisli = !!(a && a.loggedIn);
+                var kilitli = !!(girisli && a.locked);   // [KILIT] giris VAR ama hesap admin tarafindan kilitli
+                var izinli = !gateAcik ? true : !!(girisli && perms.extension && !kilitli);   // GERCEK eylem izni (ext)
                 // [GUNCEL] Eklenti GUNCEL DEGIL (SW: yerel damga != sunucu ext_latest_version). Yalniz girisli+kilitsiz
                 // kullanicida anlam tasir (yoksa zaten yuzey yok); yesil yuzeyleri gizle + mavi "Guncelle" karti goster.
-                var eski = !!(gateAcik && a && a.loggedIn && !kilitli && a.outdated);
-                window.__gxYetkili = izinli;
+                var eski = !!(gateAcik && girisli && !kilitli && a.outdated);
+                // [SILIK] Giris VAR + gate acik + kilitsiz + guncel AMA eklenti izni YOK -> yuzeyler GIZLENMEZ, SILIK
+                // gorunur (global kesici tiklamayi izin modaline cevirir). "Butonlar var ama pasif."
+                var silik = !!(gateAcik && girisli && !kilitli && !eski && !perms.extension);
+                // Gorunur (nav+yuzeyler olussun/kalsin): gercek izin VEYA silik. (gate kapali -> daima.)
+                var gorunur = !gateAcik ? true : (izinli || silik);
+                window.__gxYetkili = gorunur ? true : false;   // nav poller: false -> nav'i kaldir (giris-yok / kilit)
                 window.__gxKilitli = kilitli;   // diger kontroller okuyabilir
                 window.__gxEski = eski;
-                // [ANINDA IZIN — reload'suz] Yuzeyleri <html> sinifi+CSS ile aninda gizle/goster: SAYFA/TWEETLER YENILENMEZ.
-                // eklenti yoksa her sey gizli; eklenti var+indirme yoksa yalniz indir butonu gizli. (videox: sunucu-zorlamali + panel butonu.)
-                // KILIT -> izinli=false (tum yuzeyler gizli) + gorunur "Hesap kilitli" bildirimi. ESKI -> yesiller gizli + mavi "Guncelle".
+                window.__gxSilik = silik;          // [SILIK] global tiklama-kesici bunu okur
+                window.__gxGercekIzin = izinli;    // gercek eylem izni (ileride kullanilabilir)
+                // [ANINDA IZIN — reload'suz] Yuzeyleri <html> sinifi+CSS ile aninda gizle/goster/silik: SAYFA YENILENMEZ.
+                // GIRIS-YOK/KILIT -> yetkisiz (gizli). EXT-YOK -> silik (gorunur ama pasif). EXT-VAR+indirme-yok -> dl-yok.
+                // ESKI -> yesiller gizli + mavi "Guncelle". (videox: sunucu-zorlamali + alt-izin kendi init'inde.)
                 try {
                     var de = document.documentElement;
-                    de.classList.toggle("x-gx-yetkisiz", !izinli);
+                    de.classList.toggle("x-gx-yetkisiz", !gorunur);   // yalniz GIZLE: giris-yok / kilit
+                    de.classList.toggle("x-gx-silik", silik);          // eklenti izni yok -> silik (gorunur ama pasif)
                     de.classList.toggle("x-gx-dl-yok", !!(gateAcik && izinli && !eski && !perms.download));
                     de.classList.toggle("x-gx-kilitli", kilitli);
                     de.classList.toggle("x-gx-eski", eski);
@@ -1126,9 +1143,11 @@
                 // [GUNCELLEME BILDIRIMI] eski -> yuzen kart YOK; navbardaki buton MAVI "Guncelle"ye doner (xNavYansit
                 // window.__gxEski okur). Nav'i ANINDA tazele (poller'i bekleme).
                 try { if (typeof xNavYansit === 'function') xNavYansit(); } catch (e) {}
-                // Ozellikler ILK izinde bir kez baslar; sonra interval'ler surekli calisir, gorunurluk SADECE CSS ile yonetilir.
-                // Boylece eklenti/indirme toggle'i aninda yansir (buton silinip-eklenmez -> flash/git-gel yok).
-                if (izinli && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
+                // Ozellikler ILK GORUNUR olunca bir kez baslar (gercek izin VEYA silik): butonlar olusur; silik'te tiklamalar
+                // kesilir. Sonra interval'ler surekli calisir, gorunurluk SADECE CSS ile yonetilir (flash/git-gel yok).
+                if (gorunur && !window.__gxFeaturesBasladi) { window.__gxFeaturesBasladi = true; _gxKilitKaldir(); _gxOzellikleriBaslat(); }
+                // [SILIK] Global tiklama-kesici (tek sefer kurulur; silik modda bizim butonlara tik -> izin modali).
+                try { _gxSilikKesiciKur(); } catch (e) {}
             };
             var _gxKapiSor = function (zorla) {
                 try {
@@ -4292,6 +4311,25 @@
             (document.body || document.documentElement).appendChild(ov);
         } catch (e) {}
     }
+    // [SILIK KESICI] Eklenti izni YOKken (window.__gxSilik) yuzeyler silik gorunur ama PASIF: document-capture
+    // click dinleyicisi, bizim butonlarimiza (nav/+/indir/rapor/tik/secim-cubugu) tiklamayi KESER (indirme/yakalama/
+    // panel YERINE izin modali). Capture fazi -> butonun kendi handler'indan ONCE calisir (stopImmediatePropagation).
+    // Alt-izinli (videox) butonlar silik modda zaten olusmaz; webshot ext'ten bagimsiz -> kapsam disi. Tek sefer kurulur.
+    function _gxSilikKesiciKur() {
+        if (window.__gxSilikKesiciKuruldu) return;
+        window.__gxSilikKesiciKuruldu = true;
+        try {
+            document.addEventListener('click', function (ev) {
+                try {
+                    if (!window.__gxSilik) return;
+                    var t = ev.target; if (!t || !t.closest) return;
+                    if (!t.closest('#x-gx-nav-host, .x-gx-ssbtn, .x-gx-xvid, .x-gx-rapor-btn, .x-gx-tik, #x-gx-tik-bar')) return;
+                    ev.preventDefault(); ev.stopImmediatePropagation();
+                    try { xGxIzinModal('ext'); } catch (e) {}
+                } catch (e) {}
+            }, true);
+        } catch (e) {}
+    }
     // Tek video indir (background 'videoIndir'). silent=true -> kendi bildirimini bastir (Tumu toplu bildirir).
     function _xXVidDownload(url, ad, silent) {
         try {
@@ -4535,6 +4573,8 @@
     }
     function xXVideoIndirTikla(btn) {
         try {
+            // [SILIK] Savunma-derinligi: eklenti izni yok -> global kesici zaten durdurur; yine de burada da ext modali.
+            if (window.__gxSilik) { try { xGxIzinModal('ext'); } catch (e) {} return; }
             // [IZIN SILIK] Indirme izni yok -> buton silik; tik indirme YAPMAZ, modalda uyari + "Yoneticiden iste".
             if (document.documentElement.classList.contains('x-gx-dl-yok')) { try { xGxIzinModal('download'); } catch (e) {} return; }
             if (btn.__busy) return;
