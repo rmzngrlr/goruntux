@@ -1292,6 +1292,22 @@ try { _gxAuthCek(); } catch (e) {}
 try { setInterval(function () { try { _gxAuthCek(); } catch (e) {} }, 60000); } catch (e) {}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === "gxTalep") {
+    // [ERISIM TALEBI] Silik buton (izin yok) tiklaninca icerik-script buradan panele talep yollar. x.com'dan
+    // panele DOGRUDAN fetch CORS'a takilir; SW (host_permissions <all_urls>) credentials ile gecer -> SSO cookie
+    // (.rgmedya.tr, SameSite=None) gider. app: 'download'|'ext'|'videox'|... Panel zaten-verilmis/admin -> ok:true.
+    const app = (message.app || "").toString();
+    fetch("https://panel.rgmedya.tr/api/auth/talep", {
+      method: "POST", credentials: "include", cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ app: app })
+    })
+      .then((r) => (r && r.ok ? r.json() : null))
+      .then((j) => { try { sendResponse({ ok: !!(j && j.ok) }); } catch (e) {} })
+      .catch(() => { try { sendResponse({ ok: false }); } catch (e) {} });
+    return true;   // async sendResponse
+  }
+
   if (message.action === "forcePollJobs") {
     // Panelden gelen dürtme. SW uykudan uyanmış veya yoklama döngüsü ölmüş olabilir;
     // bu yüzden SADECE bir kez yoklamak yetmiyor — F5'in yaptığı gibi 2 sn'lik yoklama

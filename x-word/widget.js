@@ -826,7 +826,8 @@
                        izin kalkinca ilgili yuzeyler SILINMEDEN CSS ile aninda gizlenir -> SAYFA/TWEETLER YENILENMEZ.
                        x-gx-yetkisiz: eklenti izni yok VEYA hesap KILITLI -> nav + gonderi-basi "+" + indir
                        + X tweet tik ikonu (.x-gx-tik) + alttaki secim cubugu (#x-gx-tik-bar) hepsi gizli.
-                       x-gx-dl-yok: indirme izni yok -> yalniz indir butonu gizli. (videox sunucu-zorlamali.) */
+                       x-gx-dl-yok: indirme izni yok -> indir butonu GIZLENMEZ, SILIK kalir (tik -> izin modali:
+                       "Yoneticiden iste"). Boylece ozellik gorunur ama pasif. (videox sunucu-zorlamali.) */
                     html.x-gx-yetkisiz #x-gx-nav-host,
                     html.x-gx-yetkisiz .x-gx-ssbtn,
                     html.x-gx-yetkisiz .x-gx-xvid,
@@ -840,7 +841,7 @@
                     html.x-gx-eski .x-gx-rapor-btn,
                     html.x-gx-eski .x-gx-tik,
                     html.x-gx-eski #x-gx-tik-bar { display: none !important; }
-                    html.x-gx-dl-yok .x-gx-xvid { display: none !important; }
+                    html.x-gx-dl-yok .x-gx-xvid { opacity: .4 !important; }
                     /* [ANINDA FOTO KAPISI — flash fix 12 Ara] X foto/video/media/analytics alt-sayfasi (lightbox)
                        acilinca yuzen butonlarimiz (body-fixed nav overlay + tik-bar) lightbox'in USTUNDE bir an
                        gorunuyordu (poll gecikmesi) ve kapaninca gec geri geliyordu. xFotoKapiBaslat URL-only sinifi
@@ -4222,6 +4223,75 @@
             n.__t = setTimeout(function () { try { n.classList.remove('x-gx-xvid-notice-show'); } catch (e) {} }, (type === 'err') ? 1800 : 1000);
         } catch (e) {}
     }
+    // [IZIN MODALI] Toggle KAPALI (silik buton) tiklaninca cikar: uyari + "Yoneticiden iste". Talep panele
+    // SW uzerinden gider (background 'gxTalep' -> panel.rgmedya.tr/api/auth/talep; SSO cookie .rgmedya.tr ortak).
+    // Yeniden kullanilabilir (app: 'download' | 'ext' | ...). Koyu kart + backdrop -> X light/dark'ta da okunur.
+    function xGxIzinModalStil() {
+        if (document.getElementById('x-gx-izin-modal-style')) return;
+        var s = document.createElement('style'); s.id = 'x-gx-izin-modal-style';
+        s.textContent = [
+            '#x-gx-izin-ov{ position:fixed; inset:0; z-index:2147483640; background:rgba(0,0,0,.6);',
+            '  display:flex; align-items:center; justify-content:center; padding:20px;',
+            '  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }',
+            '#x-gx-izin-card{ width:min(420px,92vw); box-sizing:border-box; background:#15202b; color:#e7e9ea;',
+            '  border:1px solid #38444d; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,.6); padding:22px 22px 18px; }',
+            '#x-gx-izin-card .x-gx-izin-ikon{ width:44px; height:44px; border-radius:50%; display:flex; align-items:center;',
+            '  justify-content:center; background:rgba(240,180,0,.16); margin:0 0 14px; }',
+            '#x-gx-izin-card .x-gx-izin-ikon svg{ width:24px; height:24px; stroke:#f0b400; fill:none; }',
+            '#x-gx-izin-card h3{ margin:0 0 8px; font-size:18px; font-weight:800; color:#fff; }',
+            '#x-gx-izin-card p{ margin:0 0 18px; font-size:14px; line-height:1.55; color:#aab8c2; }',
+            '#x-gx-izin-card .x-gx-izin-aksiyon{ display:flex; gap:9px; justify-content:flex-end; align-items:center; flex-wrap:wrap; }',
+            '.x-gx-izin-btn{ font-family:inherit; font-size:14px; font-weight:700; padding:10px 18px; border-radius:9999px;',
+            '  cursor:pointer; border:1px solid transparent; transition:filter .15s ease, background .15s ease; }',
+            '.x-gx-izin-btn.primary{ background:#1d9bf0; color:#fff; }',
+            '.x-gx-izin-btn.primary:hover{ filter:brightness(1.07); }',
+            '.x-gx-izin-btn.primary:disabled{ opacity:.7; cursor:default; }',
+            '.x-gx-izin-btn.primary.iletildi, .x-gx-izin-btn.primary.iletildi:disabled{ background:rgba(0,186,124,.2);',
+            '  border-color:rgba(0,186,124,.55); color:#2fcf93; opacity:1; cursor:default; }',
+            '.x-gx-izin-btn.ghost{ background:transparent; color:#8899a6; border-color:#38444d; }',
+            '.x-gx-izin-btn.ghost:hover{ background:rgba(255,255,255,.06); }'
+        ].join('');
+        (document.head || document.documentElement).appendChild(s);
+    }
+    var X_GX_IZIN_METIN = {
+        download: { baslik: 'Video indirme izniniz yok', govde: 'X videolarını indirebilmek için yöneticinizden indirme iznini açmasını isteyin. İzin verilince indirme düğmesi etkinleşir.' },
+        ext: { baslik: 'GörüntüX eklenti izniniz yok', govde: 'Eklenti özelliklerini kullanabilmek için yöneticinizden eklenti iznini açmasını isteyin.' }
+    };
+    function xGxIzinModal(app) {
+        try {
+            xGxIzinModalStil();
+            var eski = document.getElementById('x-gx-izin-ov'); if (eski) { try { eski.remove(); } catch (e) {} }
+            var m = X_GX_IZIN_METIN[app] || X_GX_IZIN_METIN.download;
+            var ov = document.createElement('div'); ov.id = 'x-gx-izin-ov';
+            var card = document.createElement('div'); card.id = 'x-gx-izin-card';
+            var ikon = document.createElement('div'); ikon.className = 'x-gx-izin-ikon';
+            ikon.innerHTML = '<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg>';
+            var h = document.createElement('h3'); h.textContent = m.baslik;
+            var p = document.createElement('p'); p.textContent = m.govde;
+            var aks = document.createElement('div'); aks.className = 'x-gx-izin-aksiyon';
+            var kapat = document.createElement('button'); kapat.type = 'button'; kapat.className = 'x-gx-izin-btn ghost'; kapat.textContent = 'Kapat';
+            var iste = document.createElement('button'); iste.type = 'button'; iste.className = 'x-gx-izin-btn primary'; iste.textContent = 'Yöneticiden iste';
+            function kapatModal() { try { ov.remove(); } catch (e) {} }
+            kapat.addEventListener('click', kapatModal);
+            ov.addEventListener('click', function (ev) { if (ev.target === ov) kapatModal(); });
+            iste.addEventListener('click', function () {
+                iste.disabled = true;
+                try {
+                    chrome.runtime.sendMessage({ action: 'gxTalep', app: app }, function (res) {
+                        try {
+                            var le = chrome.runtime.lastError;
+                            if (!le && res && res.ok) { iste.textContent = 'Talebiniz iletildi \u2713'; iste.classList.add('iletildi'); }
+                            else { iste.disabled = false; iste.textContent = 'Tekrar dene'; }
+                        } catch (e) { iste.disabled = false; }
+                    });
+                } catch (e) { iste.disabled = false; }
+            });
+            aks.appendChild(kapat); aks.appendChild(iste);
+            card.appendChild(ikon); card.appendChild(h); card.appendChild(p); card.appendChild(aks);
+            ov.appendChild(card);
+            (document.body || document.documentElement).appendChild(ov);
+        } catch (e) {}
+    }
     // Tek video indir (background 'videoIndir'). silent=true -> kendi bildirimini bastir (Tumu toplu bildirir).
     function _xXVidDownload(url, ad, silent) {
         try {
@@ -4465,6 +4535,8 @@
     }
     function xXVideoIndirTikla(btn) {
         try {
+            // [IZIN SILIK] Indirme izni yok -> buton silik; tik indirme YAPMAZ, modalda uyari + "Yoneticiden iste".
+            if (document.documentElement.classList.contains('x-gx-dl-yok')) { try { xGxIzinModal('download'); } catch (e) {} return; }
             if (btn.__busy) return;
             var list = (btn.getAttribute('data-gx-vlist') || '').split('\n').filter(Boolean);
             if (!list.length) { var u = btn.getAttribute('data-gx-url'); if (u) list = [u]; }   // back-compat
