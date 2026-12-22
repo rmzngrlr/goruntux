@@ -1236,6 +1236,7 @@ function _gxAuthCek(cb) {
             loggedIn: !!d.loggedIn,
             locked: !!d.locked,   // [KILIT] hesap admin tarafindan kilitli mi -> tum eklenti yuzeyleri kapanir
             perms: (d.perms || { extension: false, download: false, videox: false }),
+            req: (d.req || {}),   // [ERISIM TALEBI] bekleyen izin talepleri (req_*) -> widget izin modali kabul/reddi aninda yansitir
             stamp: d.ext_latest_version || "",
             ts: Date.now()
           };
@@ -1243,13 +1244,13 @@ function _gxAuthCek(cb) {
           // Giris varsa kurulu surumu bildir (panel acilmasini BEKLEMEDEN admin panele dussun).
           if (d.loggedIn) { try { _gxEklentiSurumBildir(origin); } catch (e) {} }
         } else if (!_gxAuth) {
-          _gxAuth = { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
+          _gxAuth = { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, req: {}, stamp: "", ts: Date.now() };
         }
         if (cb) cb(_gxAuth);
       })
       .catch(() => {
         // Sunucuya ulasilamadi: onceki cache'i KORU (yoksa guvenli varsayilan = kilitli).
-        if (!_gxAuth) _gxAuth = { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, stamp: "", ts: Date.now() };
+        if (!_gxAuth) _gxAuth = { loggedIn: false, locked: false, perms: { extension: false, download: false, videox: false }, req: {}, stamp: "", ts: Date.now() };
         if (cb) cb(_gxAuth);
       });
   });

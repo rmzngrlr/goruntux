@@ -500,6 +500,15 @@ def _auth_user_dict(row):
         "username": row["username"], "is_admin": bool(row["is_admin"]),
         "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"]),
                   "goruntux": bool(_row_val(row, "p_gx", 1))},
+        # [ERISIM TALEBI] Bekleyen izin talepleri (req_* epoch>0). Panel yazar; GX OKUR -> eklenti izin modali
+        # (widget.js) kabul/reddi ANINDA yansitir. Admin -> hepsi False (talep anlamsiz). Panel izin VERINCE req_'i
+        # temizler -> kabulde perms.* true + req.* false. Dev SQLite'ta kolon yoksa _row_val 0 doner (sifir risk).
+        "req": ({"ext": False, "download": False, "videox": False, "xvid": False} if row["is_admin"] else {
+            "ext": bool(int(_row_val(row, "req_ext", 0) or 0)),
+            "download": bool(int(_row_val(row, "req_download", 0) or 0)),
+            "videox": bool(int(_row_val(row, "req_videox", 0) or 0)),
+            "xvid": bool(int(_row_val(row, "req_xvid", 0) or 0)),
+        }),
         "cokProgram": _cok_program(row),   # [PANEL BUTONU] pill: >=2 program -> panel.rgmedya.tr kisayolu
         "locked": _row_locked(row),
         "approved": _row_approved(row),   # [ONAY] admin listesi: yeni kayit onay bekliyor mu

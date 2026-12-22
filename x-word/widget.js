@@ -1126,6 +1126,8 @@
                 window.__gxEski = eski;
                 window.__gxSilik = silik;          // [SILIK] global tiklama-kesici bunu okur
                 window.__gxGercekIzin = izinli;    // gercek eylem izni (ileride kullanilabilir)
+                window.__gxReq = (a && a.req) || {};   // [ERISIM TALEBI] bekleyen izin talepleri (req_*) -> izin modali kabul/reddi aninda yansitir
+                try { if (typeof _gxIzinModalYansit === 'function') _gxIzinModalYansit(); } catch (e) {}   // acik izin modali varsa sunucu durumunu yansit
                 // [ANINDA IZIN — reload'suz] Yuzeyleri <html> sinifi+CSS ile aninda gizle/goster/silik: SAYFA YENILENMEZ.
                 // GIRIS-YOK/KILIT -> yetkisiz (gizli). EXT-YOK -> silik (gorunur ama pasif). EXT-VAR+indirme-yok -> dl-yok.
                 // ESKI -> yesiller gizli + mavi "Guncelle". (videox: sunucu-zorlamali + alt-izin kendi init'inde.)
@@ -1159,6 +1161,7 @@
                     });
                 } catch (e) {}
             };
+            try { window.__gxKapiSor = _gxKapiSor; } catch (e) {}   // [ERISIM TALEBI] izin modali acikken hizli tazeleme icin disa ac
             _gxKapiSor(false);
             if (!window.__gxYetkiMon) {
                 window.__gxYetkiMon = setInterval(function () { _gxKapiSor(true); }, 10000);   // ~10sn: admin izin degisikligi hizli yansisin
@@ -4242,9 +4245,62 @@
             n.__t = setTimeout(function () { try { n.classList.remove('x-gx-xvid-notice-show'); } catch (e) {} }, (type === 'err') ? 1800 : 1000);
         } catch (e) {}
     }
+    // [IZIN MODALI — CANLI] Acik izin modalini sunucu durumuna gore guncelleyen paylasimli durum. Modal app'i
+    // 'download' | 'ext' | 'videox'. Kabul (perms.*) -> yesil "Izin verildi" + ~1.5sn sonra kapanir; ret/iptal
+    // (req_* panelde temizlendi, izin yok) -> buton "Yeniden iste"ye doner + "reddedildi" notu. CY kayitTalep
+    // deseniyle AYNI: _GX_IZIN_JUSTSENT optimistik (POST sonrasi), server req degisince birakilir.
+    var _GX_IZIN_MODAL = null;      // { app, iste, p, pOrijinal, sawPending, timer } acik modal (yoksa null)
+    var _GX_IZIN_JUSTSENT = {};     // app -> optimistik "iletildi" (gxTalep POST ok; server req teyit/degisince birakilir)
+    var _GX_REQ_SON = {};           // app -> son gorulen server req (justSent reconcile tetikleyicisi)
+    // app -> { granted, pending } (sunucu otoritesi; window.__gxAuth.perms + window.__gxReq'ten).
+    function _gxIzinDurum(app) {
+        var a = window.__gxAuth || {}; var p = a.perms || {}; var req = window.__gxReq || {};
+        if (app === 'download') return { granted: !!p.download, pending: !!req.download, reqKey: 'download' };
+        if (app === 'videox') return { granted: !!p.videox, pending: !!req.videox, reqKey: 'videox' };
+        return { granted: !!p.extension, pending: !!req.ext, reqKey: 'ext' };   // 'ext' ana izin
+    }
+    // Acik izin modali varsa butonu/notu sunucu durumuna gore guncelle (kabul/ret ANINDA). _gxYetkiUygula her
+    // auth-uygulamada (~10sn poll + modal acikken 2.5sn hizli poll) cagirir. Modal yoksa no-op.
+    function _gxIzinModalYansit() {
+        try {
+            var m = _GX_IZIN_MODAL; if (!m || !m.iste) return;
+            var app = m.app; var d = _gxIzinDurum(app);
+            var serverReq = !!d.pending;
+            if (_GX_REQ_SON[app] !== serverReq) { _GX_IZIN_JUSTSENT[app] = false; _GX_REQ_SON[app] = serverReq; }   // server degisti -> optimistik birak
+            var bekliyor = serverReq || _GX_IZIN_JUSTSENT[app];
+            var iste = m.iste;
+            if (d.granted) {
+                // [KABUL] yesil "Izin verildi" -> yuzey zaten aktiflesti; ~1.5sn sonra modal kapanir.
+                iste.disabled = true; iste.textContent = '\u0130zin verildi \u2713'; iste.classList.add('iletildi');
+                if (m.p && m.pOrijinal) m.p.textContent = m.pOrijinal;
+                if (!m.__kapaniyor) {
+                    m.__kapaniyor = true;
+                    try { clearInterval(m.timer); } catch (e) {}
+                    setTimeout(function () { try { var ov = document.getElementById('x-gx-izin-ov'); if (ov) ov.remove(); } catch (e) {} if (_GX_IZIN_MODAL === m) _GX_IZIN_MODAL = null; }, 1500);
+                }
+                return;
+            }
+            if (bekliyor) {
+                iste.disabled = true; iste.textContent = 'Talebiniz iletildi \u2713'; iste.classList.add('iletildi');
+                m.sawPending = true;
+                if (m.p && m.pOrijinal) m.p.textContent = m.pOrijinal;
+                return;
+            }
+            // izin yok + talep yok: ya hic istenmedi, ya da pending iken temizlendi (RET/IPTAL).
+            iste.classList.remove('iletildi'); iste.disabled = false;
+            if (m.sawPending) {
+                iste.textContent = 'Yeniden iste';
+                if (m.p) m.p.textContent = 'Talebiniz yönetici tarafından reddedildi. Yeniden isteyebilirsiniz.';
+            } else {
+                iste.textContent = 'Yöneticiden iste';
+                if (m.p && m.pOrijinal) m.p.textContent = m.pOrijinal;
+            }
+        } catch (e) {}
+    }
     // [IZIN MODALI] Toggle KAPALI (silik buton) tiklaninca cikar: uyari + "Yoneticiden iste". Talep panele
     // SW uzerinden gider (background 'gxTalep' -> panel.rgmedya.tr/api/auth/talep; SSO cookie .rgmedya.tr ortak).
     // Yeniden kullanilabilir (app: 'download' | 'ext' | ...). Koyu kart + backdrop -> X light/dark'ta da okunur.
+    // CANLI: acilinca + ~2.5sn hizli poll ile talep kabul/reddi aninda yansir (_gxIzinModalYansit).
     function xGxIzinModalStil() {
         if (document.getElementById('x-gx-izin-modal-style')) return;
         var s = document.createElement('style'); s.id = 'x-gx-izin-modal-style';
@@ -4280,6 +4336,7 @@
         try {
             xGxIzinModalStil();
             var eski = document.getElementById('x-gx-izin-ov'); if (eski) { try { eski.remove(); } catch (e) {} }
+            if (_GX_IZIN_MODAL && _GX_IZIN_MODAL.timer) { try { clearInterval(_GX_IZIN_MODAL.timer); } catch (e) {} }
             var m = X_GX_IZIN_METIN[app] || X_GX_IZIN_METIN.download;
             var ov = document.createElement('div'); ov.id = 'x-gx-izin-ov';
             var card = document.createElement('div'); card.id = 'x-gx-izin-card';
@@ -4290,17 +4347,32 @@
             var aks = document.createElement('div'); aks.className = 'x-gx-izin-aksiyon';
             var kapat = document.createElement('button'); kapat.type = 'button'; kapat.className = 'x-gx-izin-btn ghost'; kapat.textContent = 'Kapat';
             var iste = document.createElement('button'); iste.type = 'button'; iste.className = 'x-gx-izin-btn primary'; iste.textContent = 'Yöneticiden iste';
-            function kapatModal() { try { ov.remove(); } catch (e) {} }
+            // [CANLI] modali paylasimli duruma kaydet -> _gxIzinModalYansit sunucu kabul/reddini buna yansitir.
+            var durum0 = _gxIzinDurum(app);
+            _GX_REQ_SON[app] = !!durum0.pending;   // acilis anindaki server req -> ilk yansitta spurious reconcile olmasin
+            var modalObj = { app: app, iste: iste, p: p, pOrijinal: m.govde, sawPending: false, timer: null, __kapaniyor: false };
+            _GX_IZIN_MODAL = modalObj;
+            function kapatModal() {
+                try { clearInterval(modalObj.timer); } catch (e) {}
+                if (_GX_IZIN_MODAL === modalObj) _GX_IZIN_MODAL = null;
+                try { ov.remove(); } catch (e) {}
+            }
             kapat.addEventListener('click', kapatModal);
             ov.addEventListener('click', function (ev) { if (ev.target === ov) kapatModal(); });
             iste.addEventListener('click', function () {
+                var dd = _gxIzinDurum(app);
+                if (dd.granted) { kapatModal(); return; }   // bu arada izin verildiyse: kapat (yuzey aktif)
                 iste.disabled = true;
                 try {
                     chrome.runtime.sendMessage({ action: 'gxTalep', app: app }, function (res) {
                         try {
                             var le = chrome.runtime.lastError;
-                            if (!le && res && res.ok) { iste.textContent = 'Talebiniz iletildi \u2713'; iste.classList.add('iletildi'); }
-                            else { iste.disabled = false; iste.textContent = 'Tekrar dene'; }
+                            if (!le && res && res.ok) {
+                                _GX_IZIN_JUSTSENT[app] = true;                    // optimistik: poll ~2.5sn'de server req=true teyit eder
+                                if (_GX_IZIN_MODAL === modalObj) modalObj.sawPending = true;
+                                _gxIzinModalYansit();
+                                try { if (window.__gxKapiSor) window.__gxKapiSor(true); } catch (e) {}   // SW'yi hemen tazele -> kabul/ret hizli gelsin
+                            } else { iste.disabled = false; iste.textContent = 'Tekrar dene'; }
                         } catch (e) { iste.disabled = false; }
                     });
                 } catch (e) { iste.disabled = false; }
@@ -4309,6 +4381,11 @@
             card.appendChild(ikon); card.appendChild(h); card.appendChild(p); card.appendChild(aks);
             ov.appendChild(card);
             (document.body || document.documentElement).appendChild(ov);
+            // Acilista mevcut (son poll) duruma gore yansit (zaten bekleyen talep -> "iletildi"); sonra SW'yi tazele.
+            try { _gxIzinModalYansit(); } catch (e) {}
+            try { if (window.__gxKapiSor) window.__gxKapiSor(true); } catch (e) {}
+            // Modal ACIKKEN hizli poll (~2.5sn): admin kabul/ret ANINDA yansisin (normal monitor 10sn'dir).
+            try { modalObj.timer = setInterval(function () { try { if (window.__gxKapiSor) window.__gxKapiSor(true); } catch (e) {} }, 2500); } catch (e) {}
         } catch (e) {}
     }
     // [SILIK KESICI] Eklenti izni YOKken (window.__gxSilik) yuzeyler silik gorunur ama PASIF: document-capture
