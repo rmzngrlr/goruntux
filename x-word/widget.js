@@ -4246,12 +4246,27 @@
         } catch (e) {}
     }
     // [IZIN MODALI — CANLI] Acik izin modalini sunucu durumuna gore guncelleyen paylasimli durum. Modal app'i
-    // 'download' | 'ext' | 'videox'. Kabul (perms.*) -> yesil "Izin verildi" + ~1.5sn sonra kapanir; ret/iptal
-    // (req_* panelde temizlendi, izin yok) -> buton "Yeniden iste"ye doner + "reddedildi" notu. CY kayitTalep
-    // deseniyle AYNI: _GX_IZIN_JUSTSENT optimistik (POST sonrasi), server req degisince birakilir.
-    var _GX_IZIN_MODAL = null;      // { app, iste, p, pOrijinal, sawPending, timer } acik modal (yoksa null)
+    // 'download' | 'ext' | 'videox'. ⚠GORUNUM+MANTIK CY kayit modali ile BIREBIR: kabul (perms.*) -> govde temiz
+    // yesil basari mesaji + buton gizli + ~1.5sn sonra kapanir; ret/iptal (req_* temizlendi) -> buton SESSIZCE
+    // "Yoneticiden iste"ye doner (reddedildi notu YOK, CY gibi). _GX_IZIN_JUSTSENT optimistik, server req degisince birakilir.
+    var _GX_IZIN_MODAL = null;      // { app, iste, lbl, p, pOrijinal, basariMetin, timer, __kapaniyor } acik modal (yoksa null)
     var _GX_IZIN_JUSTSENT = {};     // app -> optimistik "iletildi" (gxTalep POST ok; server req teyit/degisince birakilir)
     var _GX_REQ_SON = {};           // app -> son gorulen server req (justSent reconcile tetikleyicisi)
+    // [GORUNUM = CY] CY kayit modalindaki ikonlar (zil=iste, cember-tik=basari). ⚠BACKTICK YOK (widget.js kurali).
+    var _GX_ZIL_SVG = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7a5 5 0 0 0-10 0c0 5.8-2.5 7.5-2.5 7.5h15S15 12.8 15 7z"></path><path d="M11.4 17.5a1.7 1.7 0 0 1-2.8 0"></path></svg>';
+    var _GX_TIK_SVG = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"></circle><path d="M6.6 10.2l2.2 2.2 4.6-4.8"></path></svg>';
+    // X sayfasinin temasi acik mi (body zemin parlakligindan): CY modali tema-duyarli -> GX de X temasina uysun.
+    function _gxXTemaAcikMi() {
+        try {
+            var bg = getComputedStyle(document.body).backgroundColor || '';
+            var mm = bg.match(/rgba?\(([^)]+)\)/);
+            if (mm) {
+                var pp = mm[1].split(',').map(function (x) { return parseFloat(x); });
+                return (0.299 * pp[0] + 0.587 * pp[1] + 0.114 * pp[2]) > 140;   // acik zemin -> CY acik tema
+            }
+        } catch (e) {}
+        return false;   // varsayilan koyu
+    }
     // app -> { granted, pending } (sunucu otoritesi; window.__gxAuth.perms + window.__gxReq'ten).
     function _gxIzinDurum(app) {
         var a = window.__gxAuth || {}; var p = a.perms || {}; var req = window.__gxReq || {};
@@ -4270,30 +4285,25 @@
             var bekliyor = serverReq || _GX_IZIN_JUSTSENT[app];
             var iste = m.iste;
             if (d.granted) {
-                // [KABUL] yesil "Izin verildi" -> yuzey zaten aktiflesti; ~1.5sn sonra modal kapanir.
-                iste.disabled = true; iste.textContent = '\u0130zin verildi \u2713'; iste.classList.add('iletildi');
-                if (m.p && m.pOrijinal) m.p.textContent = m.pOrijinal;
+                // [KABUL — CY gibi] govde -> temiz yesil basari mesaji (cember-tik ikon); buton GIZLI; ~1.5sn sonra kapanir.
                 if (!m.__kapaniyor) {
                     m.__kapaniyor = true;
+                    iste.style.display = 'none';
+                    if (m.p) { m.p.className = 'x-gx-izin-basari'; m.p.innerHTML = _GX_TIK_SVG + '<span></span>'; var sp = m.p.querySelector('span'); if (sp) sp.textContent = m.basariMetin; }
                     try { clearInterval(m.timer); } catch (e) {}
                     setTimeout(function () { try { var ov = document.getElementById('x-gx-izin-ov'); if (ov) ov.remove(); } catch (e) {} if (_GX_IZIN_MODAL === m) _GX_IZIN_MODAL = null; }, 1500);
                 }
                 return;
             }
+            // izin yok: govde daima orijinal aciklama; buton goster.
+            iste.style.display = '';
+            if (m.p) { m.p.className = 'x-gx-izin-not'; m.p.textContent = m.pOrijinal; }
             if (bekliyor) {
-                iste.disabled = true; iste.textContent = 'Talebiniz iletildi \u2713'; iste.classList.add('iletildi');
-                m.sawPending = true;
-                if (m.p && m.pOrijinal) m.p.textContent = m.pOrijinal;
-                return;
-            }
-            // izin yok + talep yok: ya hic istenmedi, ya da pending iken temizlendi (RET/IPTAL).
-            iste.classList.remove('iletildi'); iste.disabled = false;
-            if (m.sawPending) {
-                iste.textContent = 'Yeniden iste';
-                if (m.p) m.p.textContent = 'Talebiniz yönetici tarafından reddedildi. Yeniden isteyebilirsiniz.';
+                // [ILETILDI] yesil pasif "Talebiniz iletildi".
+                iste.disabled = true; iste.classList.add('iletildi'); if (m.lbl) m.lbl.textContent = 'Talebiniz iletildi \u2713';
             } else {
-                iste.textContent = 'Yöneticiden iste';
-                if (m.p && m.pOrijinal) m.p.textContent = m.pOrijinal;
+                // [RET — CY gibi] sessiz geri donus: buton tekrar "Yoneticiden iste" (reddedildi mesaji YOK).
+                iste.disabled = false; iste.classList.remove('iletildi'); if (m.lbl) m.lbl.textContent = 'Yöneticiden iste';
             }
         } catch (e) {}
     }
@@ -4304,33 +4314,49 @@
     function xGxIzinModalStil() {
         if (document.getElementById('x-gx-izin-modal-style')) return;
         var s = document.createElement('style'); s.id = 'x-gx-izin-modal-style';
+        // [GORUNUM = CY] CY kayit modalinin (cy-extmodal) birebir gorunumu; tema-duyarli (X acik/koyu -> CY acik/koyu token).
         s.textContent = [
-            '#x-gx-izin-ov{ position:fixed; inset:0; z-index:2147483640; background:rgba(0,0,0,.6);',
+            '#x-gx-izin-ov{ position:fixed; inset:0; z-index:2147483640; background:rgba(0,0,0,.55);',
+            '  -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);',
             '  display:flex; align-items:center; justify-content:center; padding:20px;',
             '  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }',
-            '#x-gx-izin-card{ width:min(420px,92vw); box-sizing:border-box; background:#15202b; color:#e7e9ea;',
-            '  border:1px solid #38444d; border-radius:16px; box-shadow:0 20px 60px rgba(0,0,0,.6); padding:22px 22px 18px; }',
-            '#x-gx-izin-card .x-gx-izin-ikon{ width:44px; height:44px; border-radius:50%; display:flex; align-items:center;',
-            '  justify-content:center; background:rgba(240,180,0,.16); margin:0 0 14px; }',
-            '#x-gx-izin-card .x-gx-izin-ikon svg{ width:24px; height:24px; stroke:#f0b400; fill:none; }',
-            '#x-gx-izin-card h3{ margin:0 0 8px; font-size:18px; font-weight:800; color:#fff; }',
-            '#x-gx-izin-card p{ margin:0 0 18px; font-size:14px; line-height:1.55; color:#aab8c2; }',
-            '#x-gx-izin-card .x-gx-izin-aksiyon{ display:flex; gap:9px; justify-content:flex-end; align-items:center; flex-wrap:wrap; }',
-            '.x-gx-izin-btn{ font-family:inherit; font-size:14px; font-weight:700; padding:10px 18px; border-radius:9999px;',
-            '  cursor:pointer; border:1px solid transparent; transition:filter .15s ease, background .15s ease; }',
-            '.x-gx-izin-btn.primary{ background:#1d9bf0; color:#fff; }',
-            '.x-gx-izin-btn.primary:hover{ filter:brightness(1.07); }',
-            '.x-gx-izin-btn.primary:disabled{ opacity:.7; cursor:default; }',
-            '.x-gx-izin-btn.primary.iletildi, .x-gx-izin-btn.primary.iletildi:disabled{ background:rgba(0,186,124,.2);',
-            '  border-color:rgba(0,186,124,.55); color:#2fcf93; opacity:1; cursor:default; }',
-            '.x-gx-izin-btn.ghost{ background:transparent; color:#8899a6; border-color:#38444d; }',
-            '.x-gx-izin-btn.ghost:hover{ background:rgba(255,255,255,.06); }'
+            '#x-gx-izin-ov{ --gx-surface:#0e141f; --gx-border:rgba(255,255,255,.08); --gx-text:#e7e9ea;',
+            '  --gx-text2:#8b98a5; --gx-accent:#1d9bf0; --gx-accent-h:#1a8cd8; --gx-over:rgba(255,255,255,.08); }',
+            '#x-gx-izin-ov.x-gx-izin-light{ --gx-surface:#fff; --gx-border:rgba(0,0,0,.1); --gx-text:#0f1419;',
+            '  --gx-text2:#536471; --gx-over:rgba(0,0,0,.06); }',
+            '#x-gx-izin-card{ width:min(380px,calc(100vw - 32px)); box-sizing:border-box; background:var(--gx-surface);',
+            '  color:var(--gx-text); border:1px solid var(--gx-border); border-radius:16px;',
+            '  box-shadow:0 20px 60px rgba(0,0,0,.5); overflow:hidden; }',
+            '#x-gx-izin-card *{ box-sizing:border-box; }',
+            '#x-gx-izin-card .x-gx-izin-head{ display:flex; align-items:center; justify-content:space-between;',
+            '  padding:16px 18px; border-bottom:1px solid var(--gx-border); }',
+            '#x-gx-izin-card .x-gx-izin-head h3{ margin:0; font-size:16px; font-weight:700; color:var(--gx-text); }',
+            '#x-gx-izin-card .x-gx-izin-x{ background:transparent; border:0; color:var(--gx-text2); cursor:pointer;',
+            '  padding:4px; display:flex; border-radius:8px; line-height:0; }',
+            '#x-gx-izin-card .x-gx-izin-x:hover{ background:var(--gx-over); color:var(--gx-text); }',
+            '#x-gx-izin-card .x-gx-izin-x svg{ width:20px; height:20px; stroke:currentColor; fill:none; }',
+            '#x-gx-izin-card .x-gx-izin-body{ padding:18px; display:flex; flex-direction:column; gap:12px; }',
+            '#x-gx-izin-card .x-gx-izin-not{ margin:0; color:var(--gx-text2); font-size:13px; line-height:1.5; }',
+            '.x-gx-izin-btn{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%;',
+            '  padding:12px 14px; border-radius:12px; font-family:inherit; font-size:14px; font-weight:600;',
+            '  cursor:pointer; border:1px solid transparent; background:var(--gx-accent); color:#fff;',
+            '  transition:background .15s ease, filter .15s ease; }',
+            '.x-gx-izin-btn:hover{ background:var(--gx-accent-h); }',
+            '.x-gx-izin-btn:disabled{ opacity:.7; }',
+            '.x-gx-izin-btn svg{ width:18px; height:18px; stroke:currentColor; fill:none; }',
+            '.x-gx-izin-btn.iletildi, .x-gx-izin-btn.iletildi:hover, .x-gx-izin-btn.iletildi:disabled{',
+            '  background:rgba(0,186,124,.16); border-color:rgba(0,186,124,.5); color:#2fcf93; opacity:1; cursor:default; }',
+            '.x-gx-izin-basari{ display:flex; align-items:center; gap:9px; margin:0; color:#2fcf93;',
+            '  font-weight:600; font-size:13.5px; }',
+            '.x-gx-izin-basari svg{ width:20px; height:20px; flex:0 0 auto; stroke:currentColor; fill:none; }'
         ].join('');
         (document.head || document.documentElement).appendChild(s);
     }
+    // [GORUNUM = CY] baslik = NOTR ozellik adi (CY "Canlı Yayın Kaydı" gibi); "izniniz yok" aciklamasi govdede; basari = kabul mesaji.
     var X_GX_IZIN_METIN = {
-        download: { baslik: 'Video indirme izniniz yok', govde: 'X videolarını indirebilmek için yöneticinizden indirme iznini açmasını isteyin. İzin verilince indirme düğmesi etkinleşir.' },
-        ext: { baslik: 'GörüntüX eklenti izniniz yok', govde: 'Eklenti özelliklerini kullanabilmek için yöneticinizden eklenti iznini açmasını isteyin.' }
+        download: { baslik: 'Video İndirme', govde: 'Video indirme izniniz yok. X videolarını indirebilmek için yöneticinizden indirme iznini açmasını isteyin. İzin verilince indirme düğmesi etkinleşir.', basari: 'İzin verildi ✓ — indirme düğmesi artık etkin.' },
+        ext: { baslik: 'GörüntüX Eklentisi', govde: 'Eklenti izniniz yok. Eklenti özelliklerini kullanabilmek için yöneticinizden eklenti iznini açmasını isteyin. İzin verilince özellikler etkinleşir.', basari: 'İzin verildi ✓ — eklenti özellikleri artık etkin.' },
+        videox: { baslik: 'VideoX', govde: 'VideoX izniniz yok. Kullanabilmek için yöneticinizden VideoX iznini açmasını isteyin. İzin verilince etkinleşir.', basari: 'İzin verildi ✓ — VideoX artık etkin.' }
     };
     function xGxIzinModal(app) {
         try {
@@ -4339,26 +4365,33 @@
             if (_GX_IZIN_MODAL && _GX_IZIN_MODAL.timer) { try { clearInterval(_GX_IZIN_MODAL.timer); } catch (e) {} }
             var m = X_GX_IZIN_METIN[app] || X_GX_IZIN_METIN.download;
             var ov = document.createElement('div'); ov.id = 'x-gx-izin-ov';
+            if (_gxXTemaAcikMi()) ov.classList.add('x-gx-izin-light');   // X acik temada -> CY acik tema kart
             var card = document.createElement('div'); card.id = 'x-gx-izin-card';
-            var ikon = document.createElement('div'); ikon.className = 'x-gx-izin-ikon';
-            ikon.innerHTML = '<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg>';
+            // [GORUNUM = CY] header (notr baslik + ✕ kapat) + body (aciklama + tam-genislik buton). Footer "Kapat" YOK.
+            var head = document.createElement('div'); head.className = 'x-gx-izin-head';
             var h = document.createElement('h3'); h.textContent = m.baslik;
-            var p = document.createElement('p'); p.textContent = m.govde;
-            var aks = document.createElement('div'); aks.className = 'x-gx-izin-aksiyon';
-            var kapat = document.createElement('button'); kapat.type = 'button'; kapat.className = 'x-gx-izin-btn ghost'; kapat.textContent = 'Kapat';
-            var iste = document.createElement('button'); iste.type = 'button'; iste.className = 'x-gx-izin-btn primary'; iste.textContent = 'Yöneticiden iste';
+            var xbtn = document.createElement('button'); xbtn.type = 'button'; xbtn.className = 'x-gx-izin-x'; xbtn.setAttribute('aria-label', 'Kapat');
+            xbtn.innerHTML = '<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="M6 6l12 12"></path></svg>';
+            head.appendChild(h); head.appendChild(xbtn);
+            var body = document.createElement('div'); body.className = 'x-gx-izin-body';
+            var p = document.createElement('p'); p.className = 'x-gx-izin-not'; p.textContent = m.govde;
+            var iste = document.createElement('button'); iste.type = 'button'; iste.className = 'x-gx-izin-btn';
+            iste.innerHTML = _GX_ZIL_SVG;
+            var lbl = document.createElement('span'); lbl.className = 'x-gx-izin-lbl'; lbl.textContent = 'Yöneticiden iste';
+            iste.appendChild(lbl);
+            body.appendChild(p); body.appendChild(iste);
             // [CANLI] modali paylasimli duruma kaydet -> _gxIzinModalYansit sunucu kabul/reddini buna yansitir.
             var durum0 = _gxIzinDurum(app);
             _GX_IZIN_JUSTSENT[app] = false;        // her acilis TEMIZ: eski optimistik bayrak (kapaliyken iptal edilmis talep) "iletildi" takmasin
             _GX_REQ_SON[app] = !!durum0.pending;   // acilis anindaki server req -> ilk yansitta spurious reconcile olmasin
-            var modalObj = { app: app, iste: iste, p: p, pOrijinal: m.govde, sawPending: false, timer: null, __kapaniyor: false };
+            var modalObj = { app: app, iste: iste, lbl: lbl, p: p, pOrijinal: m.govde, basariMetin: m.basari, timer: null, __kapaniyor: false };
             _GX_IZIN_MODAL = modalObj;
             function kapatModal() {
                 try { clearInterval(modalObj.timer); } catch (e) {}
                 if (_GX_IZIN_MODAL === modalObj) _GX_IZIN_MODAL = null;
                 try { ov.remove(); } catch (e) {}
             }
-            kapat.addEventListener('click', kapatModal);
+            xbtn.addEventListener('click', kapatModal);
             ov.addEventListener('click', function (ev) { if (ev.target === ov) kapatModal(); });
             iste.addEventListener('click', function () {
                 var dd = _gxIzinDurum(app);
@@ -4370,16 +4403,14 @@
                             var le = chrome.runtime.lastError;
                             if (!le && res && res.ok) {
                                 _GX_IZIN_JUSTSENT[app] = true;                    // optimistik: poll ~2.5sn'de server req=true teyit eder
-                                if (_GX_IZIN_MODAL === modalObj) modalObj.sawPending = true;
                                 _gxIzinModalYansit();
                                 try { if (window.__gxKapiSor) window.__gxKapiSor(true); } catch (e) {}   // SW'yi hemen tazele -> kabul/ret hizli gelsin
-                            } else { iste.disabled = false; iste.textContent = 'Tekrar dene'; }
+                            } else { iste.disabled = false; if (lbl) lbl.textContent = 'Tekrar dene'; }
                         } catch (e) { iste.disabled = false; }
                     });
                 } catch (e) { iste.disabled = false; }
             });
-            aks.appendChild(kapat); aks.appendChild(iste);
-            card.appendChild(ikon); card.appendChild(h); card.appendChild(p); card.appendChild(aks);
+            card.appendChild(head); card.appendChild(body);
             ov.appendChild(card);
             (document.body || document.documentElement).appendChild(ov);
             // Acilista mevcut (son poll) duruma gore yansit (zaten bekleyen talep -> "iletildi"); sonra SW'yi tazele.
