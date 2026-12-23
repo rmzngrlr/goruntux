@@ -117,6 +117,7 @@
     st.canvasEl = canvas;
     var ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) { _rapor('error', msg.recId, 'Canvas oluşturulamadı.'); return; }
+    try { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low'; } catch (e) {}   // [FAZ1] her karede 1080p'ye olceklemede ucuz filtre (varsayilan 'high' pahaliydi)
     var _ciz = function () {
       try {
         var cw = video.videoWidth || vw, ch = video.videoHeight || vh;   // anlik kaynak (akis kalite degistirse de 1080'e sigar)
@@ -141,30 +142,59 @@
       _rapor('error', msg.recId, 'Görüntü okunamıyor (içerik korumalı/çapraz-köken olabilir).'); return;
     }
 
-    // Çizim döngüsü: requestVideoFrameCallback (her yeni video karesinde çiz, en güveniliri) + rAF yedeği.
-    var _ciziyor = true, _raf = 0, _drawN = 0;
-    var _ciz2 = function () { _ciz(); _drawN++; };
-    if (video.requestVideoFrameCallback) {
-      var _vfc = function () { if (!_ciziyor) return; _ciz2(); try { video.requestVideoFrameCallback(_vfc); } catch (e) {} };
-      try { video.requestVideoFrameCallback(_vfc); } catch (e) {}
+    // [FAZ3] Kare-başına tam pacing: captureStream(0) + requestFrame → çıktı kaynak fps'ine KİLİTLENİR
+    //   (sabit 30 örneklemenin kaynakla uyuşmazlık judder'ı yok). requestFrame yoksa captureStream(30)
+    //   otomatik örneklemeye SAĞLAM fallback.
+    var canvasStream = null, _vTrack = null, _manuel = false;
+    try { canvasStream = canvas.captureStream(0); } catch (e) {}
+    try { _vTrack = canvasStream ? canvasStream.getVideoTracks()[0] : null; } catch (e) {}
+    if (_vTrack && typeof _vTrack.requestFrame === 'function') {
+      _manuel = true;
+    } else {
+      try { if (canvasStream) canvasStream.getVideoTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
+      try { canvasStream = canvas.captureStream(30); }
+      catch (e) { try { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); } catch (e2) {} _rapor('error', msg.recId, 'Canvas yakalama başlatılamadı.'); return; }
     }
-    var _loop = function () { if (!_ciziyor) return; _ciz2(); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
-    try { _raf = requestAnimationFrame(_loop); } catch (e) {}
-    st.drawStop = function () { _ciziyor = false; try { if (_raf) cancelAnimationFrame(_raf); } catch (e) {} };
+    _log('capture manuel=' + _manuel + ' (requestFrame ' + (_manuel ? 'VAR' : 'YOK→30fps otomatik') + ')');
+
+    // [FAZ1] Çizim TEK döngüden: rVFC varsa YALNIZ rVFC (her GERÇEK video karesinde) — rAF yalnız rVFC
+    //   yoksa fallback. ESKİDEN ikisi birden koşup her karede 1080p fillRect+drawImage'i ~90Hz tekrarlayıp
+    //   ana iş parçacığını dolduruyor → video decode + encoder ile yarışıp KASMA yapıyordu. currentTime
+    //   guard: kare ilerlemediyse yeniden çizme (boş iş yok).
+    var _ciziyor = true, _raf = 0, _drawN = 0, _lastT = -1, _sonCizZ = 0;
+    var _now = function () { try { return (window.performance && performance.now) ? performance.now() : 0; } catch (e) { return 0; } };
+    var _kareCiz = function (zorla) {
+      if (!_ciziyor) return;
+      var t = video.currentTime || 0;
+      if (!zorla && t === _lastT) { return; }   // kare ilerlemedi → yeniden çizme
+      _lastT = t; _ciz(); _drawN++; _sonCizZ = _now();
+      if (_manuel && _vTrack) { try { _vTrack.requestFrame(); } catch (e) {} }
+    };
+    if (video.requestVideoFrameCallback) {
+      var _vfc = function () { if (!_ciziyor) return; _kareCiz(true); try { video.requestVideoFrameCallback(_vfc); } catch (e) {} };
+      try { video.requestVideoFrameCallback(_vfc); } catch (e) {}
+      // [KEEPALIVE] rVFC yeni kare üretmezse (kısa duraklama/stall) akış DONMASIN: ~150ms'de bir, son
+      //   çizimden 140ms+ geçtiyse mevcut kareyi yeniden it (min ~6-7fps taban; YENİDEN ÇİZMEZ).
+      if (_manuel) { st._keep = setInterval(function () { if (_ciziyor && _manuel && _vTrack && (_now() - _sonCizZ) >= 140) { try { _vTrack.requestFrame(); } catch (e) {} } }, 150); }
+    } else {
+      var _loop = function () { if (!_ciziyor) return; _kareCiz(false); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
+      try { _raf = requestAnimationFrame(_loop); } catch (e) {}
+    }
+    st.drawStop = function () {
+      _ciziyor = false;
+      try { if (_raf) cancelAnimationFrame(_raf); } catch (e) {}
+      try { if (st._keep) { clearInterval(st._keep); st._keep = null; } } catch (e) {}
+    };
 
     // TEŞHİS: kayıt sırasında (~1.5sn) canvas gerçekten çiziliyor mu — siyah mı, çizim/video ilerliyor mu?
     setTimeout(function () {
       if (!_ciziyor) return;
       try {
         var p = _parlaklik(ctx, canvas.width, canvas.height);
-        _log('rec@1.5s parlaklik=' + p.toFixed(1) + ' drawN=' + _drawN + ' vCur=' + (video.currentTime || 0).toFixed(2) +
+        _log('rec@1.5s parlaklik=' + p.toFixed(1) + ' drawN=' + _drawN + ' manuel=' + _manuel + ' vCur=' + (video.currentTime || 0).toFixed(2) +
              ' paused=' + video.paused + ' vis=' + document.visibilityState);
       } catch (e) { _log('rec@1.5s err ' + (e && e.message)); }
     }, 1500);
-
-    var canvasStream = null;
-    try { canvasStream = canvas.captureStream(30); }
-    catch (e) { st.drawStop(); _rapor('error', msg.recId, 'Canvas yakalama başlatılamadı.'); return; }
 
     // Birleşik akış: canvas görüntü + kaynak ses
     var stream = new MediaStream();
@@ -192,8 +222,16 @@
     if (!st.stream) { _rapor('error', st.recId, 'Akış yok (iç hata).'); return false; }
     var mime = st.mime || _mimeSec();
     var rec;
-    try { rec = new MediaRecorder(st.stream, mime ? { mimeType: mime } : {}); }
-    catch (e) { try { rec = new MediaRecorder(st.stream); } catch (e2) { _rapor('error', st.recId, 'MediaRecorder açılamadı.'); return false; } }
+    // [FAZ2] Bitrate tavanı: 1080p için ~6 Mbps video + 128k ses → encoder tutarlı hedefle çalışır, zayıf
+    //   makinede öngörülemez yüksek varsayılan yüzünden kare düşmesi/kasma azalır. Opts reddedilirse kademeli fallback.
+    var _opts = mime ? { mimeType: mime } : {};
+    _opts.videoBitsPerSecond = 6000000;
+    _opts.audioBitsPerSecond = 128000;
+    try { rec = new MediaRecorder(st.stream, _opts); }
+    catch (e) {
+      try { rec = new MediaRecorder(st.stream, mime ? { mimeType: mime } : {}); }
+      catch (e1) { try { rec = new MediaRecorder(st.stream); } catch (e2) { _rapor('error', st.recId, 'MediaRecorder açılamadı.'); return false; } }
+    }
     st.rec = rec; st.mime = rec.mimeType || mime || 'video/webm';
     var _chunks = [];                   // BU recorder'a özel (st.chunks paylaşımı → kesit yarışı YOK)
     var _thisSeg = st.seg || 1;         // bu segment'in numarası (onstop async olsa da doğru kalır)
