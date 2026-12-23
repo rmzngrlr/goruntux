@@ -469,7 +469,10 @@ def _row_kvkk(row):
     return bool(_row_val(row, "kvkk_onay", 0))
 
 def _auth_ad_gecerli(u):
-    u = (u or "").strip().lower()
+    # [CASE-DUYARLI] Kullanici adlari YALNIZ kucuk harf; girdiyi kucuge CEVIRMEYIZ -> buyuk harf iceren
+    # ad artik GECERSIZ. (Giris zaten panelde; bu yardimci burada SSO sub + admin hedefi icin kullanilir,
+    # ikisi de kucuk-harf gelir. Panel ile ayni davranis.)
+    u = (u or "").strip()
     return bool(re.fullmatch(r"[a-z0-9_.-]{3,32}", u)), u
 
 def _row_val(row, key, default=None):
@@ -520,8 +523,13 @@ def _auth_user_dict(row):
     }
 
 def _auth_get_user(username):
+    # [CASE-DUYARLI] MySQL ..._ci collation buyuk/kucuk harfi yutar; SQL eslesmesine guvenme,
+    # saklanan adi birebir karsilastir. (Adlar daima kucuk-harf saklanir; panel ile ayni.)
     with _AUTH_LOCK:
-        return _auth_db().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        r = _auth_db().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+    if r is not None and r["username"] != username:
+        return None
+    return r
 
 def _auth_create_user(username, password, is_admin=False, perms=(0, 0, 0), approved=True):
     # [ONAY] approved=True varsayilan (admin bootstrap + eski cagri siteleri guvenli). Yeni KAYIT (register)
