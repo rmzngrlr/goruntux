@@ -121,11 +121,16 @@
     var _ciz = function () {
       try {
         var cw = video.videoWidth || vw, ch = video.videoHeight || vh;   // anlik kaynak (akis kalite degistirse de 1080'e sigar)
-        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, TW, TH);              // letterbox zemini + onceki kareyi sil
         if (cw > 0 && ch > 0) {
           var s = Math.min(TW / cw, TH / ch);                           // en-boy koru (kucukse buyut, buyukse kucult)
           var dw = Math.round(cw * s), dh = Math.round(ch * s);
-          ctx.drawImage(video, Math.round((TW - dw) / 2), Math.round((TH - dh) / 2), dw, dh);   // ortala
+          var dx = Math.round((TW - dw) / 2), dy = Math.round((TH - dh) / 2);
+          // [FAZ4] Letterbox zemini: YALNIZ kenar boslugu varsa sil. 16:9 kaynak 1920x1080'i TAM kaplar ->
+          //   her karede 2M piksel fillRect saf ana-thread israfi. Dikey/4:3 (dx|dy>0) ise zemini doldur.
+          if (dx > 0 || dy > 0) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, TW, TH); }
+          ctx.drawImage(video, dx, dy, dw, dh);                          // ortala
+        } else {
+          ctx.fillStyle = '#000'; ctx.fillRect(0, 0, TW, TH);            // kaynak boyutu yok -> siyah
         }
       } catch (e) {}
     };
@@ -142,42 +147,37 @@
       _rapor('error', msg.recId, 'Görüntü okunamıyor (içerik korumalı/çapraz-köken olabilir).'); return;
     }
 
-    // [FAZ3] Kare-başına tam pacing: captureStream(0) + requestFrame → çıktı kaynak fps'ine KİLİTLENİR
-    //   (sabit 30 örneklemenin kaynakla uyuşmazlık judder'ı yok). requestFrame yoksa captureStream(30)
-    //   otomatik örneklemeye SAĞLAM fallback.
-    var canvasStream = null, _vTrack = null, _manuel = false;
-    try { canvasStream = canvas.captureStream(0); } catch (e) {}
-    try { _vTrack = canvasStream ? canvasStream.getVideoTracks()[0] : null; } catch (e) {}
-    if (_vTrack && typeof _vTrack.requestFrame === 'function') {
-      _manuel = true;
-    } else {
-      try { if (canvasStream) canvasStream.getVideoTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
-      try { canvasStream = canvas.captureStream(30); }
-      catch (e) { try { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); } catch (e2) {} _rapor('error', msg.recId, 'Canvas yakalama başlatılamadı.'); return; }
-    }
-    _log('capture manuel=' + _manuel + ' (requestFrame ' + (_manuel ? 'VAR' : 'YOK→30fps otomatik') + ')');
+    // [FAZ3 GERİ ALINDI → SABİT KARE HIZI] captureStream(0)+requestFrame elle pacing videoyu ana-thread'in
+    //   tepki hızına bağlıyordu; ana thread tıkanınca kareler gerçek zamanın gerisinde kalıp SES-GÖRÜNTÜ
+    //   KAYMASI (A/V drift) yapıyordu — ses kendi gerçek-zaman saatinde akarken video geride kalıyordu.
+    //   captureStream(30) = tarayıcı canvas'ı KENDİ iç ritminde, gerçek-zaman düzenli damgalarla örnekler
+    //   (CFR). Çizim bir an takılsa kare TEKRARLANIR ama zaman kaymaz → A/V senkron korunur.
+    var canvasStream = null;
+    try { canvasStream = canvas.captureStream(30); }
+    catch (e) { try { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); } catch (e2) {} _rapor('error', msg.recId, 'Canvas yakalama başlatılamadı.'); return; }
+    _log('capture sabit=30fps (captureStream(30) CFR)');
 
-    // [FAZ1] Çizim TEK döngüden: rVFC varsa YALNIZ rVFC (her GERÇEK video karesinde) — rAF yalnız rVFC
-    //   yoksa fallback. ESKİDEN ikisi birden koşup her karede 1080p fillRect+drawImage'i ~90Hz tekrarlayıp
-    //   ana iş parçacığını dolduruyor → video decode + encoder ile yarışıp KASMA yapıyordu. currentTime
-    //   guard: kare ilerlemediyse yeniden çizme (boş iş yok).
+    // [FAZ1] Çizim TEK döngüden: rVFC varsa YALNIZ rVFC (her GERÇEK video karesinde) — rAF yalnız rVFC yoksa
+    //   fallback. [FAZ5] ~30fps ÇİZİM TAVANI: capture zaten 30 örnekliyor; 60fps kaynakta saniyede 60 kez
+    //   1080p çizmek saf ana-thread yükü (oynatıcıyı boğup İZLERKEN takılma yapıyordu). currentTime guard +
+    //   min-aralık: kare ilerlemediyse YA DA son çizimden <~30ms geçtiyse çizme (capture yine de canvas'ın
+    //   son içeriğini örnekler; biz yalnız boşu boşuna yeniden çizmeyiz).
     var _ciziyor = true, _raf = 0, _drawN = 0, _lastT = -1, _sonCizZ = 0;
+    var MIN_CIZ_MS = 30;   // ~33fps çizim tavanı
     var _now = function () { try { return (window.performance && performance.now) ? performance.now() : 0; } catch (e) { return 0; } };
-    var _kareCiz = function (zorla) {
+    var _kareCiz = function () {
       if (!_ciziyor) return;
       var t = video.currentTime || 0;
-      if (!zorla && t === _lastT) { return; }   // kare ilerlemedi → yeniden çizme
-      _lastT = t; _ciz(); _drawN++; _sonCizZ = _now();
-      if (_manuel && _vTrack) { try { _vTrack.requestFrame(); } catch (e) {} }
+      if (t === _lastT) { return; }                      // kare ilerlemedi → çizme
+      var z = _now();
+      if (z - _sonCizZ < MIN_CIZ_MS) { return; }         // çok sık → atla (capture son kareyi yine örnekler)
+      _lastT = t; _sonCizZ = z; _ciz(); _drawN++;
     };
     if (video.requestVideoFrameCallback) {
-      var _vfc = function () { if (!_ciziyor) return; _kareCiz(true); try { video.requestVideoFrameCallback(_vfc); } catch (e) {} };
+      var _vfc = function () { if (!_ciziyor) return; _kareCiz(); try { video.requestVideoFrameCallback(_vfc); } catch (e) {} };
       try { video.requestVideoFrameCallback(_vfc); } catch (e) {}
-      // [KEEPALIVE] rVFC yeni kare üretmezse (kısa duraklama/stall) akış DONMASIN: ~150ms'de bir, son
-      //   çizimden 140ms+ geçtiyse mevcut kareyi yeniden it (min ~6-7fps taban; YENİDEN ÇİZMEZ).
-      if (_manuel) { st._keep = setInterval(function () { if (_ciziyor && _manuel && _vTrack && (_now() - _sonCizZ) >= 140) { try { _vTrack.requestFrame(); } catch (e) {} } }, 150); }
     } else {
-      var _loop = function () { if (!_ciziyor) return; _kareCiz(false); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
+      var _loop = function () { if (!_ciziyor) return; _kareCiz(); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
       try { _raf = requestAnimationFrame(_loop); } catch (e) {}
     }
     st.drawStop = function () {
@@ -191,7 +191,7 @@
       if (!_ciziyor) return;
       try {
         var p = _parlaklik(ctx, canvas.width, canvas.height);
-        _log('rec@1.5s parlaklik=' + p.toFixed(1) + ' drawN=' + _drawN + ' manuel=' + _manuel + ' vCur=' + (video.currentTime || 0).toFixed(2) +
+        _log('rec@1.5s parlaklik=' + p.toFixed(1) + ' drawN=' + _drawN + ' mod=sabit30 vCur=' + (video.currentTime || 0).toFixed(2) +
              ' paused=' + video.paused + ' vis=' + document.visibilityState);
       } catch (e) { _log('rec@1.5s err ' + (e && e.message)); }
     }, 1500);
