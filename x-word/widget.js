@@ -3685,10 +3685,17 @@
             try {
                 var nr = nav.getBoundingClientRect();
                 var contentLeft = prim.getBoundingClientRect().left;
-                var navRoot = (nav.closest && nav.closest('nav')) || document.querySelector('header[role="banner"]') || document.querySelector('header');
+                // navRoot = X'in GERÇEK sol-nav <nav>'ı. ⚠Nav BUTONUMUZ (#x-gx-nav-btn) X'in <nav>'ının İÇİNDE DEĞİL:
+                // beyaz-sayfa fix (xNavOverlayYerlestir, ~6369) butonu body'ye fixed overlay'de (#x-gx-nav-host, logonun
+                // SAĞINDA) tutar -> nav.closest('nav')=null, nr.left=buton solu (logo sağı, sütun solundan İÇERİ). Bu
+                // yüzden X nav'ını enjeksiyonun KANITLI yoluyla bul: nav a[href="/home"] -> closest('nav'); yoksa
+                // nav[aria-label]/<nav>/header[role=banner]/header. (CANLI ölçüm 25 Ara: navByHome l=88 w=256 sağ=344;
+                // navBtn l=160; header/role/primaryColumn/SideNav testid'leri = null.) navLeft=88 -> kart sütunu doldurur.
+                var _home = document.querySelector('nav a[href="/home"]');
+                var navRoot = (_home && _home.closest('nav')) || document.querySelector('nav[aria-label]') || document.querySelector('nav') || document.querySelector('header[role="banner"]') || document.querySelector('header');
                 var navLeft = navRoot ? Math.max(4, Math.round(navRoot.getBoundingClientRect().left)) : Math.max(4, Math.round(nr.left));
                 var top = Math.round(nr.bottom + 6);
-                var altSinir = postBtn ? Math.round(postBtn.getBoundingClientRect().bottom) : Math.round(window.innerHeight - 16);   // "Gönderi yayınla" altı; yoksa viewport dibi
+                var altSinir = postBtn ? Math.round(postBtn.getBoundingClientRect().bottom) : (navRoot ? Math.round(navRoot.getBoundingClientRect().bottom) : Math.round(window.innerHeight - 16));   // "Gönderi yayınla" altı; yoksa nav sütunu dibi; yoksa viewport dibi
                 var width = Math.max(240, Math.round(contentLeft - navLeft - 12));
                 var maxH = Math.max(160, altSinir - top);              // nav sütunu yüksekliği (85vh değil)
                 if (width > 200 && maxH > 120 && contentLeft > navLeft + 60) {   // makul: sütun daralmamış
