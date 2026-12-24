@@ -163,28 +163,49 @@
     //   min-aralık: kare ilerlemediyse YA DA son çizimden <~30ms geçtiyse çizme (capture yine de canvas'ın
     //   son içeriğini örnekler; biz yalnız boşu boşuna yeniden çizmeyiz).
     var _ciziyor = true, _raf = 0, _drawN = 0, _lastT = -1, _sonCizZ = 0;
+    var _vfcN = 0, _skipSameN = 0, _skipFastN = 0;   // [TEŞHİS] tick/çizim-atlama sayaçları (donma avı)
     var MIN_CIZ_MS = 30;   // ~33fps çizim tavanı
     var _now = function () { try { return (window.performance && performance.now) ? performance.now() : 0; } catch (e) { return 0; } };
     var _kareCiz = function () {
       if (!_ciziyor) return;
       var t = video.currentTime || 0;
-      if (t === _lastT) { return; }                      // kare ilerlemedi → çizme
+      if (t === _lastT) { _skipSameN++; return; }         // kare ilerlemedi → çizme (kaynak-stutter göstergesi)
       var z = _now();
-      if (z - _sonCizZ < MIN_CIZ_MS) { return; }         // çok sık → atla (capture son kareyi yine örnekler)
+      if (z - _sonCizZ < MIN_CIZ_MS) { _skipFastN++; return; }   // çok sık → atla (capture son kareyi yine örnekler)
       _lastT = t; _sonCizZ = z; _ciz(); _drawN++;
     };
     if (video.requestVideoFrameCallback) {
-      var _vfc = function () { if (!_ciziyor) return; _kareCiz(); try { video.requestVideoFrameCallback(_vfc); } catch (e) {} };
+      var _vfc = function () { if (!_ciziyor) return; _vfcN++; _kareCiz(); try { video.requestVideoFrameCallback(_vfc); } catch (e) {} };
       try { video.requestVideoFrameCallback(_vfc); } catch (e) {}
     } else {
-      var _loop = function () { if (!_ciziyor) return; _kareCiz(); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
+      var _loop = function () { if (!_ciziyor) return; _vfcN++; _kareCiz(); try { _raf = requestAnimationFrame(_loop); } catch (e) {} };
       try { _raf = requestAnimationFrame(_loop); } catch (e) {}
     }
     st.drawStop = function () {
       _ciziyor = false;
       try { if (_raf) cancelAnimationFrame(_raf); } catch (e) {}
       try { if (st._keep) { clearInterval(st._keep); st._keep = null; } } catch (e) {}
+      try { if (st._diag) { clearInterval(st._diag); st._diag = null; } } catch (e) {}   // [TEŞHİS] periyodik log durdur
     };
+
+    // [TEŞHİS — 5+ hücre donma avı] Her 3sn: çizim/sunum/atlama hızı + KAYNAK ilerleme oranı (getImageData YOK → yük eklemez).
+    //   draw/s düşük + vAdv/wall≈1 + tick/s düşük  → ÇİZİM-AÇLIĞI (GPU/compositor rekabeti; kaynak oynuyor ama kare sunumu geç) → "diğerlerini duraklat" çözümü.
+    //   vAdv/wall ≪ 1                              → KAYNAK-STUTTER (akışın kendisi donuyor/buffer; decode/ağ) → farklı çözüm (kalite/buffer).
+    //   draw/s ~30 + vAdv/wall≈1 ama klip yine donuk → encoder tarafı.
+    var _dT0 = _now(), _dV0 = (video.currentTime || 0), _dD0 = 0, _dF0 = 0, _dSS0 = 0, _dSF0 = 0, _dSn = 0;
+    st._diag = setInterval(function () {
+      try {
+        if (!_ciziyor) return;
+        var now = _now(), vNow = (video.currentTime || 0), wall = (now - _dT0) / 1000;
+        if (wall <= 0) return;
+        _dSn++;
+        _log('diag@' + _dSn + ' (' + wall.toFixed(1) + 's) draw/s=' + ((_drawN - _dD0) / wall).toFixed(1) +
+             ' tick/s=' + ((_vfcN - _dF0) / wall).toFixed(1) + ' skipSame/s=' + ((_skipSameN - _dSS0) / wall).toFixed(1) +
+             ' skipFast/s=' + ((_skipFastN - _dSF0) / wall).toFixed(1) + ' vAdv/wall=' + ((vNow - _dV0) / wall).toFixed(2) +
+             ' paused=' + video.paused + ' vis=' + document.visibilityState);
+        _dT0 = now; _dV0 = vNow; _dD0 = _drawN; _dF0 = _vfcN; _dSS0 = _skipSameN; _dSF0 = _skipFastN;
+      } catch (e) {}
+    }, 3000);
 
     // TEŞHİS: kayıt sırasında (~1.5sn) canvas gerçekten çiziliyor mu — siyah mı, çizim/video ilerliyor mu?
     setTimeout(function () {
