@@ -1,9 +1,9 @@
 // X Rapor - Web Page to Extension Bridge Content Script
 
 // 1. Mark that the extension is installed
-document.documentElement.setAttribute('data-x-rapor-installed', 'true');
+document.documentElement.setAttribute('data-gx-installed', 'true');
 
-// [HEARTBEAT] Eklenti CANLI oldugu surece her ~700ms documentElement'e taze zaman damgasi (data-x-rapor-ping) yaz.
+// [HEARTBEAT] Eklenti CANLI oldugu surece her ~700ms documentElement'e taze zaman damgasi (data-gx-ping) yaz.
 // (Panel bayatlama esigi 1.5sn -> 700ms araligi ~2 ping/pencere saglar: jitter'a karsi daha saglam, yanlis "yok" titremesi azalir.)
 // Content script HER http(s) sayfasinda calisir, MV3 service worker uykusundan BAGIMSIZDIR.
 // ⚠KRITIK (eski bug'in koku): eklenti KALDIRILINCA/KAPANINCA icerik script'i "orphan" olur ama JS baglami
@@ -18,14 +18,14 @@ document.documentElement.setAttribute('data-x-rapor-installed', 'true');
   function xRaporPing() {
     if (!xEklentiCanli()) {
       // ORPHAN (bu bridge'in eklentisi kaldirildi/devre-disi). AMA ayni sayfaya CANLI bir bridge (reload ->
-      // onInstalled re-inject) enjekte edilmis olabilir; o canli bridge data-x-rapor-ping tazeler. Ping TAZE ise
+      // onInstalled re-inject) enjekte edilmis olabilir; o canli bridge data-gx-ping tazeler. Ping TAZE ise
       // canli bridge VAR -> installed'a DOKUNMA (reload'da yanlis kirmizi flas olmasin). Ping BAYAT(>1.2sn) ise
       // gercekten gidildi -> installed='false': panelin MutationObserver'i POLL BEKLEMEDEN ANINDA kirmizi yapar.
       try {
-        var _p = parseInt(document.documentElement.getAttribute('data-x-rapor-ping') || '0', 10);
+        var _p = parseInt(document.documentElement.getAttribute('data-gx-ping') || '0', 10);
         if (!_p || (Date.now() - _p) > 1200) {
-          if (document.documentElement.getAttribute('data-x-rapor-installed') !== 'false') {
-            document.documentElement.setAttribute('data-x-rapor-installed', 'false');
+          if (document.documentElement.getAttribute('data-gx-installed') !== 'false') {
+            document.documentElement.setAttribute('data-gx-installed', 'false');
           }
         }
       } catch (e) {}
@@ -35,10 +35,10 @@ document.documentElement.setAttribute('data-x-rapor-installed', 'true');
     // panel observer'ini tetikler -> reinstall'da ANINDA yesil) + taze ping damgasi. (Degismeyene setAttribute
     // yok -> observer gereksiz tetiklenmesin.)
     try {
-      if (document.documentElement.getAttribute('data-x-rapor-installed') !== 'true') {
-        document.documentElement.setAttribute('data-x-rapor-installed', 'true');
+      if (document.documentElement.getAttribute('data-gx-installed') !== 'true') {
+        document.documentElement.setAttribute('data-gx-installed', 'true');
       }
-      document.documentElement.setAttribute('data-x-rapor-ping', String(Date.now()));
+      document.documentElement.setAttribute('data-gx-ping', String(Date.now()));
     } catch (e) {}
   }
   xRaporPing();
@@ -55,7 +55,7 @@ if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sen
     chrome.runtime.sendMessage({ action: "getExtensionVersion" }, (response) => {
       if (chrome.runtime.lastError) { return; }
       if (response && response.version) {
-        document.documentElement.setAttribute('data-x-rapor-version', response.version);
+        document.documentElement.setAttribute('data-gx-version', response.version);
       }
     });
   } catch (e) {
@@ -65,7 +65,7 @@ if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sen
 
 // [GÖRÜNTÜX İLE RAPORLA Faz3] SW -> panel durum sorgusu için bekleyen istek haritası.
 // Background 'gxRaporDurumSor' yollar; biz panele postMessage'le sorar, panelin
-// X_RAPOR_DURUM_YANIT cevabını eşleştirip sendResponse ile SW'ye döneriz.
+// GX_DURUM_YANIT cevabını eşleştirip sendResponse ile SW'ye döneriz.
 var _gxDurumBekleyen = {};
 var _gxDurumSayac = 0;
 
@@ -142,9 +142,9 @@ if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sen
 // <head> icinde basiliyor, yani her script'ten ONCE hazir — panel islevi etkilenmez.
 //
 // SILINEN DALLAR (panelde HIC gondericisi yoktu, app.py grep'i ile dogrulandi):
-//   X_RAPOR_PING/PONG            -> varlik tespiti zaten data-x-rapor-installed ile yapiliyor
-//   X_RAPOR_START_SCAN           -> sayfanin verdigi URL'i sekmede aciyordu
-//   X_RAPOR_DETECT_ACTIVE_PROFILE-> kurbanin X kullanici adini sayfaya donduruyordu
+//   GX_PING/PONG            -> varlik tespiti zaten data-gx-installed ile yapiliyor
+//   GX_START_SCAN           -> sayfanin verdigi URL'i sekmede aciyordu
+//   GX_DETECT_ACTIVE_PROFILE-> kurbanin X kullanici adini sayfaya donduruyordu
 window.addEventListener("message", (event) => {
   if (event.source !== window) return;
   // [VIDEOX] VideoX paneli (x-video-panel) -> Video'matik başlat: linkleri SW'ye ilet (o bir X sekmesine komut yollar).
@@ -169,7 +169,7 @@ window.addEventListener("message", (event) => {
   if (!document.querySelector('meta[name="x-rapor-panel"]')) return;   // yalnizca GERCEK panel
 
   // [PDF WEBSHOT] Panelde PDF overlay'inden yakalanan gorsel -> havuza (webshot addToPool ile AYNI yol: meta sunucuya, gorsel yerele).
-  if (event.data && event.data.type === "X_RAPOR_PDF_EKLE" && event.data.image && event.data.link) {
+  if (event.data && event.data.type === "GX_PDF_EKLE" && event.data.image && event.data.link) {
     try {
       chrome.storage.local.get({ server_origin: "https://goruntux.rgmedya.tr" }, (res) => {
         try { chrome.runtime.sendMessage({ action: "addToPool", origin: res.server_origin, title: event.data.title || "PDF", link: event.data.link, image: event.data.image, is_profile: false, group_override: "", dedup: false }, () => { void chrome.runtime.lastError; }); } catch (e) {}
@@ -179,7 +179,7 @@ window.addEventListener("message", (event) => {
   }
 
   // Handle Force Poll requests
-  if (event.data && event.data.type === "X_RAPOR_FORCE_POLL") {
+  if (event.data && event.data.type === "GX_FORCE_POLL") {
     try {
       chrome.runtime.sendMessage({ action: "forcePollJobs" }, () => {
         if (chrome.runtime.lastError) { /* ignore */ }
@@ -188,7 +188,7 @@ window.addEventListener("message", (event) => {
   }
 
   // [TIK SECIM / Step 2] Panel Baslat/Temizle -> tum tik secimini temizle -> SW storage'i bosaltir.
-  if (event.data && event.data.type === "X_RAPOR_TIK_TEMIZLE") {
+  if (event.data && event.data.type === "GX_TIK_TEMIZLE") {
     try {
       chrome.runtime.sendMessage({ action: "tikSecimTemizle" }, () => {
         if (chrome.runtime.lastError) { /* ignore */ }
@@ -197,7 +197,7 @@ window.addEventListener("message", (event) => {
   }
 
   // [TIK SECIM / Step 2] Panelden TEK/kismi link silinince -> o linkleri X tik secimden de cikar.
-  if (event.data && event.data.type === "X_RAPOR_TIK_CIKAR" && event.data.links) {
+  if (event.data && event.data.type === "GX_TIK_CIKAR" && event.data.links) {
     try {
       chrome.runtime.sendMessage({ action: "tikSecimCikar", links: event.data.links }, () => {
         if (chrome.runtime.lastError) { /* ignore */ }
@@ -206,7 +206,7 @@ window.addEventListener("message", (event) => {
   }
 
   // Word taramasını DOĞRUDAN başlat (poll_job'a bağlı olmadan; SW'yi uyandırır).
-  if (event.data && event.data.type === "X_RAPOR_START_WORD") {
+  if (event.data && event.data.type === "GX_START_WORD") {
     try {
       chrome.runtime.sendMessage({ action: "startWordScan", job: event.data.job }, () => {
         if (chrome.runtime.lastError) { /* ignore */ }
@@ -216,7 +216,7 @@ window.addEventListener("message", (event) => {
 
   // Faz #1-A: yerel goruntu bayragini eklentiye bildir (widget bu bayraga gore goruntuyu
   // sunucuya gondermeyip panele iletir).
-  if (event.data && event.data.type === "X_RAPOR_SET_LOCAL_IMAGES") {
+  if (event.data && event.data.type === "GX_SET_LOCAL_IMAGES") {
     try {
       chrome.runtime.sendMessage({ action: "setLocalImages", value: !!event.data.value }, () => {
         if (chrome.runtime.lastError) { /* ignore */ }
@@ -225,7 +225,7 @@ window.addEventListener("message", (event) => {
   }
 
   // [GÖRÜNTÜX İLE RAPORLA Faz3] Panelin durum-sorgusu yanıtı -> bekleyen SW isteğini çöz.
-  if (event.data && event.data.type === "X_RAPOR_DURUM_YANIT" && event.data.reqId != null) {
+  if (event.data && event.data.type === "GX_DURUM_YANIT" && event.data.reqId != null) {
     var _bek = _gxDurumBekleyen[event.data.reqId];
     if (_bek) {
       delete _gxDurumBekleyen[event.data.reqId];
@@ -237,12 +237,12 @@ window.addEventListener("message", (event) => {
 });
 
 // Faz #1-A: SW'den gelen yerel goruntuyu panel sayfasina aktar (SW -> bridge -> panel).
-// Panel (x-local-images.js) X_RAPOR_LOCAL_IMAGE mesajini dinleyip IndexedDB'ye yazar.
+// Panel (x-local-images.js) GX_LOCAL_IMAGE mesajini dinleyip IndexedDB'ye yazar.
 if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     try {
       if (msg && msg.action === "localImage" && msg.link && msg.dataUrl) {
-        window.postMessage({ type: "X_RAPOR_LOCAL_IMAGE", link: msg.link, dataUrl: msg.dataUrl, mime: msg.mime || "" }, "*");
+        window.postMessage({ type: "GX_LOCAL_IMAGE", link: msg.link, dataUrl: msg.dataUrl, mime: msg.mime || "" }, "*");
         sendResponse && sendResponse({ status: "ok" });
       }
       // [CY TEMİZ KAYIT] SW -> CY sayfası: kayıt durumu (started/done/error). SW->sayfa yönü (meta kapısı gerekmez).
@@ -252,28 +252,28 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
       }
       // [RT VİDEO] SW -> panel: RT listesi videosunu panele ilet (panel IndexedDB'ye yazar, 1 gün saklar).
       if (msg && msg.action === "localVideo" && msg.dataUrl) {
-        window.postMessage({ type: "X_RAPOR_LOCAL_VIDEO", dataUrl: msg.dataUrl, name: msg.name || "", ts: msg.ts || 0 }, "*");
+        window.postMessage({ type: "GX_LOCAL_VIDEO", dataUrl: msg.dataUrl, name: msg.name || "", ts: msg.ts || 0 }, "*");
         sendResponse && sendResponse({ status: "ok" });
       }
       // [VIDEOX] SW -> VideoX paneli: Video'matik videosunu ilet (VideoX kalıcı depoya yazar).
       if (msg && msg.action === "localVideoX" && msg.dataUrl) {
-        window.postMessage({ type: "X_RAPOR_LOCAL_VIDEOX", dataUrl: msg.dataUrl, name: msg.name || "", ts: msg.ts || 0, splitler: (msg.splitler || []), hizlar: (msg.hizlar || []) }, "*");
+        window.postMessage({ type: "GX_LOCAL_VIDEOX", dataUrl: msg.dataUrl, name: msg.name || "", ts: msg.ts || 0, splitler: (msg.splitler || []), hizlar: (msg.hizlar || []) }, "*");
         sendResponse && sendResponse({ status: "ok" });
       }
       // [PDF WEBSHOT] SW -> panel: yakalanacak web PDF'inin byte'ları (base64) -> panel overlay'i açar (pdf.js render + kırp).
       if (msg && msg.action === "pdfYakala" && msg.dataB64) {
-        window.postMessage({ type: "X_RAPOR_PDF_YAKALA", dataB64: msg.dataB64, src: msg.src || "" }, "*");
+        window.postMessage({ type: "GX_PDF_YAKALA", dataB64: msg.dataB64, src: msg.src || "" }, "*");
         sendResponse && sendResponse({ status: "ok" });
       }
       // v3.66: tarama bir SEBEPLE durduysa (TikTok captcha / Facebook dogrulama ekrani)
       // paneli haberdar et. Yon SW -> panel oldugu icin meta kapisi GEREKMEZ: bu mesaj
       // sayfadan gelmiyor, eklentinin kendi service worker'indan geliyor.
       if (msg && msg.action === "taramaDurdu" && msg.sebep) {
-        window.postMessage({ type: "X_RAPOR_TARAMA_DURDU", sebep: msg.sebep }, "*");
+        window.postMessage({ type: "GX_TARAMA_DURDU", sebep: msg.sebep }, "*");
         sendResponse && sendResponse({ status: "ok" });
       }
       // [GÖRÜNTÜX İLE RAPORLA Faz3] SW profil butonu adına paneldeki rapor durumunu soruyor.
-      // Panele postMessage'le sor, X_RAPOR_DURUM_YANIT gelince SW'ye dön (async).
+      // Panele postMessage'le sor, GX_DURUM_YANIT gelince SW'ye dön (async).
       if (msg && msg.action === "gxRaporDurumSor") {
         if (!document.querySelector('meta[name="x-rapor-panel"]')) { try { sendResponse({ dolu: false, sebep: "panel-degil" }); } catch (e) {} return false; }
         var reqId = "gx" + (++_gxDurumSayac) + "_" + Date.now();
@@ -281,30 +281,30 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
         var cevapla = function (d) { if (cevaplandi) return; cevaplandi = true; try { sendResponse(d); } catch (e) {} };
         var t = setTimeout(function () { if (!cevaplandi) { delete _gxDurumBekleyen[reqId]; cevapla({ dolu: false, sebep: "panel-yanit-timeout" }); } }, 1200);
         _gxDurumBekleyen[reqId] = { cevapla: cevapla, t: t };
-        try { window.postMessage({ type: "X_RAPOR_DURUM_SOR", reqId: reqId, handle: msg.handle || "" }, "*"); }
+        try { window.postMessage({ type: "GX_DURUM_SOR", reqId: reqId, handle: msg.handle || "" }, "*"); }
         catch (e) { clearTimeout(t); delete _gxDurumBekleyen[reqId]; cevapla({ dolu: false, sebep: "post-hata" }); }
         return true; // async yanit
       }
       // [TIK SECIM / Step 2] SW -> panele secili tweet linklerini ilet. Panel sayfasi
-      // X_RAPOR_SECILEN_LINKLER dinler -> accumulatedLinks kuyruguna uzlastirir + onizlemeyi gunceller.
+      // GX_SECILEN_LINKLER dinler -> accumulatedLinks kuyruguna uzlastirir + onizlemeyi gunceller.
       // goto:true ise panelde Rapormatik sekmesine gecilir ("Rapor'matik'e Git!").
       if (msg && msg.action === "gxTikLinkler") {
         if (!document.querySelector('meta[name="x-rapor-panel"]')) { try { sendResponse({ ok: false, sebep: "panel-degil" }); } catch (e) {} return false; }
-        try { window.postMessage({ type: "X_RAPOR_SECILEN_LINKLER", links: msg.links || [], goto: !!msg.goto }, "*"); sendResponse && sendResponse({ ok: true }); }
+        try { window.postMessage({ type: "GX_SECILEN_LINKLER", links: msg.links || [], goto: !!msg.goto }, "*"); sendResponse && sendResponse({ ok: true }); }
         catch (e) { try { sendResponse({ ok: false, sebep: "post-hata" }); } catch (_) {} }
         return false;
       }
       // [TIK SECIM / Step 2] Widget "İptal" -> panel xWidgetTikLinks=[] sifirla (kuyruk korunur).
       if (msg && msg.action === "gxTikReset") {
         if (!document.querySelector('meta[name="x-rapor-panel"]')) { try { sendResponse({ ok: false }); } catch (e) {} return false; }
-        try { window.postMessage({ type: "X_RAPOR_TIK_RESET" }, "*"); sendResponse && sendResponse({ ok: true }); }
+        try { window.postMessage({ type: "GX_TIK_RESET" }, "*"); sendResponse && sendResponse({ ok: true }); }
         catch (e) { try { sendResponse({ ok: false }); } catch (_) {} }
         return false;
       }
       // [GÖRÜNTÜX İLE RAPORLA Faz4b] SW -> panele profil tarama URL listesi ilet.
       if (msg && msg.action === "gxProfilTaraPanel") {
         if (!document.querySelector('meta[name="x-rapor-panel"]')) { try { sendResponse({ ok: false, sebep: "panel-degil" }); } catch (e) {} return false; }
-        try { window.postMessage({ type: "X_RAPOR_PROFIL_TARA", urls: msg.urls || [], mod: msg.mod || "", handle: msg.handle || "" }, "*"); sendResponse && sendResponse({ ok: true }); }
+        try { window.postMessage({ type: "GX_PROFIL_TARA", urls: msg.urls || [], mod: msg.mod || "", handle: msg.handle || "" }, "*"); sendResponse && sendResponse({ ok: true }); }
         catch (e) { try { sendResponse({ ok: false, sebep: "post-hata" }); } catch (_) {} }
         return false;
       }
@@ -313,7 +313,7 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
   });
 }
 
-// SILINDI (v3.61): 'xrapor_request_cookies' dinleyicisi — X oturum cerezlerini
+// SILINDI (v3.61): 'gx_request_cookies' dinleyicisi — X oturum cerezlerini
 // sayfaya veren kod yolu. Bu dosya HER http(s) sayfasinda calistigi icin (manifest
 // content_scripts matches: http://*/*, https://*/*) ziyaret edilen herhangi bir site
 // bu olayi tetikleyebiliyordu. Uc kusur ust uste binmisti:

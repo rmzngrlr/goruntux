@@ -1084,7 +1084,7 @@ chrome.storage.session.get(["initialized"], (sessionRes) => {
           startPolling();
         });
         // [ANLIK PANEL YESIL — ENABLE] chrome.runtime.onInstalled eklenti ETKINLESTIRILINCE (enable) TETIKLENMEZ
-        // -> zaten-acik PANEL sekmesindeki bridge "dead orphan" kalir (data-x-rapor-installed='false' takili,
+        // -> zaten-acik PANEL sekmesindeki bridge "dead orphan" kalir (data-gx-installed='false' takili,
         // ping atmaz) -> panel observer yesile donemez. SW fresh-start (enable VE tarayici-acilis) burada calisir:
         // PANEL (server_origin) sekmelerine bridge.js'i YENIDEN enjekte et -> installed 'false'->'true' gecisi ->
         // panel MutationObserver ANINDA yesil. YALNIZ server_origin (x.com'a dokunma -> tarayici-acilista cift-
@@ -2244,7 +2244,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.action === "getExtensionVersion") {
-    // Damga = manifest + icerik hash ("1.0·hash"); bridge.js bunu data-x-rapor-version'a yazar.
+    // Damga = manifest + icerik hash ("1.0·hash"); bridge.js bunu data-gx-version'a yazar.
     _eklentiSurumDamga().then((v) => { try { sendResponse({ version: v }); } catch (e) {} });
     return true;   // async (icerik hash hesabi)
   }
@@ -2292,11 +2292,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // SILINDI (v3.62): "detectActiveProfile" isleyicisi. TUM sekmeleri tarayip acik bir X
   // profilinden kullanici adini cikariyor ve cagirana donduruyordu. Cagirani bridge.js'teki
-  // (yine silinen) X_RAPOR_DETECT_ACTIVE_PROFILE daliydi ve o dal her sayfada dinleniyordu
+  // (yine silinen) GX_DETECT_ACTIVE_PROFILE daliydi ve o dal her sayfada dinleniyordu
   // -> herhangi bir site kurbanin X kullanici adini sorabilirdi. Panel bu yolu kullanmiyordu.
 
   // SILINDI (v3.62): "startScan" isleyicisi. Cagiranin verdigi job'a gore x.com'da sekme
-  // aciyordu (profil/detayli/arama asamalari). Tek cagirani bridge.js'teki X_RAPOR_START_SCAN
+  // aciyordu (profil/detayli/arama asamalari). Tek cagirani bridge.js'teki GX_START_SCAN
   // daliydi; panel o olayi HIC gondermiyor (app.py grep'i ile dogrulandi). Kurdugu
   // gecerliVeri{retweets,quotes,likes} yapisi zaten onceki urunun kazima motoruna aitti.
 

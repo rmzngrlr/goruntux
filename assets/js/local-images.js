@@ -102,7 +102,7 @@
   window.addEventListener('message', function(ev){
     if(ev.source!==window) return;
     var d=ev.data;
-    if(!d || d.type!=='X_RAPOR_LOCAL_IMAGE') return;
+    if(!d || d.type!=='GX_LOCAL_IMAGE') return;
     if(!d.link || !d.dataUrl) return;
     putItem(xNormLink(d.link), d.dataUrl, d.mime||mimeFromDataUrl(d.dataUrl));
     try{ window.dispatchEvent(new CustomEvent('x-local-image-added',{detail:{link:d.link}})); }catch(e){}
@@ -112,7 +112,7 @@
 })();
 
 // ===================== RT LİSTE VİDEOSU DEPOSU (yerel IndexedDB, 1 GÜN) =====================
-// Eklenti (X) RT listesi videosunu kaydedip background->bridge ile panele iletir (X_RAPOR_LOCAL_VIDEO).
+// Eklenti (X) RT listesi videosunu kaydedip background->bridge ile panele iletir (GX_LOCAL_VIDEO).
 // Panel videoyu IndexedDB'de tutar (en fazla 1 gün), ayarlar dişlisinin solundaki buton->popup ile
 // indir/sil sunar. X sayfasında indirme YOK.
 (function(){
@@ -178,7 +178,7 @@
   };
   window.addEventListener('message', function(ev){
     if(ev.source!==window) return;
-    var d=ev.data; if(!d || d.type!=='X_RAPOR_LOCAL_VIDEO' || !d.dataUrl) return;
+    var d=ev.data; if(!d || d.type!=='GX_LOCAL_VIDEO' || !d.dataUrl) return;
     var size=0; try{ var ci=d.dataUrl.indexOf(','); size=Math.round((d.dataUrl.length-(ci+1))*0.75); }catch(e){}
     var rec={ id:'v_'+(d.ts||Date.now())+'_'+Math.random().toString(36).slice(2,8), dataUrl:d.dataUrl, name:d.name||'RT-listesi', ts:d.ts||Date.now(), size:size };
     vKaydet(rec).then(function(){ vBtnGuncelle(); });

@@ -334,14 +334,14 @@
     var img; try{ img=oc.toDataURL("image/png"); }catch(e){ return; }
     if(_mode==="gorsel"){
       try{ if(_viewHafizaAcik() && ih>0){ window.__xPdfSonAltFrac=Math.min(1,(sy+sh)/ih); window.__xPdfSonAltPage=pageNo; window.__xPdfSonZoom=(_zoom||1); window.__xPdfSonPage=pageNo; } }catch(e){}   // [DEVAM HAFIZA] eklenen bolgenin ALT kenari -> sonraki acilista buradan (altindan) devam
-      window.postMessage({ type:"X_RAPOR_PDF_GORSEL", image:img }, "*"); kapat(); return; }   // [EDITOR GORSEL] kirpilani o bolumun gorseli yap + overlay'i kapat (tek kirp)
+      window.postMessage({ type:"GX_PDF_GORSEL", image:img }, "*"); kapat(); return; }   // [EDITOR GORSEL] kirpilani o bolumun gorseli yap + overlay'i kapat (tek kirp)
     var _gx=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     var _web=/^https?:\/\//i.test(_src||"");   // web PDF (sag-tik) = gercek URL ; yerel/cihazdan PDF = dosya adi (URL yok)
     // [YEREL PDF LINK YOK] Cihazdan yuklenen PDF SS'inin GERCEK bir URL'i yok -> xmanual:// (benzersiz anahtar -> gorsel
     // cakismaz; manuel oge -> rapora LINK GOSTERILMEZ). Web PDF (http/https) ise gercek URL + sayfa linki korunur.
     var link=_web ? (_src+"#page="+pageNo+"&gx="+_gx) : ("xmanual://pdf-"+_gx);
     var ad=(_src?((_src.split("/").pop()||"").split("?")[0].slice(0,60)+" - "):"")+"s."+pageNo;
-    window.postMessage({ type:"X_RAPOR_PDF_EKLE", image:img, link:link, title:"PDF: "+ad }, "*");
+    window.postMessage({ type:"GX_PDF_EKLE", image:img, link:link, title:"PDF: "+ad }, "*");
     var b=ov.querySelector(".x-pdfy-ekle"); if(b){ var o=b.textContent; b.textContent="Eklendi ✓"; b.disabled=true; setTimeout(function(){ try{ b.textContent=o; b.disabled=false; }catch(e){} }, 1400); }
   }
   function ac(u8, kaynak, mode, basla){
@@ -376,7 +376,7 @@
     }catch(e){}
   }
   window.addEventListener("message", function(ev){
-    if(ev.source!==window) return; var d=ev.data; if(!d||d.type!=="X_RAPOR_PDF_YAKALA"||!d.dataB64) return;
+    if(ev.source!==window) return; var d=ev.data; if(!d||d.type!=="GX_PDF_YAKALA"||!d.dataB64) return;
     try{ var bin=atob(d.dataB64); var u8=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i); ac(u8, d.src||"", d.mode||"", d.basla||1); }catch(e){}
   });
 })();

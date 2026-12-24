@@ -710,7 +710,7 @@ def _auth_touch(username):
         pass
 
 def _auth_set_ext_version(username, version, present=True):
-    # Panel, kullanicinin KULLANDIGI eklenti surumunu (data-x-rapor-version "surum·hash") bildirir -> admin gorur.
+    # Panel, kullanicinin KULLANDIGI eklenti surumunu (data-gx-version "surum·hash") bildirir -> admin gorur.
     # present=False -> eklenti KALDIRILDI/kapandi (panel heartbeat bayatladi): surumu TEMIZLE ama ext_seen'i
     # (son gorulme ani) KORU -> admin "yok" / "cevrimdisi (son: X)" gosterir.
     v = (version or "").strip()[:80]
@@ -1433,7 +1433,7 @@ def videox_transform_js():
 
 # ======================= PDF WEBSHOT (Chrome'da acik web PDF'i yakala) =======================
 # Chrome PDF goruntuleyiciye enjekte EDILEMEZ -> background fetch (host izni) + bytes'i panele yollar;
-# panelde pdf.js (self-host /pdfjs) render eder, kullanici SAYFA secip KIRPAR -> X_RAPOR_PDF_EKLE postMessage ->
+# panelde pdf.js (self-host /pdfjs) render eder, kullanici SAYFA secip KIRPAR -> GX_PDF_EKLE postMessage ->
 # bridge -> addToPool (meta sunucuya, gorsel yerel IndexedDB; webshot ile ayni yol). Yalniz GoruntuX ana paneli (video_mode DEGIL).
 PDF_YAKALA_JS = _asset_oku("js/pdf-yakala.js")
 
@@ -1799,7 +1799,7 @@ def api_auth_ext_report():
     if not r:
         return jsonify({"ok": False}), 401
     d = request.get_json(silent=True) or {}
-    # present=False -> panel heartbeat'i (data-x-rapor-ping) bayatladi = eklenti gitti. Varsayilan True (geriye-uyum).
+    # present=False -> panel heartbeat'i (data-gx-ping) bayatladi = eklenti gitti. Varsayilan True (geriye-uyum).
     _auth_set_ext_version(r["username"], str(d.get('version') or ''), bool(d.get('present', True)))
     return jsonify({"ok": True})
 
@@ -2119,7 +2119,7 @@ def get_status():
     heartbeat = job.get("last_extension_heartbeat", 0.0)
     # Eklenti her 2 sn heartbeat gönderir. Eşik 6 sn (3 kaçan heartbeat toleransı): eklenti KALDIRILINCA
     # is_connected ~6sn'de düşer -> panel (3). durumda kaldırmayı makul hızda doğrular. Panel zaten CANLI
-    # ping'le (data-x-rapor-ping, ~700ms) yeşil kalır; is_connected yalnız ping bayat/yokken otorite -> SW
+    # ping'le (data-gx-ping, ~700ms) yeşil kalır; is_connected yalnız ping bayat/yokken otorite -> SW
     # kısa uykusu panelde yanlış-kırmızı YAPMAZ. (Eskiden 20sn'di; "geliş" tespitini hızlandırmak için düşürüldü.)
     is_connected = (time.time() - heartbeat) < 6.0
     return jsonify({
@@ -2128,7 +2128,7 @@ def get_status():
         "total_count": job["total_count"],
         "is_connected": is_connected,
         # Panelin sundugu .zip'teki surum. Panel bunu KURULU surumle (bridge.js'in
-        # yazdigi data-x-rapor-version) kiyaslayip "guncelle" uyarisi gosterir.
+        # yazdigi data-gx-version) kiyaslayip "guncelle" uyarisi gosterir.
         "ext_latest_version": EKLENTI_SURUMU,
         # Uygulamanin (panel+editor) CANLI kod surumu. Istemci yuklendiginde donmus
         # window.X_APP_SURUM ile kiyaslanir; fark varsa yeni surum deploy edilmistir ->
@@ -2869,7 +2869,7 @@ def upload_format():
 @app.route('/api/extension/latest_version', methods=['GET'])
 def api_extension_latest_version():
     # [CY 3-DURUM] Canli Yayin (capraz-origin) eklenti gostergesi bu uctan "en son surum"u ceker ve
-    # kurulu <html data-x-rapor-version> ile kiyaslar (GX pill'iyle BIRE BIR: esit=yesil, farkli=sari, yok=kirmizi).
+    # kurulu <html data-gx-version> ile kiyaslar (GX pill'iyle BIRE BIR: esit=yesil, farkli=sari, yok=kirmizi).
     # Public (auth YOK) + CORS * : surum degeri hassas degil, kimlik bilgisi tasimaz. Salt-okunur GET.
     rr = jsonify({"ext_latest_version": EKLENTI_SURUMU, "app_build": UYGULAMA_SURUMU})
     rr.headers["Access-Control-Allow-Origin"] = "*"

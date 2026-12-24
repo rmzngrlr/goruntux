@@ -613,7 +613,7 @@
     }catch(e){}
   }
   window.addEventListener("message", function(ev){
-    if(ev.source!==window) return; var d=ev.data; if(!d || d.type!=="X_RAPOR_LOCAL_VIDEOX" || !d.dataUrl) return;
+    if(ev.source!==window) return; var d=ev.data; if(!d || d.type!=="GX_LOCAL_VIDEOX" || !d.dataUrl) return;
     var size=0; try{ var ci=d.dataUrl.indexOf(","); size=Math.round((d.dataUrl.length-(ci+1))*0.75); }catch(e){}
     var _vid={ id:"vx_"+(d.ts||Date.now())+"_"+Math.random().toString(36).slice(2,8), dataUrl:d.dataUrl, name:d.name||"video", ts:d.ts||Date.now(), size:size, splitler:(Array.isArray(d.splitler)?d.splitler:[]), hizlar:(Array.isArray(d.hizlar)?d.hizlar:[]) };
     // Ham videoyu ÖNCE sakla (kayıt asla kaybolmaz), sonra RT hızlı kayıt ise OTOMATİK normale çevir (bitince ham silinir).
