@@ -7573,7 +7573,7 @@
         try {
             xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> İçerik taranıyor… (sayfa kaydırılıyor, ölçülü hız)</div>', false, true);
             printLog('[GX Hasat] başladı @' + handle + ' mod=' + secim.mod);
-            var sonuc = await xProfilHasat(handle, secim, { maxTur: 300, bekle: 650 });
+            var sonuc = await xProfilHasat(handle, secim, { maxTur: 600, bekle: 650 });   // [SONUNA KADAR] tavan 300->600: gerçek-dip dedektörü (scrollY) asıl durdurucu; bu yalnız güvenlik backstop'u
             var urls = ['https://x.com/' + handle];   // profil kartı (profile_header) ilk
             sonuc.ogeler.forEach(function (o) { if (o.link) urls.push(o.link); });   // eski->yeni
             var tipSay = {}; sonuc.ogeler.forEach(function (o) { tipSay[o.tip] = (tipSay[o.tip] || 0) + 1; });
@@ -7882,6 +7882,17 @@
         // komşu own-post). Başlangıç=şimdi (en üst RT'ler en yeni konum). Böylece eski-tweet RT'leri aralığı erken
         // kapatmaz; timeline konumuna göre doğru filtrelenir.
         var _akisMs = Date.now();
+        // [EKSTRA — görünürlük/throttle spoof] Arka-plan sekmede X yüklemeyi yavaşlatır -> scrollHeight uzun süre
+        // sabit kalıp enumerate döngüsü erken "son" sanabilir. Tarama boyunca sekmeyi "görünür/odaklı" göster
+        // (ata eklenti deseni). SONDA (döngü bittikten sonra) geri alınır. Başarısızsa sessizce devam (guard).
+        var _visSpoofAktif = false;
+        try {
+            Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return false; } });
+            Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return 'visible'; } });
+            _visSpoofAktif = true;
+            try { document.dispatchEvent(new Event('visibilitychange')); } catch (e) {}
+            try { window.dispatchEvent(new Event('focus')); } catch (e) {}
+        } catch (e) {}
         for (var tur = 0; tur < maxTur && !durduk; tur++) {
             if (opts.iptalKontrol && opts.iptalKontrol()) { sebep = 'iptal'; break; }
             // [X TESTID GÖÇÜ 2026-12] cellInnerDiv / article[data-testid="tweet"] / socialContext KALKTI.
@@ -7953,12 +7964,28 @@
                 if (durduk) break;
             }
             if (durduk) break;
-            window.scrollBy(0, Math.round(window.innerHeight * 0.9));
+            // [DERİN SCROLL FIX — kardeş xProfilTiklaYakala ile EŞİT] X timeline VİRTUALİZE eder -> aşağı kayınca
+            // üst DOM düğümleri geri dönüştürülür, scrollHeight SABİT (hatta azalan) kalabilir -> yalnız scrollHeight'e
+            // bakan eski "h<=oncekiH -> bosTur++" daha DİPTE olmadığımız halde boş tur sayıp erken PES ediyordu
+            // (profil LİSTELEME eksik çıkıyordu). İlerleme = sayfa büyüdü VEYA gerçekten aşağı kaydık (scrollY arttı).
+            // İkisi de yoksa GERÇEK dip. Eşik 4->8 (kardeş döngüyle aynı).
+            var _bY = window.scrollY || window.pageYOffset || 0;
+            window.scrollBy(0, Math.round(window.innerHeight * 0.85));
             await sleep(opts.bekle || 650);
             var h = document.documentElement.scrollHeight;
-            if (h <= oncekiH) { bosTur++; if (bosTur >= (opts.bosLimit || 4)) { sebep = 'son'; break; } }
-            else { bosTur = 0; oncekiH = h; }
+            var _aY = window.scrollY || window.pageYOffset || 0;
+            if (h > oncekiH || _aY > _bY + 5) { bosTur = 0; if (h > oncekiH) oncekiH = h; }
+            else {
+                bosTur++;
+                // [EKSTRA — geri-nudge] Virtualizasyon takılmasını kır: henüz pes etmeden biraz yukarı it (X üst
+                // satırları yeniden yükler / tetikleyip yeni içerik gelebilir), sonraki tur tekrar aşağı dener. Ata deseni.
+                if (bosTur < (opts.bosLimit || 8)) { try { window.scrollBy(0, -200); } catch (e) {} await sleep(350); }
+                if (bosTur >= (opts.bosLimit || 8)) { sebep = 'son'; break; }
+            }
         }
+        // [EKSTRA — spoof geri al] görünürlük override'ını kaldır (prototip getter'a geri dön). Döngünün TÜM çıkış
+        // yolları (break/durduk/maxTur) buraya ulaşır; döngü içinde erken return yok.
+        if (_visSpoofAktif) { try { delete document.hidden; } catch (e) {} try { delete document.visibilityState; } catch (e) {} }
         var arr = Object.keys(bulunan).map(function (k) { return bulunan[k]; });
         arr = arr.filter(function (it) {
             if (secim.mod === 'takvim') { if (it.dateMs > bitMs) return false; if (basMs && it.dateMs < basMs) return false; }
