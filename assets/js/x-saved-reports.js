@@ -169,6 +169,10 @@
         else if(pc.tur==='link' && pc.url){ var lu=(''+pc.url).trim(); if(lu){ lines.push({t:'p', s:lu.slice(0,90)}); } }
         else if(pc.tur==='gorsel' && pc.b64){ try{ var _ckp=!!pc.cizimKagidi; var _ptall=!!(pc.pdfSayfa && pc.cbW>0 && (pc.cbH/pc.cbW)>1.5); var _du='data:'+(pc.mime||'image/png')+';base64,'+pc.b64; var pth=_ptall ? await _pdfTopThumb(_du, 150) : (_ckp ? await _ckOdakThumb(_du, 150, true) : await _onizThumb((it.link||'')+':p'+p, _du)); if(pth && pth!==_primThumb){ lines.push({t:(_ckp?'ckimg':'img'), s:pth}); } }catch(e){} }   // çizim: dolu alana odaklı (saydam); [PDF] A4ten uzun sayfa -> ilk A4 kısmı
       } }
+      // [SADECE-LINK RAPORU] Parçası/görseli olmayan, yalnız link taşıyan öğe (ör. "Sadece linkleri rapora aktar")
+      // -> link URL'sini metin satırı yap. Yoksa title+image+parcalar hepsi boş kalır -> rapor "Boş rapor" görünürdü.
+      // (Editörde parcaKur bu öğeye {tur:'link'} ekleyip render ediyor; önizlemede de link görünsün.)
+      else if(it.link && lines.length<8){ var _ilu=(''+it.link).trim(); if(_ilu){ lines.push({t:'p', s:_ilu.slice(0,90)}); } }
     }
     return lines;
   }

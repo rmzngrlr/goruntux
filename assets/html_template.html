@@ -5950,7 +5950,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         // get() ile hesapla + updatedAt'e göre önbellekle (blob tekrar tekrar okunmasın).
         var _xOnizlemeCache = {};
         async function xRaporOnizleme(m) {
-            if (m && m.preview) return m.preview;
+            // [SADECE-LINK FIX] Önbellekteki önizleme BOŞ dizi ([]) ise (eski link-only rapor "Boş rapor" kaydetmişti)
+            // kullanma -> aşağıda buildPreview ile YENİDEN hesapla (artık bare link satır olur). Dolu önizleme aynen kullanılır.
+            if (m && m.preview && m.preview.length) return m.preview;
             if (!m) return [];
             var c = _xOnizlemeCache[m.id];
             if (c && c.u === m.updatedAt) return c.p;

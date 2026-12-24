@@ -3987,7 +3987,19 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     XE._pushUndo();
     mime=mime||'image/png';
     if(cokluGorselAcik() && b.item.parcalar && b.item.parcalar[pp] && b.item.parcalar[pp].tur==='gorsel'){
-      b.item.parcalar[pp].b64=b64; b.item.parcalar[pp].mime=mime;   // parçanın kendi görseli (birincil item.image_b64'e dokunma)
+      // [ÇOĞALMA FIX 25 Ara] Parça DÜZENLEMEDEN ÖNCE kendi b64'ü YOKSA BİRİNCİL görseli (item.image_b64 ↔ havuz/
+      // XLocalImages images[link]) gösteriyordu. Yalnız parçaya yazınca orijinal XLocalImages[link]'te KALIR -> kaydedilen
+      // raporun images[link]=orijinal + parça.b64=düzenlenen taşır -> ÖNİZLEME (_buildPreview) İKİSİNİ de gösterir
+      // ("önceki + sonraki"). FIX: parça birincili gösteriyorduysa birincili + XLocalImages'i de düzenlenene güncelle
+      // (tek kaynak). Kendi b64'ü olan (çok-görselde eklenen AYRI görsel) parça düzenlemesi birincili BOZMAZ.
+      var _oncekiOwn=b.item.parcalar[pp].b64||'';
+      var _ef=''; try{ var _hm=edGorselHarita(b.item); _ef=(_hm[pp]&&_hm[pp].b64)||''; }catch(_){}
+      var _birincildi=(!_oncekiOwn && b.item.image_b64 && _ef===b.item.image_b64);
+      b.item.parcalar[pp].b64=b64; b.item.parcalar[pp].mime=mime;   // parçanın kendi görseli
+      if(_birincildi){
+        b.item.image_b64=b64; b.item.image_mime=mime;
+        if(b.item.link && window.XLocalImages && window.XLocalImages.put){ try{ window.XLocalImages.put(b.item.link, 'data:'+mime+';base64,'+b64, mime); }catch(_){} }   // önizleme/kayıt kaynağı da güncellensin -> çift görünmesin
+      }
     } else {
       b.item.image_b64=b64; b.item.image_mime=mime;
       if(edManual(b.item.link) && window.XLocalImages && window.XLocalImages.put){ try{ window.XLocalImages.put(b.item.link, 'data:'+mime+';base64,'+b64, mime); }catch(_){} }
