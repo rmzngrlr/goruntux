@@ -3680,24 +3680,29 @@
         // closest('nav')'ı (butonumuz X nav'ının İÇİNDE -> sütun solu robust); postBtn/banner OPSİYONEL (varsa daha
         // hassas alt sınır / sol; yoksa makul fallback: viewport dibi / nav sütun solu). Tek zorunlu: nav + prim (robust).
         var prim = xPrimaryCol();
-        var postBtn = document.querySelector('[data-testid="SideNav_NewTweet_Button"]');   // opsiyonel: varsa alt sınır = bu butonun altı
         if (nav && card && prim) {
             try {
                 var nr = nav.getBoundingClientRect();
                 var contentLeft = prim.getBoundingClientRect().left;
                 // navRoot = X'in GERÇEK sol-nav <nav>'ı. ⚠Nav BUTONUMUZ (#x-gx-nav-btn) X'in <nav>'ının İÇİNDE DEĞİL:
                 // beyaz-sayfa fix (xNavOverlayYerlestir, ~6369) butonu body'ye fixed overlay'de (#x-gx-nav-host, logonun
-                // SAĞINDA) tutar -> nav.closest('nav')=null, nr.left=buton solu (logo sağı, sütun solundan İÇERİ). Bu
-                // yüzden X nav'ını enjeksiyonun KANITLI yoluyla bul: nav a[href="/home"] -> closest('nav'); yoksa
-                // nav[aria-label]/<nav>/header[role=banner]/header. (CANLI ölçüm 25 Ara: navByHome l=88 w=256 sağ=344;
-                // navBtn l=160; header/role/primaryColumn/SideNav testid'leri = null.) navLeft=88 -> kart sütunu doldurur.
+                // SAĞINDA) tutar -> nav.closest('nav')=null. X nav'ını enjeksiyonun KANITLI yoluyla bul: nav a[href="/home"]
+                // -> closest('nav'); yoksa nav[aria-label]/<nav>/header[role=banner]/header. (CANLI 25 Ara: navByHome l=88
+                // w=256; navBtn l=160; header/role/primaryColumn/SideNav testid = null.)
                 var _home = document.querySelector('nav a[href="/home"]');
                 var navRoot = (_home && _home.closest('nav')) || document.querySelector('nav[aria-label]') || document.querySelector('nav') || document.querySelector('header[role="banner"]') || document.querySelector('header');
-                var navLeft = navRoot ? Math.max(4, Math.round(navRoot.getBoundingClientRect().left)) : Math.max(4, Math.round(nr.left));
+                var navColLeft = navRoot ? Math.round(navRoot.getBoundingClientRect().left) : Math.round(nr.left);
+                // [SOL BOŞLUĞU KULLAN — kullanıcı 25 Ara] X sayfayı ortalar → nav sütununun SOLUNDA boş marj kalır (bu
+                // ekranda ~88px). Popup o marjı kullansın: nav sütunu solundan ~8px kenar gutter'ına kadar sola kay. AMA
+                // çok geniş marjlı (ultrawide) ekranda popup nav'dan kopup ortada yüzmesin diye en çok 120px sola taşı.
+                var navLeft = Math.max(8, navColLeft - 120);
                 var top = Math.round(nr.bottom + 6);
-                var altSinir = postBtn ? Math.round(postBtn.getBoundingClientRect().bottom) : (navRoot ? Math.round(navRoot.getBoundingClientRect().bottom) : Math.round(window.innerHeight - 16));   // "Gönderi yayınla" altı; yoksa nav sütunu dibi; yoksa viewport dibi
-                var width = Math.max(240, Math.round(contentLeft - navLeft - 12));
-                var maxH = Math.max(160, altSinir - top);              // nav sütunu yüksekliği (85vh değil)
+                // [ADMIN AŞAĞI-GENİŞLET — kullanıcı 25 Ara] Alt sınır = viewport dibi (nav sütunu/post butonu dibi DEĞİL):
+                // admin'de 3. buton ("Sadece linkleri rapora aktar") eklenince kart aşağı uzayıp TÜM butonlar görünsün.
+                // Kısa içerik (admin değil) zaten kendi yüksekliğinde kalır; maxH yalnız viewport taşmasını engeller.
+                var altSinir = Math.round(window.innerHeight - 12);
+                var width = Math.max(240, Math.min(460, Math.round(contentLeft - navLeft - 12)));   // sol marjı kullan ama ultrawide'da aşırı genişleme
+                var maxH = Math.max(160, altSinir - top);
                 if (width > 200 && maxH > 120 && contentLeft > navLeft + 60) {   // makul: sütun daralmamış
                     card.style.width = width + 'px';
                     card.style.maxHeight = maxH + 'px';
