@@ -7933,7 +7933,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // Sunucu (EKLENTI_SURUMU) her zaman "en güncel"; kurulu farklıysa (eski hash / hash'siz eski
                 // eklenti) güncel değildir. (Sürüm 1.0 donuk olsa da içerik hash'i kod değişince değişir.)
                 var eskiMi = !!(kuruluSurum && sonSurum && kuruluSurum !== sonSurum);
-                window.extensionOutdated = eskiMi;
+                // [GERIYE-UYUM — FAZ2 CUTOVER] Cutover öncesi ESKİ eklenti (data-x-rapor-*) KURULU ama yeni web
+                // yalnız data-gx-* okuyor -> eklentiyi hiç göremeyip "kurulu değil"(kırmızı) sanıyordu. ESKİ-ama-VAR
+                // durumunu yakala: gx-* YOK + xr-installed/xr-version VAR -> "güncelle"(sarı) say (bkz render ağacı).
+                var eskiEklenti = (!document.documentElement.getAttribute('data-gx-installed') && !kuruluSurum
+                    && (document.documentElement.getAttribute('data-x-rapor-installed') === 'true'
+                        || !!document.documentElement.getAttribute('data-x-rapor-version')));
+                window.gxEskiEklenti = eskiEklenti;
+                window.extensionOutdated = eskiMi || eskiEklenti;
                 window.extensionInstalledVersion = kuruluSurum;
                 window.extensionLatestVersion = sonSurum;
 
@@ -8003,6 +8010,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         window.extBoxClickable = true;
                         window.extensionReady = false;
                         window.__extSonDurum = 'izinyok';
+                    } else if (window.gxEskiEklenti) {
+                        // [GERIYE-UYUM] Cutover öncesi ESKİ eklenti kurulu (data-x-rapor-*) -> "yok — kur"(kırmızı)
+                        // DEĞİL, "güncelle"(sarı). Modal (extensionOutdated=true) indirme + "güncelle" banner'ını açar.
+                        kutu.className = 'ext-status-box ext-warn gx-stale';
+                        kutu.innerHTML = '<svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg> Eklentiniz çok eski — güncelle';
+                        window.extBoxClickable = true;
+                        window.extensionReady = false;
+                        window.__extSonDurum = 'warn';
                     } else if (!connected) {
                         kutu.className = 'ext-status-box ext-err';
                         kutu.innerHTML = '<svg viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="4"/></svg> Eklenti yok — kur';
