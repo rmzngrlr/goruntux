@@ -9,7 +9,7 @@
     // Eskiden ölü testid seçicisi 0 article buluyordu -> tagTweets erken return -> data-author-* HİÇ set edilmiyordu
     // -> Rapor'matik taramasında yazar boş -> bölüm başlığı "@handle"a (küçük harf) düşüyordu. [[x-testid-kaldirma-gocu]]
     const articles = Array.prototype.slice.call(
-      document.querySelectorAll('article:not([data-react-tagged])')
+      document.querySelectorAll('article:not([data-gx-tagged])')
     ).filter(function (a) {
       return a.querySelector('a[href*="/status/"]') && !(a.parentElement && a.parentElement.closest('article'));
     });
@@ -42,19 +42,19 @@
         }
 
         // Mark as processed
-        article.setAttribute('data-react-tagged', 'true');
+        article.setAttribute('data-gx-tagged', 'true');
 
         if (tweetData) {
           // 1. Is Retweet
           const isRt = !!tweetData.retweeted_status;
-          article.setAttribute('data-is-retweet', isRt ? 'true' : 'false');
+          article.setAttribute('data-gx-is-retweet', isRt ? 'true' : 'false');
 
           // 2. Is Self Retweet
           let isSelfRt = false;
           if (isRt && tweetData.user && tweetData.retweeted_status.user) {
             isSelfRt = tweetData.user.screen_name.toLowerCase() === tweetData.retweeted_status.user.screen_name.toLowerCase();
           }
-          article.setAttribute('data-is-self-retweet', isSelfRt ? 'true' : 'false');
+          article.setAttribute('data-gx-is-self-retweet', isSelfRt ? 'true' : 'false');
 
           // 3. Is Reply & Reply To
           let isReply = false;
@@ -65,14 +65,14 @@
           } else if (tweetData.in_reply_to_status_id_str || tweetData.in_reply_to_user_id_str) {
             isReply = true;
           }
-          article.setAttribute('data-is-reply', isReply ? 'true' : 'false');
-          article.setAttribute('data-reply-to', replyTo);
+          article.setAttribute('data-gx-is-reply', isReply ? 'true' : 'false');
+          article.setAttribute('data-gx-reply-to', replyTo);
 
           // 4. Timeline ID (for Snowflake UTC time computation)
           // For RTs, tweetData.id_str is the RT action's Snowflake ID (correct for timeline placement date)
           // For normal tweets, it is the tweet ID itself.
           const tweetId = tweetData.id_str || "";
-          article.setAttribute('data-tweet-id', tweetId);
+          article.setAttribute('data-gx-tweet-id', tweetId);
           
           // 5. Author Username & Name
           let author = "";
@@ -84,8 +84,8 @@
             author = tweetData.user.screen_name.toLowerCase();
             authorName = tweetData.user.name || "";
           }
-          article.setAttribute('data-author-username', author);
-          article.setAttribute('data-author-name', authorName);
+          article.setAttribute('data-gx-author-username', author);
+          article.setAttribute('data-gx-author-name', authorName);
         }
       } catch (e) {
         // Silent error
@@ -93,7 +93,7 @@
     });
   }
 
-  // Periodic polling for untagged tweets (highly efficient on :not([data-react-tagged]))
+  // Periodic polling for untagged tweets (highly efficient on :not([data-gx-tagged]))
   setInterval(tagTweets, 300);
 
   // ==========================================================================

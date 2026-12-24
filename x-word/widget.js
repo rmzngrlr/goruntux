@@ -653,7 +653,7 @@
 
     // ============================================================================
     // DOCK MODU BAYRAĞI — varsayılan KAPALI (false) = yeni tasarım:
-    //   • Eski alt-sağ sürüklenebilir dock (#x-downloader-widget) DOM'da kalır ama GİZLENİR
+    //   • Eski alt-sağ sürüklenebilir dock (#gx-downloader-widget) DOM'da kalır ama GİZLENİR
     //     (yedek: tüm tarama/uyarı/güncelleme fonksiyonları null-ref kırılmadan çalışır).
     //   • Görünür arayüz = X'in sol navigasyonuna, logonun hemen altına enjekte edilen
     //     yerli GörüntüX butonu (xNavButon*). Tık=Panele Git; dock durumu buraya yansır.
@@ -669,16 +669,16 @@
 
         try {
             // 1. Clean up old widget if exists
-            const eskiWidget = document.getElementById('x-downloader-widget'); 
+            const eskiWidget = document.getElementById('gx-downloader-widget'); 
             if (eskiWidget) { eskiWidget.remove(); } 
 
             // Inject widget style if not already present
-            let styleEl = document.getElementById('x-rapor-widget-style');
+            let styleEl = document.getElementById('gx-widget-style');
             if (!styleEl) {
                 styleEl = document.createElement('style');
-                styleEl.id = 'x-rapor-widget-style';
+                styleEl.id = 'gx-widget-style';
                 styleEl.textContent = `
-                    #x-downloader-widget {
+                    #gx-downloader-widget {
                         --w-bg: #15202b;
                         --w-text: #ffffff;
                         --w-text-muted: #8899a6;
@@ -691,7 +691,7 @@
                         user-select: none; box-sizing: border-box;
                         transition: transform .18s ease;
                     }
-                    #x-downloader-widget.light-theme {
+                    #gx-downloader-widget.light-theme {
                         --w-bg: #ffffff;
                         --w-text: #0f1419;
                         --w-text-muted: #536471;
@@ -699,66 +699,66 @@
                         --w-card-bg: #f7f9fa;
                         --w-shadow: rgba(0, 0, 0, 0.1);
                     }
-                    #x-downloader-widget * { box-sizing: border-box; }
+                    #gx-downloader-widget * { box-sizing: border-box; }
 
                     /* Kenara yapisik dikey ray */
-                    #x-downloader-widget .xdock-rail {
+                    #gx-downloader-widget .xdock-rail {
                         display: flex; flex-direction: column; align-items: center; gap: 10px;
                         width: 52px; padding: 10px 0;
                         background: var(--w-bg); color: var(--w-text);
                         border: 1px solid var(--w-border); box-shadow: 0 4px 24px var(--w-shadow);
                     }
-                    #x-downloader-widget[data-side="right"] { right: 0; }
-                    #x-downloader-widget[data-side="right"] .xdock-rail { border-radius: 14px 0 0 14px; border-right: none; }
-                    #x-downloader-widget[data-side="left"]  { left: 0; }
-                    #x-downloader-widget[data-side="left"]  .xdock-rail { border-radius: 0 14px 14px 0; border-left: none; }
+                    #gx-downloader-widget[data-side="right"] { right: 0; }
+                    #gx-downloader-widget[data-side="right"] .xdock-rail { border-radius: 14px 0 0 14px; border-right: none; }
+                    #gx-downloader-widget[data-side="left"]  { left: 0; }
+                    #gx-downloader-widget[data-side="left"]  .xdock-rail { border-radius: 0 14px 14px 0; border-left: none; }
 
                     /* Gizli: kenardan ~8px dilim gorunur. Hover/surukleme ile acilir. */
-                    #x-downloader-widget[data-side="right"] { transform: translateX(44px); }
-                    #x-downloader-widget[data-side="left"]  { transform: translateX(-44px); }
-                    #x-downloader-widget:hover,
-                    #x-downloader-widget.xdock-open,
-                    #x-downloader-widget.dragging { transform: translateX(0) !important; }
-                    #x-downloader-widget.dragging { transition: none; }
+                    #gx-downloader-widget[data-side="right"] { transform: translateX(44px); }
+                    #gx-downloader-widget[data-side="left"]  { transform: translateX(-44px); }
+                    #gx-downloader-widget:hover,
+                    #gx-downloader-widget.xdock-open,
+                    #gx-downloader-widget.dragging { transform: translateX(0) !important; }
+                    #gx-downloader-widget.dragging { transition: none; }
 
                     /* Logo (baslik yerine) + surukleme tutamagi */
-                    #x-downloader-widget .xdock-logo { position: relative; width: 34px; height: 34px; cursor: grab;
+                    #gx-downloader-widget .xdock-logo { position: relative; width: 34px; height: 34px; cursor: grab;
                         display: flex; align-items: center; justify-content: center; }
-                    #x-downloader-widget.dragging .xdock-logo { cursor: grabbing; }
+                    #gx-downloader-widget.dragging .xdock-logo { cursor: grabbing; }
 
                     /* Taranıyor: dairesel ilerleme HALKASI (dis cember, ici bos), ortada asama (ör. 1/2).
                        Tarama sirasinda dock ACIK kalir, yalnız halka gorunur (Rapora Ekle gizli). Ilerleme panelde. */
-                    #x-downloader-widget .xdock-scan { display: none; position: relative; width: 40px; height: 40px; }
-                    #x-downloader-widget.scanning .xdock-scan { display: block; }
-                    #x-downloader-widget.scanning { transform: translateX(0) !important; }
-                    #x-downloader-widget.scanning #w-buton { display: none; }
-                    #x-downloader-widget .xdock-ring-track { fill: none; stroke: var(--w-border); stroke-width: 4; }
-                    #x-downloader-widget .xdock-ring-fill { fill: none; stroke: #00ba7c; stroke-width: 4; stroke-linecap: round;
+                    #gx-downloader-widget .xdock-scan { display: none; position: relative; width: 40px; height: 40px; }
+                    #gx-downloader-widget.scanning .xdock-scan { display: block; }
+                    #gx-downloader-widget.scanning { transform: translateX(0) !important; }
+                    #gx-downloader-widget.scanning #gx-w-buton { display: none; }
+                    #gx-downloader-widget .xdock-ring-track { fill: none; stroke: var(--w-border); stroke-width: 4; }
+                    #gx-downloader-widget .xdock-ring-fill { fill: none; stroke: #00ba7c; stroke-width: 4; stroke-linecap: round;
                         transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .2s linear; }
-                    #x-downloader-widget .xdock-scan-txt { position: absolute; inset: 0; display: flex; align-items: center;
+                    #gx-downloader-widget .xdock-scan-txt { position: absolute; inset: 0; display: flex; align-items: center;
                         justify-content: center; font-size: 11px; font-weight: 700; color: var(--w-text); }
                     /* Halka hover fly-out'u: SEFFAF konteyner; icinde AYRI [durum karti] + [✕ iptal].
                        Ikisi de metne gore boyutlanir (width:max-content -> 40px kapsayicida cokme yok). */
-                    #x-downloader-widget .xdock-scan-pop { display: none; position: absolute; top: 50%; transform: translateY(-50%);
+                    #gx-downloader-widget .xdock-scan-pop { display: none; position: absolute; top: 50%; transform: translateY(-50%);
                         width: max-content; z-index: 6; }
-                    #x-downloader-widget .xdock-scan.xdock-scan-open .xdock-scan-pop { display: flex; align-items: center; gap: 8px; }
+                    #gx-downloader-widget .xdock-scan.xdock-scan-open .xdock-scan-pop { display: flex; align-items: center; gap: 8px; }
                     /* Dock sag -> fly-out sola acilir, ✕ EN SOLDA (row-reverse). Dock sol -> tersi. */
-                    #x-downloader-widget[data-side="right"] .xdock-scan-pop { right: 46px; flex-direction: row-reverse; }
-                    #x-downloader-widget[data-side="left"]  .xdock-scan-pop { left: 46px; flex-direction: row; }
+                    #gx-downloader-widget[data-side="right"] .xdock-scan-pop { right: 46px; flex-direction: row-reverse; }
+                    #gx-downloader-widget[data-side="left"]  .xdock-scan-pop { left: 46px; flex-direction: row; }
                     /* Durum karti: metne gore boyut (uzun metin ~190px'te sarar). */
-                    #x-downloader-widget .xdock-scan-msg { flex: 0 0 auto; width: max-content; max-width: 200px;
+                    #gx-downloader-widget .xdock-scan-msg { flex: 0 0 auto; width: max-content; max-width: 200px;
                         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
                         padding: 8px 11px; font-size: 12px; line-height: 1.3;
                         background: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-border);
                         border-radius: 10px; box-shadow: 0 6px 24px var(--w-shadow); }
                     /* IPTAL: bilgi balonunun DISINDA, ayri kirmizi yuvarlak ikon (SADECE ✕). */
-                    #x-downloader-widget .xdock-scan-cancel { position: relative; flex: none; width: 34px; height: 34px; padding: 0;
+                    #gx-downloader-widget .xdock-scan-cancel { position: relative; flex: none; width: 34px; height: 34px; padding: 0;
                         border: none; border-radius: 50%; background: #e0245e; color: #fff; font-size: 15px; cursor: pointer;
                         display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px var(--w-shadow); }
-                    #x-downloader-widget .xdock-scan-cancel:hover { background: #c81e4f; }
+                    #gx-downloader-widget .xdock-scan-cancel:hover { background: #c81e4f; }
                     /* Uyari: metne gore boyut (max-content, cok uzunsa 220px'te sarar). ✕ altinda. */
-                    #x-downloader-widget .xdock-cancel-warn { display: none; }
-                    #x-downloader-widget .xdock-scan-cancel:hover .xdock-cancel-warn { display: block; position: absolute;
+                    #gx-downloader-widget .xdock-cancel-warn { display: none; }
+                    #gx-downloader-widget .xdock-scan-cancel:hover .xdock-cancel-warn { display: block; position: absolute;
                         top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
                         width: max-content; max-width: 220px; padding: 7px 9px; font-size: 11px; font-weight: 600; line-height: 1.3;
                         background: var(--w-card-bg); color: #ff5c81; border: 1px solid #e0245e; border-radius: 8px;
@@ -766,62 +766,62 @@
 
                     /* Ikon butonlar */
                     /* Buton favicon (logo) ile ayni boyutta: 34x34, ikon ~16px. */
-                    #x-downloader-widget .xdock-btn { position: relative; width: 34px; height: 34px; border-radius: 50%;
+                    #gx-downloader-widget .xdock-btn { position: relative; width: 34px; height: 34px; border-radius: 50%;
                         border: 1px solid var(--w-border); background: var(--w-card-bg); color: var(--w-text);
                         font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center;
                         transition: background .15s, transform .1s, box-shadow .2s; padding: 0; }
                     /* BAGLANTI VAR: yesil + isik sacar (glow). Islev artik butonda (ayri nokta yok). */
-                    #x-downloader-widget .xdock-btn.connected { background: #00ba7c; color: #fff; border-color: #00ba7c;
+                    #gx-downloader-widget .xdock-btn.connected { background: #00ba7c; color: #fff; border-color: #00ba7c;
                         animation: xdockGlow 2.2s ease-in-out infinite; }
                     @keyframes xdockGlow {
                         0%,100% { box-shadow: 0 0 7px 0 rgba(0,186,124,.55); }
                         50%     { box-shadow: 0 0 16px 3px rgba(0,186,124,.9); }
                     }
                     /* GUNCELLEME VAR: sari + uyari. */
-                    #x-downloader-widget .xdock-btn.outdated { background: #f5a623; color: #3b2a00; border-color: #f5a623;
+                    #gx-downloader-widget .xdock-btn.outdated { background: #f5a623; color: #3b2a00; border-color: #f5a623;
                         box-shadow: 0 0 10px 1px rgba(245,166,35,.6); animation: none; }
                     /* Sarı butonda yalnız BEYAZ ünlem (düz "!" metni; emoji degil, filter gereksiz). */
-                    #x-downloader-widget .xdock-btn.outdated .xdock-ico { color: #fff; font-weight: 800; font-size: 19px; }
-                    #x-downloader-widget .xdock-btn:hover { transform: scale(1.06); }
-                    #x-downloader-widget .xdock-btn:disabled { cursor: default; transform: none; }
-                    #x-downloader-widget .xdock-ico { pointer-events: none; line-height: 1; }
+                    #gx-downloader-widget .xdock-btn.outdated .xdock-ico { color: #fff; font-weight: 800; font-size: 19px; }
+                    #gx-downloader-widget .xdock-btn:hover { transform: scale(1.06); }
+                    #gx-downloader-widget .xdock-btn:disabled { cursor: default; transform: none; }
+                    #gx-downloader-widget .xdock-ico { pointer-events: none; line-height: 1; }
                     /* Yesil (connected) butonda ikon BEYAZ olsun: renkli emoji'yi (➕ / ⏳ / ✔️ / ⚠️)
                        beyaz siluete cevir. color emoji'yi etkilemedigi icin brightness(0)+invert(1). */
-                    #x-downloader-widget .xdock-btn.connected .xdock-ico { filter: brightness(0) invert(1); }
+                    #gx-downloader-widget .xdock-btn.connected .xdock-ico { filter: brightness(0) invert(1); }
                     /* Hover'da acik yone dogru etiket balonu (+ gecici durumlarda .xdock-show-lbl ile) */
-                    #x-downloader-widget .xdock-lbl { position: absolute; top: 50%;
+                    #gx-downloader-widget .xdock-lbl { position: absolute; top: 50%;
                         transform: translateY(-50%) scale(.9); white-space: nowrap;
                         padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
                         background: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-border);
                         box-shadow: 0 4px 16px var(--w-shadow); opacity: 0; pointer-events: none;
                         transition: opacity .12s, transform .12s; }
-                    #x-downloader-widget[data-side="right"] .xdock-lbl { right: 48px; }
-                    #x-downloader-widget[data-side="left"]  .xdock-lbl { left: 48px; }
-                    #x-downloader-widget .xdock-btn:hover .xdock-lbl,
-                    #x-downloader-widget .xdock-logo:hover .xdock-lbl,
-                    #x-downloader-widget .xdock-btn.xdock-show-lbl .xdock-lbl { opacity: 1; transform: translateY(-50%) scale(1); }
+                    #gx-downloader-widget[data-side="right"] .xdock-lbl { right: 48px; }
+                    #gx-downloader-widget[data-side="left"]  .xdock-lbl { left: 48px; }
+                    #gx-downloader-widget .xdock-btn:hover .xdock-lbl,
+                    #gx-downloader-widget .xdock-logo:hover .xdock-lbl,
+                    #gx-downloader-widget .xdock-btn.xdock-show-lbl .xdock-lbl { opacity: 1; transform: translateY(-50%) scale(1); }
 
                     /* Guncelleme uyari balonu (Rapora Ekle butonunda; .outdated ile acilir/genisler) */
-                    #x-downloader-widget .xdock-warn { display: none; }
-                    #x-downloader-widget .xdock-btn.outdated .xdock-warn { display: block; position: absolute; top: -6px;
+                    #gx-downloader-widget .xdock-warn { display: none; }
+                    #gx-downloader-widget .xdock-btn.outdated .xdock-warn { display: block; position: absolute; top: -6px;
                         width: 200px; padding: 9px 11px; font-size: 11px; line-height: 1.4; font-weight: 500;
                         background: var(--w-card-bg); color: var(--w-text); border: 1px solid var(--w-border);
                         border-radius: 10px; box-shadow: 0 4px 16px var(--w-shadow); z-index: 3; cursor: pointer; }
-                    #x-downloader-widget[data-side="right"] .xdock-warn { right: 50px; }
-                    #x-downloader-widget[data-side="left"]  .xdock-warn { left: 50px; }
-                    #x-downloader-widget .xdock-warn b { color: var(--w-text); }
-                    #x-downloader-widget .xdock-warn .xdock-warn-link { color: #1d9bf0; font-weight: 700; }
+                    #gx-downloader-widget[data-side="right"] .xdock-warn { right: 50px; }
+                    #gx-downloader-widget[data-side="left"]  .xdock-warn { left: 50px; }
+                    #gx-downloader-widget .xdock-warn b { color: var(--w-text); }
+                    #gx-downloader-widget .xdock-warn .xdock-warn-link { color: #1d9bf0; font-weight: 700; }
 
                     /* Tarama/idle kodunun bekledigi ama artik gizli dugumler */
-                    #x-downloader-widget .xdock-hidden { display: none !important; }
+                    #gx-downloader-widget .xdock-hidden { display: none !important; }
                     /* Tam ekran (video fullscreen) -> tum dock gizli (window.xRaporFsListener). */
-                    #x-downloader-widget.xdock-fs-gizli { display: none !important; }
+                    #gx-downloader-widget.xdock-fs-gizli { display: none !important; }
                     /* YENI MOD (X_GX_DOCK_ESKI=false): eski dock gorunmez yedek; arayuz nav butonunda. */
-                    #x-downloader-widget.x-gx-dock-yedek { display: none !important; }
+                    #gx-downloader-widget.x-gx-dock-yedek { display: none !important; }
                     /* [DOCK EMEKLI — kullanici istegi 12 Ara] Floating dock TAMAMEN emekli: kullanici ASLA gormez
                        (sizma/flash riski de kokten biter). Arayuz: X sol-nav butonu + gonderi-basi "+" + webshot.
                        Durum/tarama/kilit dugumleri DOM'da kalir (uyumluluk) ama HIC gorunmez. */
-                    #x-downloader-widget { display: none !important; }
+                    #gx-downloader-widget { display: none !important; }
                     /* [ANINDA IZIN — reload'suz, @git-gel fix] Monitor izin degisince <html>'e sinif koyar;
                        izin kalkinca ilgili yuzeyler SILINMEDEN CSS ile aninda gizlenir -> SAYFA/TWEETLER YENILENMEZ.
                        x-gx-yetkisiz: GIRIS YOK VEYA hesap KILITLI -> nav + gonderi-basi "+" + indir
@@ -863,25 +863,25 @@
 
                     /* Etkilesimli tarama diyalogu (limit/atla): dock KENARDA kalir, durum metni
                        acik yone BITISIK bir kart olarak ANLIK acilir; kapaninca dar hale doner. */
-                    #x-downloader-widget .xdock-status { display: none; }
-                    #x-downloader-widget.xdock-dialog { transform: translateX(0) !important; }
-                    #x-downloader-widget.xdock-dialog #w-buton,
-                    #x-downloader-widget.xdock-dialog .xdock-scan { display: none; }
-                    #x-downloader-widget.xdock-dialog .xdock-status {
+                    #gx-downloader-widget .xdock-status { display: none; }
+                    #gx-downloader-widget.xdock-dialog { transform: translateX(0) !important; }
+                    #gx-downloader-widget.xdock-dialog #gx-w-buton,
+                    #gx-downloader-widget.xdock-dialog .xdock-scan { display: none; }
+                    #gx-downloader-widget.xdock-dialog .xdock-status {
                         display: block; position: absolute; top: 50%; transform: translateY(-50%);
                         width: 212px; padding: 12px 14px; box-sizing: border-box; font-size: 12px; line-height: 1.45;
                         background: var(--w-bg); color: var(--w-text); border: 1px solid var(--w-border);
                         border-radius: 12px; box-shadow: 0 6px 24px var(--w-shadow); z-index: 5; }
-                    #x-downloader-widget[data-side="right"].xdock-dialog .xdock-status { right: 52px; }
-                    #x-downloader-widget[data-side="left"].xdock-dialog  .xdock-status { left: 52px; }
+                    #gx-downloader-widget[data-side="right"].xdock-dialog .xdock-status { right: 52px; }
+                    #gx-downloader-widget[data-side="left"].xdock-dialog  .xdock-status { left: 52px; }
                 `;
                 document.head.appendChild(styleEl);
             }
 
             // 2. Create new widget element
             const widget = document.createElement('div'); 
-            widget.id = 'x-downloader-widget'; 
-            // Konumlandirma artik CSS'te (#x-downloader-widget). Varsayilan: sag kenar, top=100.
+            widget.id = 'gx-downloader-widget'; 
+            // Konumlandirma artik CSS'te (#gx-downloader-widget). Varsayilan: sag kenar, top=100.
             // Kalici deger (dock_side/dock_top) asagida chrome.storage'dan yuklenir.
             widget.setAttribute('data-side', 'right');
             widget.style.top = '100px';
@@ -896,7 +896,7 @@
             }
             window.xRaporThemeListener = (changes, areaName) => {
                 if (areaName === 'local' && changes.hasOwnProperty('lightTheme')) {
-                    const widgetEl = document.getElementById('x-downloader-widget');
+                    const widgetEl = document.getElementById('gx-downloader-widget');
                     if (widgetEl) {
                         widgetEl.classList.toggle('light-theme', changes.lightTheme.newValue);
                     }
@@ -913,7 +913,7 @@
                 document.removeEventListener('webkitfullscreenchange', window.xRaporFsListener);
             }
             window.xRaporFsListener = () => {
-                const widgetEl = document.getElementById('x-downloader-widget');
+                const widgetEl = document.getElementById('gx-downloader-widget');
                 if (!widgetEl) return;
                 const tamEkran = !!(document.fullscreenElement || document.webkitFullscreenElement);
                 widgetEl.classList.toggle('xdock-fs-gizli', tamEkran);
@@ -966,11 +966,11 @@
             })();
             rail.appendChild(scanDot);
 
-            // Ana buton: "Rapora Ekle" (ikon; hover'da etiket). ID korunur (#w-buton).
+            // Ana buton: "Rapora Ekle" (ikon; hover'da etiket). ID korunur (#gx-w-buton).
             // BAGLANTI DURUMUNU DA TASIR (kullanici istegi): .connected -> yesil + isik sacar (glow);
             // .outdated -> sari + uyari balonu (#w-conn-warn) + kilit. Ayri yesil nokta YOK.
             const buton = document.createElement('button');
-            buton.id = 'w-buton';
+            buton.id = 'gx-w-buton';
             buton.className = 'xdock-btn connected';
             buton.innerHTML = `<span class="xdock-ico">➕</span><span class="xdock-lbl">Rapora Ekle</span><div class="xdock-warn" id="w-conn-warn"></div>`;
             rail.appendChild(buton);
@@ -978,9 +978,9 @@
             widget.appendChild(rail);
 
             // === Tarama/idle kodunun bekledigi ama artik GIZLI dugumler (uyumluluk) ===
-            // durumText (#w-durum): showStatus/showError/renderIdleWidget yazar; dock'ta gorunmez.
+            // durumText (#gx-w-durum): showStatus/showError/renderIdleWidget yazar; dock'ta gorunmez.
             const durumText = document.createElement('div');
-            durumText.id = 'w-durum';
+            durumText.id = 'gx-w-durum';
             durumText.className = 'xdock-status';   // normalde gizli; YALNIZ .xdock-dialog'da kart olur
             widget.appendChild(durumText);
             // progressBox (#w-progress-*): initWidgetTimer/scan gunceller; ilerleme panelde.
@@ -1900,8 +1900,8 @@
 
                 const stickyElements = [];
                 const hiddenFooterElements = [];
-                const widgetEl = document.getElementById('x-downloader-widget');
-                const cbWidgetEl = document.getElementById('w-cb-container');
+                const widgetEl = document.getElementById('gx-downloader-widget');
+                const cbWidgetEl = document.getElementById('gx-w-cb-container');
                 let igMsgHidden = []; // Faz IG-1: no-zoom modunda gizlenen Instagram "Mesajlar" (DM) balonu
                 let dateTimeRow = null;
                 const isInstagram = window.location.hostname.includes('instagram.com');
@@ -2165,7 +2165,7 @@
                                 // bu genel koşula (top<=15, h<100) uyup her SS'te display:none olup geri geliyordu
                                 // (mavi logo + yeşil "+"/halka titremesi; yatay konum umursanmıyordu). Kendi UI'mızı
                                 // bu döngüden MUAF tut; gerekiyorsa (kırpma bölgesine girerse) aşağıda ayrıca gizlenir.
-                                if (el.id === 'x-gx-nav-host' || el.id === 'x-downloader-widget' || (el.closest && el.closest('#x-gx-nav-host, #x-downloader-widget'))) return;
+                                if (el.id === 'x-gx-nav-host' || el.id === 'gx-downloader-widget' || (el.closest && el.closest('#x-gx-nav-host, #gx-downloader-widget'))) return;
                                 const style = window.getComputedStyle(el);
                                 if (style.position === 'fixed' || style.position === 'sticky') {
                                     const rect = el.getBoundingClientRect();
@@ -2619,7 +2619,7 @@
                     _fbGizli = fbYorumlariGizle(card);
                     await fbMetniAc(card);
                     await new Promise(function (r) { setTimeout(r, 300); });
-                    [document.getElementById('x-downloader-widget'), document.getElementById('w-cb-container')]
+                    [document.getElementById('gx-downloader-widget'), document.getElementById('gx-w-cb-container')]
                         .forEach(function (el) { if (el) { _fbGorunur.push([el, el.style.visibility]); el.style.visibility = 'hidden'; } });
                     // [FB PER-POST BUTON] Kart basligindaki yesil GoruntuX butonumuz (kart icinde) SS'e GIRMESIN.
                     try { document.querySelectorAll('.x-gx-fb-btn').forEach(function (b) { _fbGorunur.push([b, b.style.visibility]); b.style.setProperty('visibility', 'hidden', 'important'); }); } catch (e) {}
@@ -2880,7 +2880,7 @@
                     var cw = R - L, ch2 = B - T;
                     if (cw < 40 || ch2 < 40) throw new Error("kadraj cok kucuk: " + cw + "x" + ch2);
                     var _binerMi = function (el) { if (!el) return false; var r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; return !(r.right <= L || r.left >= R || r.bottom <= T || r.top >= B); };
-                    [document.getElementById('x-downloader-widget'), document.getElementById('w-cb-container')].forEach(function (w) { if (_binerMi(w)) { _ttGorunur.push([w, w.style.visibility]); w.style.setProperty('visibility', 'hidden', 'important'); } });
+                    [document.getElementById('gx-downloader-widget'), document.getElementById('gx-w-cb-container')].forEach(function (w) { if (_binerMi(w)) { _ttGorunur.push([w, w.style.visibility]); w.style.setProperty('visibility', 'hidden', 'important'); } });
                     var dpr = window.devicePixelRatio || 1;
                     var _capture = async function (top, h) {
                         var rr = await new Promise(function (resolve) { swSendReliable({ action: "captureAndCrop", vw: window.innerWidth, rect: { top: top, left: L, width: cw, height: h }, dpr: dpr }, resolve); });
@@ -3002,7 +3002,7 @@
                     if (cw < 120 || ch2 < 120) throw new Error("kadraj gecersiz (" + cw + "x" + ch2 + ")");
                     if (cw > window.innerWidth * 0.98 && ch2 > window.innerHeight * 0.98) throw new Error("kadraj TUM SAYFA");
                     var _biner = function (el) { if (!el) return false; var r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; return !(r.right <= L || r.left >= R2 || r.bottom <= T || r.top >= B); };
-                    [document.getElementById('x-downloader-widget'), document.getElementById('w-cb-container')].forEach(function (w) { if (_biner(w)) { _ytGorunur.push([w, w.style.visibility]); w.style.setProperty('visibility', 'hidden', 'important'); } });
+                    [document.getElementById('gx-downloader-widget'), document.getElementById('gx-w-cb-container')].forEach(function (w) { if (_biner(w)) { _ytGorunur.push([w, w.style.visibility]); w.style.setProperty('visibility', 'hidden', 'important'); } });
                     var dpr = window.devicePixelRatio || 1;
                     var _capture = async function (top, h) { var rr = await new Promise(function (resolve) { swSendReliable({ action: "captureAndCrop", vw: window.innerWidth, rect: { top: top, left: L, width: cw, height: h }, dpr: dpr }, resolve); }); if (!rr || rr.status !== "success" || !rr.dataUrl) throw new Error("captureAndCrop basarisiz"); return rr.dataUrl; };
                     var _delta = Math.max(0, B_tam - window.innerHeight);
@@ -3084,7 +3084,7 @@
                 const box = document.getElementById('w-progress-box');
                 const counter = document.getElementById('w-progress-counter');
                 const fill = document.getElementById('w-progress-bar-fill');
-                const widgetEl = document.getElementById('x-downloader-widget');
+                const widgetEl = document.getElementById('gx-downloader-widget');
 
                 if (!box || !gorev || !gorev.aktif) {
                     if (box) box.style.display = 'none';
@@ -3352,7 +3352,7 @@
         // ~12 sn sonra kendiliğinden kalkar (tarama zaten bitmiş olur; idle yakalamayı kalıcı bozma).
         try { window.__xWordIptal = Date.now(); } catch (e) {}
         // Tarama sonlandi: dock'taki "taranıyor" isigini kapat (savunmaci).
-        try { const _w = document.getElementById('x-downloader-widget'); if (_w) _w.classList.remove('scanning'); } catch (e) {}
+        try { const _w = document.getElementById('gx-downloader-widget'); if (_w) _w.classList.remove('scanning'); } catch (e) {}
         chrome.storage.local.get({ server_origin: "https://goruntux.rgmedya.tr", client_id: "" }, (res) => {
             const origin = serverOrigin || res.server_origin;
             const clientId = res.client_id || "";
@@ -3408,7 +3408,7 @@
         try {
             printLog("renderLockedWidget çağrıldı...");
             
-            const oldCb = document.getElementById('w-cb-container');
+            const oldCb = document.getElementById('gx-w-cb-container');
             if (oldCb) oldCb.remove();
             
             durumText.style.color = "#ff4d4f";
@@ -3837,7 +3837,7 @@
             // Nav halkası tüm tarama boyunca KALICI (SPA dock-rebuild'de kaybolmasın): window-var'lara yaz.
             window.__xGxTaramaAktif = true;
             window.__xGxTaraYapilan = yapilan || 0; window.__xGxTaraToplam = toplam || 0; if (msg) window.__xGxTaraMsg = msg;
-            var w = document.getElementById('x-downloader-widget'); if (w) { w.classList.add('scanning'); w.classList.remove('xdock-dialog'); }
+            var w = document.getElementById('gx-downloader-widget'); if (w) { w.classList.add('scanning'); w.classList.remove('xdock-dialog'); }
             // [İLERLEMELİ HALKA] Halka BİR ANDA değil, YUMUŞAK creep ile dolar. Hedef kesri monoton (geri gitmez);
             // creep interval hedefe + sonraki adım payına doğru sürekli ilerler -> adımlar ARASI bile dolum sürer.
             if (toplam) {
@@ -3857,7 +3857,7 @@
         if (window.__xGxRingGoster == null) window.__xGxRingGoster = 0;
         window.__xGxRingTick = setInterval(function () {
             try {
-                var w = document.getElementById('x-downloader-widget');
+                var w = document.getElementById('gx-downloader-widget');
                 // ⚠ GATE = __xGxTaramaAktif (scanning DEĞİL): Rapor'matik poll'ü (2474) sunucu-işi yoksa 'scanning'i
                 // kaldırıyor; profil taraması addToPool kullandığından sunucu-işi YOK -> 'scanning' sayaç-sayaç
                 // kalkıp geliyordu, creep durup sıfırlanıyor (ring dolmaz). __xGxTaramaAktif profil boyunca stabil.
@@ -3878,7 +3878,7 @@
     // Tarama BİTİNCE dock göstergesini kapat + nav halkasını temizle (profil VE Rapor'matik ortak).
     function xGxTaramaGostergeKapat() {
         try { window.__xGxTaramaAktif = false; } catch (e) {}
-        try { var w = document.getElementById('x-downloader-widget'); if (w) w.classList.remove('scanning'); } catch (e) {}
+        try { var w = document.getElementById('gx-downloader-widget'); if (w) w.classList.remove('scanning'); } catch (e) {}
         try { var ring = document.getElementById('w-scan-ring'); if (ring) ring.setAttribute('stroke-dashoffset', '100.53'); } catch (e) {}
         try { if (typeof xNavYansit === 'function') xNavYansit(); } catch (e) {}
     }
@@ -5458,7 +5458,7 @@
     // 'ekle' (/status/ açık tweet: + ikonu, yakala) | null (gizli). Profil ve /status/ ayrık sayfalar.
     function xNavEkleMod() {
         try {
-            var dock = document.getElementById('x-downloader-widget');
+            var dock = document.getElementById('gx-downloader-widget');
             var scanning = (window.__xGxTaramaAktif === true) || !!(dock && dock.classList.contains('scanning'));
             if (scanning) return 'tara';
             if (xGxProfilModAcik() && xGxProfilRaporAcik() && xGxProfilHandle()) return 'profil';
@@ -5506,7 +5506,7 @@
     async function xNavEkleTikla(el) {
         if (!el || el.__busy) return;
         // Tarama sürerken yeşil ikon = ilerleme halkası; tık YAPMAZ.
-        var _dk = document.getElementById('x-downloader-widget');
+        var _dk = document.getElementById('gx-downloader-widget');
         if (window.__xGxTaramaAktif === true || (_dk && _dk.classList.contains('scanning'))) return;
         var mod = xNavEkleMod();
         if (mod === 'profil') {   // profil sayfası: TEK popup (#x-gx-card) 'secim' modunda aç (toggle)
@@ -5873,8 +5873,8 @@
         var _cap = window.__xGxCap, _capYanit = window.__xGxCapYanit;
         if (typeof _cap !== 'function') { try { if (pano) pano.iptal(); } catch (e) {} xTweetBtnDurum(btn, 'x-gx-warn', 'Hazır değil — F5 yapın'); return; }
         var origin = ''; try { origin = await new Promise(function (r) { chrome.storage.local.get({ server_origin: 'https://goruntux.rgmedya.tr' }, function (x) { r(x.server_origin || 'https://goruntux.rgmedya.tr'); }); }); } catch (e) {}
-        var yazar = (article.getAttribute('data-author-username') || '').toLowerCase();
-        var isReply = article.getAttribute('data-is-reply') === 'true' || /yanıt olarak|replying to/i.test(article.innerText || '');
+        var yazar = (article.getAttribute('data-gx-author-username') || '').toLowerCase();
+        var isReply = article.getAttribute('data-gx-is-reply') === 'true' || /yanıt olarak|replying to/i.test(article.innerText || '');
         var meta = xProfilKartMeta(article, yazar);
         btn.style.opacity = '1';
         var tipEl = btn.__tip; if (tipEl) tipEl.textContent = 'Ekleniyor…';
@@ -6250,7 +6250,7 @@
     function xNavYansit() {
         try {
             var nav = document.getElementById('x-gx-nav-btn');
-            var dock = document.getElementById('x-downloader-widget');
+            var dock = document.getElementById('gx-downloader-widget');
             if (!nav || !dock) return;
             // [RT VİDEO] Video modu YALNIZ tweet detayda geçerli: başka sayfaya geçilince kırmızı/kamera + kontrol kalmasın.
             try {
@@ -6292,7 +6292,7 @@
             // (dock #w-scan-* yeniden kurulsa da kalıcı). İş bitince xProfilDockBitir temizler.
             var taraAktif = window.__xGxTaramaAktif === true;
             var scanning = dock.classList.contains('scanning') || taraAktif;
-            var wbtn = document.getElementById('w-buton');
+            var wbtn = document.getElementById('gx-w-buton');
             var outdated = !!(wbtn && wbtn.classList.contains('outdated')) || !!window.__gxEski;   // [GUNCEL] SW: yerel damga != sunucu
             nav.classList.toggle('scanning', scanning);
             nav.classList.toggle('outdated', outdated && !scanning);
@@ -6746,7 +6746,7 @@
         try {
             document.querySelectorAll('*').forEach(function (el) {
                 try {
-                    if (el.closest && el.closest('#x-gx-video-ctrl, #x-gx-nav-btn, #x-downloader-widget')) return;
+                    if (el.closest && el.closest('#x-gx-video-ctrl, #x-gx-nav-btn, #gx-downloader-widget')) return;
                     var st = getComputedStyle(el);
                     if ((st.position === 'fixed' || st.position === 'sticky') && st.display !== 'none') {
                         var r = el.getBoundingClientRect();
@@ -7425,7 +7425,7 @@
     // gözlemciyi daima GÜNCEL dock düğümüne bağla (düğüm değiştiyse yeniden kur). 700ms poll zaten yedek.
     function xNavObserverKur() {
         try {
-            var dock = document.getElementById('x-downloader-widget');
+            var dock = document.getElementById('gx-downloader-widget');
             if (!dock || !window.MutationObserver) return;
             if (window.__xGxNavMoNode === dock) return;   // zaten bu dock gözleniyor
             if (window.__xGxNavMo) { try { window.__xGxNavMo.disconnect(); } catch (e) {} }
@@ -7670,7 +7670,7 @@
             if (window.__xGxTaraIptal) break;   // dock iptal butonu
             guvenlik++;
             var secCard = null, secId = null, secInfo = null;
-            // [X TESTID GÖÇÜ] çıplak <article>; id = data-tweet-id (inject) VEYA non-nested /status/<id> (dış
+            // [X TESTID GÖÇÜ] çıplak <article>; id = data-gx-tweet-id (inject) VEYA non-nested /status/<id> (dış
             // RT sarmalayıcı id='' -> atlanır, iç gerçek tweet eşleşir).
             var arts = document.querySelectorAll('article');
             // [ÇİFT-GÖRÜNÜM FIX] ⚠Kullanıcı teşhisi: aynı tweet HEM RT HEM (başka tweete) yanıt-ebeveyni olarak
@@ -7680,7 +7680,7 @@
             // lead'i "yeniden gönderdi" içeren). Başka hesaba RT'de tek görünüm -> sorun yoktu (kullanıcı dedi).
             var _rtFb = null, _rtFbId = null, _rtFbInfo = null;
             for (var a = 0; a < arts.length; a++) {
-                var art = arts[a], id = art.getAttribute('data-tweet-id') || '';
+                var art = arts[a], id = art.getAttribute('data-gx-tweet-id') || '';
                 if (!id) { var _sn = art.querySelectorAll('a[href*="/status/"]'); for (var _r = 0; _r < _sn.length; _r++) { if (_sn[_r].closest('article') !== art) continue; var mm = (_sn[_r].getAttribute('href') || '').match(/\/status\/(\d{5,25})/); if (mm) { id = mm[1]; break; } } }
                 if (id && targets[id] && !done[id]) {
                     var _tinfo = targets[id];
@@ -7807,7 +7807,7 @@
     }
     // Kart meta: başlık + link + RT grup-override (idle "Rapora Ekle" ile aynı mantık).
     function xProfilKartMeta(card, handle) {
-        var accountName = card.getAttribute('data-author-name') || '', username = card.getAttribute('data-author-username') || '';
+        var accountName = card.getAttribute('data-gx-author-name') || '', username = card.getAttribute('data-gx-author-username') || '';
         if (!accountName || !username) {
             var un = card.querySelector('[data-testid="User-Name"]');
             if (un) { var sp = un.querySelectorAll('span'); if (sp.length) accountName = accountName || sp[0].innerText; for (var i = 0; i < sp.length; i++) { if (sp[i].innerText.indexOf('@') === 0) { username = username || sp[i].innerText; break; } } }
@@ -7863,7 +7863,7 @@
         return { baslik: baslik, link: link, groupOverride: groupOverride };
     }
     // [FAZ 4 HASAT] x.com/<handle>/all'da aşağı kaydırarak paylaşım/RT/yorumları toplar.
-    // Tip: inject.js data-* (data-is-retweet/-reply/-tweet-id, paylaşılan DOM; ISOLATED
+    // Tip: inject.js data-* (data-gx-is-retweet/-reply/-tweet-id, paylaşılan DOM; ISOLATED
     // widget MAIN world etiketlerini okur) VARSA onu, yoksa DOM-yedek (socialContext/
     // "yanıt olarak"/status-link). Tarih Snowflake id'den. id ile dedup (virtualization).
     // Durma: devam=sınır id/tarih; takvim=aralık altına inince. Sonuç ESKİ→YENİ sıralı.
@@ -7896,7 +7896,7 @@
                 // iç tweet -> ayrı sayma. (RT'de dış sarmalayıcının non-nested linki YOKtur -> iç gerçek tweet atlanmaz.)
                 var _pa = a.parentElement ? a.parentElement.closest('article') : null;
                 if (_pa) { var _paHas = false, _pl = _pa.querySelectorAll('a[href*="/status/"]'); for (var _p2 = 0; _p2 < _pl.length; _p2++) { if (_pl[_p2].closest('article') === _pa) { _paHas = true; break; } } if (_paHas) continue; }
-                var id = a.getAttribute('data-tweet-id') || '';
+                var id = a.getAttribute('data-gx-tweet-id') || '';
                 var href = '';
                 if (!id) {
                     // non-nested ilk /status/<id> linki: bu article'a AİT (alıntı/iç article değil)
@@ -7914,10 +7914,10 @@
                 // RT/pinned bağlamı: LI lead (etiket daima satır başında). inject.js data-* fallback de korunur.
                 var _li = a.closest('li');
                 var _liLead = _li ? ((_li.innerText || '').replace(/\s+/g, ' ').slice(0, 60)) : '';
-                var isRT = a.getAttribute('data-is-retweet') === 'true' || /yeniden (yayınla|gönder)|reposted|retweeted/i.test(_liLead);
-                var isReply = a.getAttribute('data-is-reply') === 'true' || /yanıt olarak|replying to/i.test(a.innerText || '');
+                var isRT = a.getAttribute('data-gx-is-retweet') === 'true' || /yeniden (yayınla|gönder)|reposted|retweeted/i.test(_liLead);
+                var isReply = a.getAttribute('data-gx-is-reply') === 'true' || /yanıt olarak|replying to/i.test(a.innerText || '');
                 var isPinned = /sabitlendi|pinned/i.test(_liLead);
-                var author = (a.getAttribute('data-author-username') || '').toLowerCase();
+                var author = (a.getAttribute('data-gx-author-username') || '').toLowerCase();
                 if (!author && href) { var am = href.match(/^\/([^\/]+)\/status/); if (am) author = am[1].toLowerCase(); }
                 // [THREAD YANIT FIX — Issue2] Profilde KENDİ yanıtın, cevapladığın tweet'in hemen ALTINDA thread
                 // olarak gösterilir ve article'da "Yanıt olarak" metni OLMAZ -> isReply=false kalıp tip=paylasim
@@ -7929,7 +7929,7 @@
                 if (author === handle && !isRT && !isPinned) {
                     for (var _pi = ai - 1; _pi >= 0 && _pi >= ai - 4; _pi--) {
                         var _pa2 = arts[_pi]; var _pp2 = _pa2.parentElement ? _pa2.parentElement.closest('article') : null; if (_pp2) continue;
-                        _prevAuth = (_pa2.getAttribute('data-author-username') || '').toLowerCase();
+                        _prevAuth = (_pa2.getAttribute('data-gx-author-username') || '').toLowerCase();
                         if (!_prevAuth) { var _psl = _pa2.querySelector('a[href*="/status/"]'); if (_psl) { var _pm = (_psl.getAttribute('href') || '').match(/^\/([^\/]+)\/status/); if (_pm) _prevAuth = _pm[1].toLowerCase(); } }
                         var _pLi = _pa2.closest('li'); _prevSameLi = !!(_pLi && _pLi === _li);
                         _prevIsRT = /yeniden (yayınla|gönder)|reposted|retweeted/i.test(_pLi ? ((_pLi.innerText || '').replace(/\s+/g, ' ').slice(0, 60)) : '');
@@ -8020,7 +8020,7 @@
                 try { _gizlenenler.push((_b.className || '').replace(/x-gx-gizli/g, '').replace(/\s+/g, '.').replace(/^\.|\.$/g, '')); } catch (e) {}
             }
         } catch (e) {}
-        // [TİTREME FIX] Kendi nav/dock overlay'imiz (#x-gx-nav-host, #x-downloader-widget) artık genel sticky
+        // [TİTREME FIX] Kendi nav/dock overlay'imiz (#x-gx-nav-host, #gx-downloader-widget) artık genel sticky
         // gizlemesinden MUAF. Burada YALNIZ kırpma bölgesine (bolgeRect) giriyorsa visibility:hidden ile gizle
         // (fixed -> reflow yok) -> normalde (bölge dışı) canlı kalır, TİTREMEZ; bölge içindeyse rapora sızmaz.
         // Restore: xGxButonlariGoster (__xGxGizliOverlay).
@@ -8028,7 +8028,7 @@
         try {
             window.__xGxGizliOverlay = [];
             if (bolgeRect) {
-                ['x-gx-nav-host', 'x-downloader-widget'].forEach(function (id) {
+                ['x-gx-nav-host', 'gx-downloader-widget'].forEach(function (id) {
                     var el = document.getElementById(id); if (!el) return;
                     var r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0) return;
                     var disinda = r.bottom < bolgeRect.top || r.top > bolgeRect.bottom || r.right < bolgeRect.left || r.left > bolgeRect.right;
@@ -8059,7 +8059,7 @@
         try {
             printLog("renderIdleWidget çağrıldı...");
             
-            const oldCb = document.getElementById('w-cb-container');
+            const oldCb = document.getElementById('gx-w-cb-container');
             if (oldCb) oldCb.remove();
             
             chrome.storage.local.get({
@@ -8313,8 +8313,8 @@
                         if (!article && articles.length > 0) article = articles[0];
                         if (!article) { alert("Tweet içeriği sayfada bulunamadı!"); _sifirla(); return; }
 
-                        let accountName = article.getAttribute('data-author-name') || "";
-                        let username = article.getAttribute('data-author-username') || "";
+                        let accountName = article.getAttribute('data-gx-author-name') || "";
+                        let username = article.getAttribute('data-gx-author-username') || "";
                         if (!accountName || !username) {
                             const userNameEl = article.querySelector('[data-testid="User-Name"]');
                             if (userNameEl) {
@@ -8557,7 +8557,7 @@
     // Yenile" beklemeden dener; "Atla" bu öğeyi kuyruktan çıkarıp sonrakine geçer (profil
     // yolunun ESKİ davranışı artık bu butonun arkasında, tek tık uzakta).
     // [SPLASH KURTARMA] Ortada-yüzen, bağımsız geri-sayım kartı. Eski geri-sayım gizli Dock'un
-    // (#x-downloader-widget) içine çiziliyordu -> Dock nav'a taşınıp gizlenince kart GÖRÜNMÜYORDU
+    // (#gx-downloader-widget) içine çiziliyordu -> Dock nav'a taşınıp gizlenince kart GÖRÜNMÜYORDU
     // ("160. linkte siyah X-splash'ta sayma ekranı gelmiyor"). Bu kart <html>'e sabit/merkez eklenir,
     // Dock'tan ve X'in nav'ından BAĞIMSIZ -> splash yüklenmese bile görünür.
     function _xGxSplashKartKaldir() {
@@ -8607,7 +8607,7 @@
 
         // Dock'u KENARDA tutarak ANLIK genislet: durum karti + Yenile/Atla gorunur olsun.
         // (Cozum yolu location.reload/navigate oldugu icin sinif sonrasinda kendiliginden temizlenir.)
-        try { const _w = document.getElementById('x-downloader-widget'); if (_w) { _w.classList.remove('scanning'); _w.classList.add('xdock-dialog'); } } catch (e) {}
+        try { const _w = document.getElementById('gx-downloader-widget'); if (_w) { _w.classList.remove('scanning'); _w.classList.add('xdock-dialog'); } } catch (e) {}
 
         // ORTAK EYLEMLER (hem yüzen kart hem eski Dock geri-sayımı bunları kullanır).
         const _reloadEt = () => { let u = {}; u[storageKey] = gorev; chrome.storage.local.set(u, () => { location.reload(); }); };
@@ -9066,7 +9066,7 @@
                     await new Promise(r => setTimeout(r, 300));   // reflow
 
                     // 3) Widget kadrajda gorunmesin (IG'deki gibi visibility — reflow/flas olmasin).
-                    [document.getElementById('x-downloader-widget'), document.getElementById('w-cb-container')]
+                    [document.getElementById('gx-downloader-widget'), document.getElementById('gx-w-cb-container')]
                         .forEach(function (el) { if (el) { _fbGorunur.push([el, el.style.visibility]); el.style.visibility = 'hidden'; } });
                     await new Promise(r => setTimeout(r, 120));
 
@@ -9631,8 +9631,8 @@
                         return !(r.right <= L || r.left >= R2 || r.bottom <= T || r.top >= B);
                     };
                     let _gizlenen = 0;
-                    [document.getElementById('x-downloader-widget'),
-                     document.getElementById('w-cb-container')].forEach(function (w) {
+                    [document.getElementById('gx-downloader-widget'),
+                     document.getElementById('gx-w-cb-container')].forEach(function (w) {
                         if (_biner(w)) {
                             _ytGorunur.push([w, w.style.visibility]);
                             w.style.setProperty('visibility', 'hidden', 'important');
@@ -10000,8 +10000,8 @@
                         return !(r.right <= L || r.left >= R || r.bottom <= T || r.top >= B);
                     };
                     let _gizlenen = 0;
-                    [document.getElementById('x-downloader-widget'),
-                     document.getElementById('w-cb-container')].forEach(function (w) {
+                    [document.getElementById('gx-downloader-widget'),
+                     document.getElementById('gx-w-cb-container')].forEach(function (w) {
                         if (_binerMi(w)) {
                             _ttGorunur.push([w, w.style.visibility]);
                             w.style.setProperty('visibility', 'hidden', 'important');
@@ -10452,8 +10452,8 @@
                 username = '@' + username;
                 accountName = username;
             } else {
-                accountName = article.getAttribute('data-author-name') || "";
-                username = article.getAttribute('data-author-username') || "";
+                accountName = article.getAttribute('data-gx-author-name') || "";
+                username = article.getAttribute('data-gx-author-username') || "";
                 // [X TESTID GÖÇÜ 2026-12] data-author-* yoksa (inject.js tagTweets henüz çalışmadıysa) testid'siz
                 // YEDEK: handle = taranan permalink'ten, görünen ad = a[href="/<handle>"] metni (@ ile başlamayan).
                 // Eski [data-testid="User-Name"] seçicisi X'te KALKTI -> 0 -> boş yazar. [[x-testid-kaldirma-gocu]]
@@ -10471,7 +10471,7 @@
             }
 
             // [TIK/TARAMA AD FIX] Bölüm başlığı "Ad (@Kullanıcı)" olmalı. handle'ın DOĞRU büyük/küçük harfi taranan
-            // URL'de korunur (x.com/Ssejderha/...); inject.js data-author-username küçük harfe çevirir -> aynı handle
+            // URL'de korunur (x.com/Ssejderha/...); inject.js data-gx-author-username küçük harfe çevirir -> aynı handle
             // ise URL yazımını tercih et ki başlık "@ssejderha" değil "@Ssejderha" çıksın.
             {
                 const _urlHandle = (activeUrl.match(/(?:x|twitter)\.com\/([^/?#]+)\/status\//i) || [])[1] || "";

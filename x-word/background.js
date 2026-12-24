@@ -982,8 +982,8 @@ function widgetiGizle(tabId) {
     target: { tabId: tabId },
     func: () => {
       try {
-        var w = document.getElementById('x-downloader-widget'); if (w) w.remove();
-        var cb = document.getElementById('w-cb-container'); if (cb) cb.remove();
+        var w = document.getElementById('gx-downloader-widget'); if (w) w.remove();
+        var cb = document.getElementById('gx-w-cb-container'); if (cb) cb.remove();
         window.xRaporLastUrl = null;
       } catch (e) {}
     }
