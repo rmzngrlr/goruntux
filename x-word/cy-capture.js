@@ -102,12 +102,19 @@
          ' curT=' + (video.currentTime || 0).toFixed(2) + ' srcObj=' + (!!video.srcObject) + ' curSrc=' + String(video.currentSrc || '').slice(0, 40) +
          ' rVFC=' + (!!video.requestVideoFrameCallback));
 
-    // [SABİT ÇÖZÜNÜRLÜK — kullanici karari] Çıktı DAİMA 1920x1080: kaynak kalitesi ne olursa olsun (akis
-    //   sonradan kaliteyi yukseltse/dusurse bile) klip sabit 1080p olur. En-boy orani KORUNUR -> kare
-    //   dolmazsa siyah kenar (letterbox; dikey kaynakta yan bosluk). Canvas boyutu kayit ortasinda
-    //   degistirilemez (MediaRecorder bozulur), bu yuzden hedef BASTA sabitlenir; _ciz her karede anlik
-    //   kaynagi bu kareye sigdirir.
+    // [KAYNAK-ÇÖZÜNÜRLÜK — kullanici karari (25 Ara 2026), encoder DONMA fix] Çıktı artık kaynağın boyutunda
+    //   (1080p TAVAN): 480p/720p kaynağı 1080p'ye BÜYÜTMEK gerçek detay katmıyordu ama 5+ hücre decode +
+    //   1080p@30 6Mbps encode = encoder STALL -> klip DONUYORDU (GİRİŞ sağlıklıyken: 5+ hücrede draw/s kaynak
+    //   fps'inde + vAdv=1.00 ama çıktı donuk -> encoder-tarafı teşhisi). Native boyutta encode -> encoder yükü
+    //   2-6× düşer. Eski "hep 1080p" (12.8) kararı GERİ ALINDI. Canvas boyutu kayıt ortasında değiştirilemez
+    //   (MediaRecorder bozulur) -> BASTA kaynak boyutuna sabitlenir (çift sayı, H.264). _ciz letterbox fit
+    //   AYNEN kalır (akış aspect değiştirse bile bozulmaz; canvas=kaynak olunca pratikte hiç tetiklenmez).
     var TW = 1920, TH = 1080;
+    (function () {
+      var _c = Math.min(1, 1920 / vw, 1080 / vh);   // >1080p kaynak küçülür; ≤1080p kaynak AYNEN (_c=1)
+      TW = Math.max(2, Math.round(vw * _c / 2) * 2);
+      TH = Math.max(2, Math.round(vh * _c / 2) * 2);
+    })();
     var canvas = document.createElement('canvas');
     canvas.width = TW; canvas.height = TH;
     // ⚠ Canvas DOM'a EKLİ olmalı: ekli olmayan (detached) canvas bazı Chrome yollarında composite edilmez,
@@ -155,7 +162,7 @@
     var canvasStream = null;
     try { canvasStream = canvas.captureStream(30); }
     catch (e) { try { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); } catch (e2) {} _rapor('error', msg.recId, 'Canvas yakalama başlatılamadı.'); return; }
-    _log('capture sabit=30fps (captureStream(30) CFR)');
+    _log('capture ' + TW + 'x' + TH + ' (kaynak ' + vw + 'x' + vh + ') sabit=30fps (captureStream(30) CFR)');
 
     // [FAZ1] Çizim TEK döngüden: rVFC varsa YALNIZ rVFC (her GERÇEK video karesinde) — rAF yalnız rVFC yoksa
     //   fallback. [FAZ5] ~30fps ÇİZİM TAVANI: capture zaten 30 örnekliyor; 60fps kaynakta saniyede 60 kez
@@ -191,19 +198,23 @@
     // [TEŞHİS — 5+ hücre donma avı] Her 3sn: çizim/sunum/atlama hızı + KAYNAK ilerleme oranı (getImageData YOK → yük eklemez).
     //   draw/s düşük + vAdv/wall≈1 + tick/s düşük  → ÇİZİM-AÇLIĞI (GPU/compositor rekabeti; kaynak oynuyor ama kare sunumu geç) → "diğerlerini duraklat" çözümü.
     //   vAdv/wall ≪ 1                              → KAYNAK-STUTTER (akışın kendisi donuyor/buffer; decode/ağ) → farklı çözüm (kalite/buffer).
-    //   draw/s ~30 + vAdv/wall≈1 ama klip yine donuk → encoder tarafı.
-    var _dT0 = _now(), _dV0 = (video.currentTime || 0), _dD0 = 0, _dF0 = 0, _dSS0 = 0, _dSF0 = 0, _dSn = 0;
+    //   draw/s ~kaynak-fps + vAdv/wall≈1 ama klip donuk → ENCODER tarafı (enc KB/s ÇÖKER). [25 Ara: encoder
+    //   teşhis edildi → kaynak-çözünürlük encode fix uygulandı; enc KB/s doğrulama içindir (sağlıklı ~300-700).]
+    st._encBytes = 0;   // [DOĞRULAMA] encoder çıktı byte'ı (ondataavailable toplar; kesit segmentleri boyunca sürer)
+    var _dT0 = _now(), _dV0 = (video.currentTime || 0), _dD0 = 0, _dF0 = 0, _dSS0 = 0, _dSF0 = 0, _dEnc0 = 0, _dSn = 0;
     st._diag = setInterval(function () {
       try {
         if (!_ciziyor) return;
         var now = _now(), vNow = (video.currentTime || 0), wall = (now - _dT0) / 1000;
         if (wall <= 0) return;
         _dSn++;
+        var _encNow = st._encBytes || 0;
         _log('diag@' + _dSn + ' (' + wall.toFixed(1) + 's) draw/s=' + ((_drawN - _dD0) / wall).toFixed(1) +
              ' tick/s=' + ((_vfcN - _dF0) / wall).toFixed(1) + ' skipSame/s=' + ((_skipSameN - _dSS0) / wall).toFixed(1) +
              ' skipFast/s=' + ((_skipFastN - _dSF0) / wall).toFixed(1) + ' vAdv/wall=' + ((vNow - _dV0) / wall).toFixed(2) +
+             ' enc=' + (((_encNow - _dEnc0) / wall / 1024).toFixed(0)) + 'KB/s' +
              ' paused=' + video.paused + ' vis=' + document.visibilityState);
-        _dT0 = now; _dV0 = vNow; _dD0 = _drawN; _dF0 = _vfcN; _dSS0 = _skipSameN; _dSF0 = _skipFastN;
+        _dT0 = now; _dV0 = vNow; _dD0 = _drawN; _dF0 = _vfcN; _dSS0 = _skipSameN; _dSF0 = _skipFastN; _dEnc0 = _encNow;
       } catch (e) {}
     }, 3000);
 
@@ -256,7 +267,7 @@
     st.rec = rec; st.mime = rec.mimeType || mime || 'video/webm';
     var _chunks = [];                   // BU recorder'a özel (st.chunks paylaşımı → kesit yarışı YOK)
     var _thisSeg = st.seg || 1;         // bu segment'in numarası (onstop async olsa da doğru kalır)
-    rec.ondataavailable = function (ev) { try { if (ev.data && ev.data.size > 0) _chunks.push(ev.data); } catch (e) {} };
+    rec.ondataavailable = function (ev) { try { if (ev.data && ev.data.size > 0) { _chunks.push(ev.data); st._encBytes = (st._encBytes || 0) + ev.data.size; } } catch (e) {} };   // st._encBytes: [DOĞRULAMA] encoder çıktı ölçeri
     rec.onerror = function () { _rapor(rec.__final ? 'error' : 'kesit-hata', st.recId, 'Kayıt hatası (recorder).'); };
     rec.onstop = function () {
       var fin = !!rec.__final;          // bu stop FINAL (durdur) mi yoksa KESİT mi
