@@ -237,6 +237,34 @@
     });
   } catch (e) {}
 
+  // [GX LINK RAPORU] Eklenti sonuç ekranındaki (yalnız izinli/admin) "Sadece linkleri rapora aktar"
+  // butonundan gelen capture'SIZ link listesi: profil adıyla YENİ rapor oluştur (her link AYRI tıklanabilir
+  // öğe = {title:'',link}; image yok -> editör tek link parçası olarak çizer), Raporlarım'a yaz + editörde aç.
+  // XSavedReports DOĞRUDAN IndexedDB -> pool/capture motoru ÇALIŞMAZ (tam-tarama/startAutomation yolundan AYRI).
+  // Her çağrıda taze id (window.generateUUID) -> aynı adlı önceki raporu EZMEZ (upsert değil, yeni rapor).
+  try {
+    window.addEventListener("message", function (ev) {
+      if (ev.source !== window) return;
+      var d = ev.data;
+      if (!d || d.type !== "GX_PROFIL_LINK_RAPOR") return;
+      var urls = (d.urls && d.urls.length) ? d.urls.slice() : [];
+      if (!urls.length) return;
+      try {
+        if (!window.XSavedReports || typeof window.XSavedReports.save !== "function") return;
+        var _h = (d.handle || '').replace(/^@+/, '');
+        var ad = _h ? ('@' + _h) : 'Profil linkleri';
+        var items = urls.map(function (u) { return { title: '', link: u }; });   // eski->yeni (widget sırası korunur)
+        var rec = { name: ad, items: items, images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [] };
+        try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
+        try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
+        window.XSavedReports.save(rec).then(function (meta) {
+          try { if (typeof window.renderSavedReports === "function") window.renderSavedReports(); } catch (e) {}
+          try { if (meta && meta.id && typeof window.openSavedReport === "function") window.openSavedReport(meta.id); } catch (e) {}
+        }).catch(function () {});
+      } catch (e) {}
+    });
+  } catch (e) {}
+
   // [TIK SECIM / Step 2] X sekmesinde tiklenen (secili) gonderi linkleri burada CANLI alinir.
   // Widget her toggle'da TAM listeyi yollar; biz Rapormatik kuyruguna (accumulatedLinks + onizleme)
   // UZLASTIRIRIZ: tik-kaldirilan (eski widget set'te olup yenide olmayan) kuyruktan cikar, yeni

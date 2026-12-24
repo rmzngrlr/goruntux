@@ -2104,6 +2104,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // async yanit
   }
 
+  // [GX LINK RAPORU] Capture'SIZ yol: widget bulunan linkleri yollar -> panele ilet (gxProfilLinkRaporPanel);
+  // panel profil adiyla YENI "sadece linkler" raporu kurar (XSavedReports, ekran goruntusu/sunucu-is YOK) ve
+  // editorde acar. Tam-tarama (gxProfilTaraBaslat/startAutomation) yolundan AYRI. panel_tab_id gerekir; iletim
+  // basarili olunca panel sekmesi/penceresi ONE getirilir (admin raporu hemen gorsun). Yanit {ok} widget'a doner.
+  if (message.action === "gxProfilLinkRaporBaslat") {
+    chrome.storage.local.get(['panel_tab_id'], (res) => {
+      const panelTabId = res.panel_tab_id;
+      if (!panelTabId) { try { sendResponse({ ok: false, status: "no-panel" }); } catch (_) {} return; }
+      try {
+        chrome.tabs.sendMessage(panelTabId, { action: "gxProfilLinkRaporPanel", urls: message.urls || [], handle: message.handle || "" }, (resp) => {
+          const err = chrome.runtime.lastError;
+          if (!err) {
+            try { chrome.tabs.update(panelTabId, { active: true }); } catch (_) {}
+            try { chrome.tabs.get(panelTabId, (t) => { try { if (t && t.windowId != null) chrome.windows.update(t.windowId, { focused: true }); } catch (_) {} }); } catch (_) {}
+          }
+          try { sendResponse({ ok: !err, status: err ? "error" : "ok", detail: err ? err.message : (resp || {}) }); } catch (_) {}
+        });
+      } catch (e) { try { sendResponse({ ok: false, status: "error", detail: String(e) }); } catch (_) {} }
+    });
+    return true; // async yanit
+  }
+
   // SILINDI (v3.62): "savePanelOrigin" isleyicisi — registerPanel'in DOGRULAMASIZ atasi.
   // server_origin + panel_tab_id + client_id'yi meta[name=x-rapor-panel] kapisi OLMADAN
   // yaziyordu, yani herhangi bir sayfa kendini "panel" ilan edebilirdi. panel_tab_id

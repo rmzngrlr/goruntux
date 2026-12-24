@@ -291,6 +291,7 @@ def _merkezi_sema_garanti(raw):
         "ADD COLUMN p_vx TINYINT(1) NOT NULL DEFAULT 0",
         "ADD COLUMN p_cy TINYINT(1) NOT NULL DEFAULT 0",
         "ADD COLUMN p_gx TINYINT(1) NOT NULL DEFAULT 1",
+        "ADD COLUMN p_gx_linkrapor TINYINT(1) NOT NULL DEFAULT 0",   # [GX LINK RAPORU] profil 'sadece linkler' raporu izni (default kapali, admin muaf; paylasilan tablo, panel ile ayni kolon)
         "ADD COLUMN locked TINYINT(1) NOT NULL DEFAULT 0",
         "ADD COLUMN approved TINYINT(1) NOT NULL DEFAULT 1",
         "ADD COLUMN ext_version VARCHAR(255) NULL",
@@ -430,7 +431,7 @@ def _auth_db_init():
         # [GUVENLIK SORUSU] sec_q = soru (duz metin), sec_a_hash = cevap (pbkdf2 hash; acik metin YOK).
         # [KESTIRME ANAHTARI] xvid_key = kisisel iOS-kestirme anahtari (opak token); xvid_enabled = admin'in
         # ayri 'Kestirme' ac/kapat bayragi (Video Indirme izninden BAGIMSIZ; varsayilan KAPALI -> admin acar).
-        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1", "p_gx INTEGER DEFAULT 1", "xvid_dev_limit INTEGER DEFAULT 1", "kvkk_onay INTEGER DEFAULT 0", "kvkk_kapsam TEXT"):
+        for _es_tanim in ("ext_version TEXT", "ext_seen REAL", "sec_q TEXT", "sec_a_hash TEXT", "xvid_key TEXT", "xvid_enabled INTEGER DEFAULT 0", "approved INTEGER DEFAULT 1", "p_gx INTEGER DEFAULT 1", "p_gx_linkrapor INTEGER DEFAULT 0", "xvid_dev_limit INTEGER DEFAULT 1", "kvkk_onay INTEGER DEFAULT 0", "kvkk_kapsam TEXT"):
             try:
                 db.execute("ALTER TABLE users ADD COLUMN " + _es_tanim)
             except Exception:
@@ -1675,7 +1676,8 @@ def api_auth_me():
         "approved": _row_approved(r) or bool(r["is_admin"]),   # [ONAY] admin daima onayli; beklemede sayfasi approved->reload
         "kvkk_onay": _row_kvkk(r),   # [KVKK] onaysiz sayfa yoklamasi panele yonlendirir (admin daima onayli)
         "perms": {"extension": bool(r["p_ext"]), "download": bool(r["p_dl"]), "videox": bool(r["p_vx"]),
-                  "goruntux": bool(_row_val(r, "p_gx", 1)) or bool(r["is_admin"])},  # [GX ERISIM] ANA izin (admin daima)
+                  "goruntux": bool(_row_val(r, "p_gx", 1)) or bool(r["is_admin"]),  # [GX ERISIM] ANA izin (admin daima)
+                  "linkrapor": bool(_row_val(r, "p_gx_linkrapor", 0)) or bool(r["is_admin"])},  # [GX LINK RAPORU] profil 'sadece linkler' raporu (default kapali; admin daima -> SW perms verbatim -> widget gizler/gosterir)
         # [ERISIM TALEBI] Bekleyen izin talepleri (req_* epoch>0). Eklenti (SW getAuthState -> widget izin modali)
         # OKUR -> kabul/reddi ANINDA yansitir. Admin -> hepsi False. Panel izin VERINCE req_'i temizler -> kabulde
         # perms.* true + req.* false; admin IPTAL -> req.* false (izin yok) -> modal "Yeniden iste". Dev SQLite'ta

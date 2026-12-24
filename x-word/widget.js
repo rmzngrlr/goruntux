@@ -4272,6 +4272,7 @@
         var a = window.__gxAuth || {}; var p = a.perms || {}; var req = window.__gxReq || {};
         if (app === 'download') return { granted: !!p.download, pending: !!req.download, reqKey: 'download' };
         if (app === 'videox') return { granted: !!p.videox, pending: !!req.videox, reqKey: 'videox' };
+        if (app === 'linkrapor') return { granted: !!p.linkrapor, pending: !!req.linkrapor, reqKey: 'linkrapor' };   // [GX LINK RAPORU] sunucuda admin-bake (admin daima true); talep akisi YOK -> pending daima false (buton ya var ya gizli)
         return { granted: !!p.extension, pending: !!req.ext, reqKey: 'ext' };   // 'ext' ana izin
     }
     // Acik izin modali varsa butonu/notu sunucu durumuna gore guncelle (kabul/ret ANINDA). _gxYetkiUygula her
@@ -7485,11 +7486,17 @@
             return;
         }
         if (durum.mod === 'onay') {   // hasat sonucu -> kullanıcı onaylayınca tara
+            // [GX LINK RAPORU] İzinli kullanıcıda (şimdilik yalnız admin — sunucu perms.linkrapor) ekstra buton:
+            // ekran görüntüsü ALMADAN bulunan linkleri yeni bir "sadece linkler" raporuna aktar. İzinsizde RENDER YOK.
+            var _lrGranted = false; try { _lrGranted = !!_gxIzinDurum('linkrapor').granted; } catch (e) {}
+            var _lrBtn = _lrGranted ? `<button class="x-gx-ghost" id="x-gx-linkrapor" title="Ekran görüntüsü almadan, seçilen türlerin linklerini yeni bir rapora aktarır">Sadece linkleri rapora aktar</button>` : '';
             card.innerHTML = bas + (durum.html || '')
                 + `<div class="x-gx-act"><button class="x-gx-ghost" id="x-gx-iptal">Vazgeç</button>`
+                + _lrBtn
                 + `<button class="x-gx-primary" id="x-gx-onayla">Taramayı başlat</button></div>`;
             var _ib = card.querySelector('#x-gx-iptal'); if (_ib) _ib.onclick = xProfilPopupKapat;
             var _ob = card.querySelector('#x-gx-onayla'); if (_ob) _ob.onclick = function () { try { if (durum._onayla) durum._onayla(); } catch (e) {} };
+            var _lb = card.querySelector('#x-gx-linkrapor'); if (_lb) _lb.onclick = function () { try { if (durum._linkRapor) durum._linkRapor(); } catch (e) {} };
             try { card.querySelectorAll('.x-gx-tipcb').forEach(function (cb) { cb.onchange = function () { var w = card.querySelector('#x-gx-tipwarn'); if (w) w.style.display = 'none'; try { xGxPopoverKonumla(); } catch (e) {} }; }); } catch (e) {}
             return;
         }
@@ -7600,17 +7607,45 @@
             + '<div class="x-gx-tiplbl">Rapora eklenecek türler:</div>'
             + '<div class="x-gx-tipsecler">' + secHtml + '</div>'
             + '<div class="x-gx-tipwarn" id="x-gx-tipwarn" style="display:none">En az bir içerik türü seç.</div>';
+        var _secTipFiltre = function () {
+            var secili = {};
+            try { document.querySelectorAll('.x-gx-tipcb:checked').forEach(function (cb) { secili[cb.value] = true; }); } catch (e) {}
+            var filtreli = sonuc.ogeler.filter(function (o) { return secili[o.tip]; });
+            if (!filtreli.length) { var w = document.getElementById('x-gx-tipwarn'); if (w) w.style.display = ''; return null; }   // hiç tür yok -> uyar
+            return filtreli;
+        };
         var durum = {
             mod: 'onay', html: html, _onayla: function () {
-                var secili = {};
-                try { document.querySelectorAll('.x-gx-tipcb:checked').forEach(function (cb) { secili[cb.value] = true; }); } catch (e) {}
-                var filtreli = sonuc.ogeler.filter(function (o) { return secili[o.tip]; });
-                if (!filtreli.length) { var w = document.getElementById('x-gx-tipwarn'); if (w) w.style.display = ''; return; }   // hiç tür yok -> uyar
+                var filtreli = _secTipFiltre(); if (!filtreli) return;
                 xProfilTiklaYakala(handle, secim, Object.assign({}, sonuc, { ogeler: filtreli }));
+            },
+            // [GX LINK RAPORU] Ekran görüntüsü YOK: seçilen türlerin linklerini (eski->yeni, ogeler zaten sıralı)
+            // panele gönderip profil adıyla salt-link raporu oluştur. Capture motoru (xProfilTiklaYakala) ÇALIŞMAZ.
+            _linkRapor: function () {
+                var filtreli = _secTipFiltre(); if (!filtreli) return;
+                var linkler = filtreli.map(function (o) { return o.link; }).filter(Boolean);
+                if (!linkler.length) { xProfilMesajGoster(handle, '<div class="x-gx-info">Aktarılacak link bulunamadı.</div>'); return; }
+                xProfilLinkRaporGonder(handle, linkler);
             }
         };
         xGxPopupStilEkle();
         if (!document.getElementById('x-gx-card')) xProfilPopupAc(handle, durum); else xProfilPopupGuncelle(handle, durum);
+    }
+    // [GX LINK RAPORU] Capture'SIZ yol: bulunan linkleri (eski->yeni) panele gönder -> panel profil adıyla
+    // YENİ "sadece linkler" raporu kurar (her link ayrı tıklanabilir öğe) ve editörde açar. Tam-tarama
+    // (gxProfilTaraBaslat -> startAutomation capture) yolundan AYRI: burada ekran görüntüsü/sunucu-iş YOK.
+    // SW -> panel sekmesi (gxProfilLinkRaporPanel) -> bridge GX_PROFIL_LINK_RAPOR -> x-editor.js XSavedReports.save.
+    function xProfilLinkRaporGonder(handle, linkler) {
+        xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> ' + linkler.length + ' link panele aktarılıyor…</div>', false, true);
+        try {
+            chrome.runtime.sendMessage({ action: 'gxProfilLinkRaporBaslat', urls: linkler, handle: handle }, function (res) {
+                if (!res || !res.ok) {
+                    xProfilMesajGoster(handle, '<div class="x-gx-info">GörüntüX paneli açık değil ya da ulaşılamadı. Önce GörüntüX panelini aç, sonra tekrar dene.</div>');
+                } else {
+                    xProfilMesajGoster(handle, '<div class="x-gx-info">' + linkler.length + ' link <b>sadece-link raporuna</b> aktarıldı — GörüntüX panelinde açıldı.</div>');
+                }
+            });
+        } catch (e) { xProfilMesajGoster(handle, '<div class="x-gx-info">Hata: ' + (e && e.message) + '</div>'); }
     }
     // [#2 TIKLA-DETAY YAKALAMA] "Manuel gibi": /all'da hedef kartın GÖVDESİNE tıkla -> X
     // uygulama-içi (SPA) detaya gider ve RT'de "@handle yeniden yayınladı" BAŞLIĞI KORUNUR
