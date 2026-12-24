@@ -3672,17 +3672,23 @@
         //   sol = nav sütunu solu (header[role=banner]) · sağ = içerik sütunu (primaryColumn) solu.
         // 85vh YERİNE max-height = bu alanın yüksekliği -> kısa içerik (profil) kadar uzar, uzun içerik
         // (arama) scroll eder + sticky footer altta (post butonu hizasında) kalır. İki popup da bu fn'i kullanır.
-        var postBtn = document.querySelector('[data-testid="SideNav_NewTweet_Button"]');
-        var prim = document.querySelector('[data-testid="primaryColumn"]');
-        var banner = document.querySelector('header[role="banner"]');
-        if (nav && card && postBtn && prim) {
+        // [X TESTID GÖÇÜ FIX — 25 Ara 2026] Eskiden postBtn/prim/banner data-testid="SideNav_NewTweet_Button" /
+        // "primaryColumn" + role="banner" seçicilerine dayanıyordu. X bu attr'ları KALDIRINCA (bkz
+        // [[x-testid-kaldirma-gocu]]) üçü de null -> "if (nav && card && postBtn && prim)" primary-path DÜŞÜYOR ->
+        // generic 85vh yüzen karta kaçıyordu (popup "nav sütunu sınırı"nı kaybetti; profil+arama İKİ popup da bozuldu).
+        // FIX: prim = xPrimaryCol() (testid'siz, testid'i yalnız İLK fallback dener); navLeft = nav butonumuzun
+        // closest('nav')'ı (butonumuz X nav'ının İÇİNDE -> sütun solu robust); postBtn/banner OPSİYONEL (varsa daha
+        // hassas alt sınır / sol; yoksa makul fallback: viewport dibi / nav sütun solu). Tek zorunlu: nav + prim (robust).
+        var prim = xPrimaryCol();
+        var postBtn = document.querySelector('[data-testid="SideNav_NewTweet_Button"]');   // opsiyonel: varsa alt sınır = bu butonun altı
+        if (nav && card && prim) {
             try {
                 var nr = nav.getBoundingClientRect();
-                var pbr = postBtn.getBoundingClientRect();
                 var contentLeft = prim.getBoundingClientRect().left;
-                var navLeft = banner ? Math.max(4, Math.round(banner.getBoundingClientRect().left)) : Math.round(nr.left);
+                var navRoot = (nav.closest && nav.closest('nav')) || document.querySelector('header[role="banner"]') || document.querySelector('header');
+                var navLeft = navRoot ? Math.max(4, Math.round(navRoot.getBoundingClientRect().left)) : Math.max(4, Math.round(nr.left));
                 var top = Math.round(nr.bottom + 6);
-                var altSinir = Math.round(pbr.bottom);                 // "Gönderi yayınla" alt sınırı
+                var altSinir = postBtn ? Math.round(postBtn.getBoundingClientRect().bottom) : Math.round(window.innerHeight - 16);   // "Gönderi yayınla" altı; yoksa viewport dibi
                 var width = Math.max(240, Math.round(contentLeft - navLeft - 12));
                 var maxH = Math.max(160, altSinir - top);              // nav sütunu yüksekliği (85vh değil)
                 if (width > 200 && maxH > 120 && contentLeft > navLeft + 60) {   // makul: sütun daralmamış
