@@ -2131,7 +2131,14 @@
                     }
                     // _xCerceve: testid'siz X (tekil + thread + parça-parça ata dahil) -> sarmalayıcı genişletmesi
                     // HEPSİNDE uygulanır ki parçalar aynı genişlikte (598) olsun (stitch bozulmasın).
-                    var _xCerceve = !_timeGercek && !isInstagram && /\/status\/\d+/.test(location.href) && !!timeEl;
+                    // ⚠[EDITED TWEET FIX 2026-12-25] Eskiden `!_timeGercek` ile gate'liydi (X <time>'ı kaldırdı varsayımı).
+                    // AMA "Son düzenleme"li (edited) tweet'ler <time>'ı GERİ getiriyor -> _timeGercek=true -> padding'li
+                    // yol KAPANIYOR -> kadraj çıplak article'a (566px, boşluksuz) düşüyor = "hiza bozuk" (CANLI ölçüldü:
+                    // edited _xCerceve=false/566px, normal true/598px). Padding'li sarmalayıcı (_paddedWrap, 598=article+32)
+                    // TÜM /status/ detay tweetlerinde var (edited dahil) -> <time> yokluğuna DEĞİL, detay+timeEl'e bağla.
+                    // 2443 genişlik güvenliği (≤article+120) yanlış sarmalayıcıda zaten article'a düşürür. Alt-kırpma/footer
+                    // yolu (_xTestidsizTekil) DEĞİŞMEDİ -> edited bottom hâlâ dateTimeRow.bottom (çalışıyor). [[x-testid-kaldirma-gocu]]
+                    var _xCerceve = !isInstagram && /\/status\/\d+/.test(location.href) && !!timeEl;
                     var _sarmalOdak = _xCerceve ? _paddedWrap(element) : null;
                     var _sarmalUst = (_xCerceve && opts.rangeTop) ? _paddedWrap(opts.rangeTop) : null;
 
