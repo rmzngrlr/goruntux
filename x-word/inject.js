@@ -41,52 +41,36 @@
           if (curr && curr.type && curr.type === 'body') break;
         }
 
-        // Mark as processed
+        // [X RELAY GÖÇÜ 2026-12] ⚠X veri katmanını Relay'e taşıdı: memoizedProps.tweet artık MASKELİ fragment ref
+        // (topKeys: permalink, optional_parts, media_entities2, __fragments, __id). tweetData.user / .retweeted_status /
+        // .id_str / .in_reply_to_* HEPSİ undefined -> eski okuma yazar/ID'yi BOŞ bırakıyordu -> Rapor'matik başlıkları
+        // bozuldu (reproduce: DevTools fiber dump; d5a2b25 düzeltmesi bu göçle REGRES etti). GÜVENİLİR alanlar:
+        // permalink.{href,restId} + optional_parts.*. handle≠görünen ad -> AD'ı DOM'dan a[href="/<handle>"] oku
+        // (widget.js de yedekler). RT: Relay'de maskeli -> inject SET ETMEZ; widget.js DOM banner'ı (_liLead) karar verir.
+        // [[x-testid-kaldirma-gocu]]
+        if (!tweetData) return;   // fiber henüz hazır değil -> data-gx-tagged KOYMA, sonraki tick tekrar denesin
+
+        const pl = tweetData.permalink || {};
+        const plHref = pl.href || '';
+        const _hm = plHref.match(/^\/([^\/]+)\/status\/(\d+)/);
+        const handle = _hm ? _hm[1].toLowerCase() : '';
+        const tweetId = (pl.restId && String(pl.restId)) || (_hm ? _hm[2] : '') || '';
+        if (!handle && !tweetId) return;   // permalink yok -> DOM'a bırak, tekrar dene (tagged KOYMA)
+
         article.setAttribute('data-gx-tagged', 'true');
+        if (tweetId) article.setAttribute('data-gx-tweet-id', tweetId);
+        if (handle) article.setAttribute('data-gx-author-username', handle);
 
-        if (tweetData) {
-          // 1. Is Retweet
-          const isRt = !!tweetData.retweeted_status;
-          article.setAttribute('data-gx-is-retweet', isRt ? 'true' : 'false');
-
-          // 2. Is Self Retweet
-          let isSelfRt = false;
-          if (isRt && tweetData.user && tweetData.retweeted_status.user) {
-            isSelfRt = tweetData.user.screen_name.toLowerCase() === tweetData.retweeted_status.user.screen_name.toLowerCase();
-          }
-          article.setAttribute('data-gx-is-self-retweet', isSelfRt ? 'true' : 'false');
-
-          // 3. Is Reply & Reply To
-          let isReply = false;
-          let replyTo = "";
-          if (tweetData.in_reply_to_screen_name) {
-            isReply = true;
-            replyTo = tweetData.in_reply_to_screen_name.toLowerCase();
-          } else if (tweetData.in_reply_to_status_id_str || tweetData.in_reply_to_user_id_str) {
-            isReply = true;
-          }
-          article.setAttribute('data-gx-is-reply', isReply ? 'true' : 'false');
-          article.setAttribute('data-gx-reply-to', replyTo);
-
-          // 4. Timeline ID (for Snowflake UTC time computation)
-          // For RTs, tweetData.id_str is the RT action's Snowflake ID (correct for timeline placement date)
-          // For normal tweets, it is the tweet ID itself.
-          const tweetId = tweetData.id_str || "";
-          article.setAttribute('data-gx-tweet-id', tweetId);
-          
-          // 5. Author Username & Name
-          let author = "";
-          let authorName = "";
-          if (isRt && tweetData.retweeted_status.user) {
-            author = tweetData.retweeted_status.user.screen_name.toLowerCase();
-            authorName = tweetData.retweeted_status.user.name || "";
-          } else if (tweetData.user) {
-            author = tweetData.user.screen_name.toLowerCase();
-            authorName = tweetData.user.name || "";
-          }
-          article.setAttribute('data-gx-author-username', author);
-          article.setAttribute('data-gx-author-name', authorName);
+        // Görünen AD permalink'te YOK (handle≠ad) -> tweet başlığındaki a[href="/<handle>"] metninden (best-effort).
+        let authorName = '';
+        if (handle) {
+          try { const _al = article.querySelector('a[href="/' + handle + '"]'); if (_al) { const _tx = (_al.textContent || '').trim(); if (_tx && _tx.charAt(0) !== '@') authorName = _tx; } } catch (e) {}
         }
+        article.setAttribute('data-gx-author-name', authorName);
+
+        // Reply: optional_parts.has_reply_context güvenilir sinyal (DOM "yanıt olarak" metnine bel bağlamaz).
+        const op = tweetData.optional_parts || {};
+        article.setAttribute('data-gx-is-reply', op.has_reply_context ? 'true' : 'false');
       } catch (e) {
         // Silent error
       }

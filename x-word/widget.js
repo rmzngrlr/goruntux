@@ -7738,7 +7738,7 @@
                 if (id && targets[id] && !done[id]) {
                     var _tinfo = targets[id];
                     if (_tinfo.tip === 'rt') {
-                        var _liC = art.closest('li'); var _leadC = _liC ? (_liC.innerText || '').replace(/\s+/g, ' ').slice(0, 80) : '';
+                        var _liC = xTweetCell(art); var _leadC = (_liC.innerText || '').replace(/\s+/g, ' ').slice(0, 80);
                         if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(_leadC)) { secCard = art; secId = id; secInfo = _tinfo; break; }   // RT KARTI
                         if (!_rtFb) { _rtFb = art; _rtFbId = id; _rtFbInfo = _tinfo; }   // RT kartı değil (yanıt-ebeveyni) -> son çare
                         continue;   // RT kartını aramaya devam et
@@ -7859,6 +7859,11 @@
         setTimeout(function () { try { xNavPaneleGit(); } catch (e) {} }, 1400);
     }
     // Kart meta: başlık + link + RT grup-override (idle "Rapora Ekle" ile aynı mantık).
+    // [HÜCRE SINIRI — X RELAY/TESTID GÖÇÜ] closest('li') artık tek tweet'i DEĞİL, 5 article'lık bloğu sarıyor
+    // (reproduce: liArts=5) -> RT banner'ı ("X yeniden gönderdi") KOMŞU tweet'e bulaşıp yanlış RT/başlık veriyordu.
+    // xTweetCell = TAM 1 article saran EN BÜYÜK ata (banner kardeşi İÇERİDE, komşular DIŞARIDA). Ölçümle doğrulandı:
+    // gerçek RT banner'ı hücrede yakalanıyor (YENI_lead='MAH Ajansı yenid…'), komşular dışlanıyor -> regresyonsuz.
+    function xTweetCell(el) { try { var c = el; while (c && c.parentElement && c.parentElement.querySelectorAll('article').length === 1) c = c.parentElement; return c || el; } catch (e) { return el; } }
     function xProfilKartMeta(card, handle) {
         var accountName = card.getAttribute('data-gx-author-name') || '', username = card.getAttribute('data-gx-author-username') || '';
         if (!accountName || !username) {
@@ -7893,7 +7898,7 @@
             // [X TESTID GÖÇÜ 2026-12] socialContext testid KALKTI. RT bağlamı artık card'ı saran DIŞ article /
             // LI'nin LEAD metninde ("X yeniden gönderdi/yayınladı"). RT-eden handle = o bölgedeki ilk ÇIPLAK
             // profil linki (/<handle>). (Detay sayfasında etiket yoktur -> caller secInfo.tip ile yedekler.)
-            var _scHost = card.closest('li') || (card.parentElement && card.parentElement.closest('article')) || card.parentElement || card;
+            var _scHost = xTweetCell(card);
             var _scTxt = (_scHost.innerText || '');
             var _scLead = _scTxt.replace(/\s+/g, ' ').slice(0, 80);
             if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(_scLead)) {
@@ -7951,7 +7956,8 @@
             // [X TESTID GÖÇÜ 2026-12] cellInnerDiv / article[data-testid="tweet"] / socialContext KALKTI.
             // Çıplak <article> üzerinden yürü: her RT satırı 1 <li> içinde 2 iç-içe article (DIŞ sarmalayıcı
             // non-nested status-linki YOK -> id='' -> ELENİR; İÇ gerçek tweet sayılır -> kayıp YOK; reproduce
-            // ile doğrulandı). RT/pinned bağlamı = a.closest('li') LEAD metni (eski socialContext element yerine).
+            // ile doğrulandı). RT/pinned bağlamı = xTweetCell(a) LEAD metni (closest('li') 5 article sarıp komşu
+            // banner'ı bulaştırıyordu -> tek-article hücre; eski socialContext element yerine).
             // inject.js data-* fast-path (varsa) hâlâ önce denenir.
             var arts = document.querySelectorAll('article');
             for (var ai = 0; ai < arts.length; ai++) {
@@ -7976,8 +7982,8 @@
                 if (!href) { var _sa = a.querySelector('a[href*="/status/"]'); href = _sa ? _sa.getAttribute('href').split('?')[0].replace(/\/(analytics|photo|video|retweets|likes).*$/, '') : ''; }
                 if (bulunan[id]) continue;
                 // RT/pinned bağlamı: LI lead (etiket daima satır başında). inject.js data-* fallback de korunur.
-                var _li = a.closest('li');
-                var _liLead = _li ? ((_li.innerText || '').replace(/\s+/g, ' ').slice(0, 60)) : '';
+                var _li = xTweetCell(a);
+                var _liLead = (_li.innerText || '').replace(/\s+/g, ' ').slice(0, 60);
                 var isRT = a.getAttribute('data-gx-is-retweet') === 'true' || /yeniden (yayınla|gönder)|reposted|retweeted/i.test(_liLead);
                 var isReply = a.getAttribute('data-gx-is-reply') === 'true' || /yanıt olarak|replying to/i.test(a.innerText || '');
                 var isPinned = /sabitlendi|pinned/i.test(_liLead);
@@ -7995,7 +8001,7 @@
                         var _pa2 = arts[_pi]; var _pp2 = _pa2.parentElement ? _pa2.parentElement.closest('article') : null; if (_pp2) continue;
                         _prevAuth = (_pa2.getAttribute('data-gx-author-username') || '').toLowerCase();
                         if (!_prevAuth) { var _psl = _pa2.querySelector('a[href*="/status/"]'); if (_psl) { var _pm = (_psl.getAttribute('href') || '').match(/^\/([^\/]+)\/status/); if (_pm) _prevAuth = _pm[1].toLowerCase(); } }
-                        var _pLi = _pa2.closest('li'); _prevSameLi = !!(_pLi && _pLi === _li);
+                        var _pLi = xTweetCell(_pa2); _prevSameLi = !!(_pLi && _pLi === _li);
                         _prevIsRT = /yeniden (yayınla|gönder)|reposted|retweeted/i.test(_pLi ? ((_pLi.innerText || '').replace(/\s+/g, ' ').slice(0, 60)) : '');
                         break;
                     }
