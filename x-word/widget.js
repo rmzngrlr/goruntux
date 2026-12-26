@@ -7942,6 +7942,9 @@
         var basMs = (secim.mod === 'takvim' && secim.baslangicISO) ? Date.parse(secim.baslangicISO.indexOf('T') >= 0 ? secim.baslangicISO : (secim.baslangicISO + 'T00:00:00')) : 0;
         var bitMs = (secim.mod === 'takvim' && secim.bitisISO) ? Date.parse(secim.bitisISO.indexOf('T') >= 0 ? secim.bitisISO : (secim.bitisISO + 'T23:59:59')) : Infinity;
         var bulunan = {}, durduk = false, sebep = '', bosTur = 0, oncekiH = 0, maxTur = opts.maxTur || 400;
+        // [ATA DESENİ — HOŞGÖRÜLÜ TAKVİM DURMASI] ardışık aralık-altı own post sayacı; eşiğe ulaşınca durur.
+        // (bkz. aşağıda 'aralik-alt'; ata eklenti topluProfilYonetimi consecutiveOldTweets>=10.)
+        var _ardEskiOwn = 0, _eskiOwnEsik = opts.eskiOwnEsik || 10;
         // [AKIŞ TARİHİ — RT GÖÇÜ] RT'de id ORİJİNAL tweet'in -> SNOW(id)=orijinal tarih (retweet zamanı DEĞİL).
         // _akisMs = son görülen non-RT (own) postun tarihi = timeline konumu; RT'lere bunu atarız (retweet zamanı ~
         // komşu own-post). Başlangıç=şimdi (en üst RT'ler en yeni konum). Böylece eski-tweet RT'leri aralığı erken
@@ -8020,13 +8023,29 @@
                 if (author && author !== handle && !isRT) continue;
                 var _snow = SNOW(id);
                 // Non-RT (own) post/yorum kronolojik -> akış konumunu güncelle. RT'nin ETKİN tarihi = akış konumu.
-                if (!isRT && !isPinned && _snow) _akisMs = _snow;
+                // [RT TARİH SAĞLAMLIK 2026-12-26] _akisMs yalnız GERİYE (geçmişe) aksın. X bazen sırası bozuk
+                // DAHA-YENİ bir own post'u araya koyuyor -> ileri sıçrama, hemen sonraki RT'nin etkin tarihini
+                // (dateMs=_akisMs) aralık-DIŞINA itip final filtrede o RT'yi DÜŞÜRÜYORDU (canlı ölçüldü: 1 RT
+                // kaybı, id 2136369283814875200). Geçmişe-monoton tutmak bunu önler; ilk tur (_akisMs=now) için de
+                // güvenli (ilk own daima < now). [[otomatik-profil-raporu]]
+                if (!isRT && !isPinned && _snow && _snow < _akisMs) _akisMs = _snow;
                 var dateMs = (isRT && _akisMs) ? _akisMs : _snow;
                 bulunan[id] = { id: id, link: href ? ('https://x.com' + href) : '', tip: isRT ? 'rt' : (isReply ? 'yorum' : 'paylasim'), author: author, dateMs: dateMs, isPinned: isPinned };
                 if (secim.mod === 'devam' && sinirMs) { if (id === secim.sonId || (dateMs && dateMs <= sinirMs && !isPinned)) { durduk = true; sebep = 'sinir'; } }
                 // Takvim alt-sınır durması YALNIZ non-RT (own) post'ta: own postlar kronolojik olduğundan güvenilir
                 // boundary. RT'nin orijinal tarihi eski olabilir -> ERKEN durdurmasın (asıl "az buldu" hatası buydu).
-                if (secim.mod === 'takvim' && basMs && !isRT && !isPinned && _snow && _snow < basMs) { durduk = true; sebep = 'aralik-alt'; }
+                // [ATA DESENİ — HOŞGÖRÜLÜ EŞİK 2026-12-26] ⚠ Eskiden İLK aralık-altı own post'ta dururdu. AMA X,
+                // profilde senin ESKİ tweetine verdiğin yanıtın ÜSTÜNE o eski ana tweeti (own, aralık-altı) bağlam
+                // olarak koyuyor / sırayı bozuyor -> TEK eski-own taramayı ERKEN kesip en eski aralık-içi öğeleri
+                // DÜŞÜRÜYORDU (canlı ölçüldü: replica 34 tuttu ama gerçek taramada erken-durma 25'e indirdi;
+                // tek-tetikli+sıraya duyarlı -> NONDETERMİNİSTİK, uzun taramalarda daha olası). Ata eklenti
+                // (topluProfilYonetimi) 10 ARDIŞIK eski own eşiğiyle tolere eder. Aralık-İÇİ her own post sayacı
+                // SIFIRLAR (gerçekten geçmişe indiğimizde durulur). RT/pinned saymaz. Final tarih-filtresi (aşağıda)
+                // tolerans penceresinde toplanan fazla eski öğeleri zaten eler -> fazla-dahil YOK. [[otomatik-profil-raporu]]
+                if (secim.mod === 'takvim' && basMs && !isRT && !isPinned && _snow) {
+                    if (_snow < basMs) { _ardEskiOwn++; if (_ardEskiOwn >= _eskiOwnEsik) { durduk = true; sebep = 'aralik-alt'; } }
+                    else { _ardEskiOwn = 0; }
+                }
                 if (durduk) break;
             }
             if (durduk) break;
