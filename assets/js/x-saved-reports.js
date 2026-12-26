@@ -189,6 +189,14 @@
     }
     return lines;
   }
+  // [İÇERİK SAYIMI] Rapor "içerik" sayısı = havuz öğeleri + manuel küme parçaları (ör. sadece-link tek-bölüm
+  // raporu: 0 havuz öğesi AMA N link parçası). Yoksa manuel-only rapor itemCount=0 -> kart "0 içerik" görünür
+  // ve havuz-boş oto-aç mantığıyla editör açılmazdı. [[profil-sadece-link-raporu]]
+  function _icerikSay(o){
+    var n=(o && o.items && o.items.length)||0;
+    try{ (o && o.manualClusters || []).forEach(function(mc){ var p=(mc && mc.item && mc.item.parcalar)||[]; n+=p.length; }); }catch(e){}
+    return n;
+  }
   // [VERİ KAYBI YEDEK] Bir rapor ANİ BÜYÜK küçülmeyle (depo>=20 & yeni<%60) uzerine yazilmadan ONCE, ESKI (buyuk)
   // halini AYRI bir rapora ("<ad> ⟲yedek HH:MM") kopyalar -> kayip KURTARILABILIR olur. ENGELLEMEZ (save devam eder);
   // yalniz kurtarma noktasi birakir. 45sn/ayni-sayi tekrar yedegi atlanir (spam engel). Rekursiyon yok (yeni id -> _hasId false).
@@ -232,7 +240,7 @@
       // Ad: açıkça verildiyse onu kullan; verilmediyse (null) mevcut adı KORU (oto-kayıt ad göndermez).
       var _ad = (o.name!=null) ? o.name.toString().trim() : (existing ? (existing.name||'') : '');
       // [VERİ KAYBI] HER kaydi logla (eski->yeni oge sayisi) -> hangi yol kucultuyor /teshis'te kesin gorunur.
-      var _eskiSay=(existing && existing.itemCount)||0, _yeniSay=(o.items&&o.items.length)||0;
+      var _eskiSay=(existing && existing.itemCount)||0, _yeniSay=_icerikSay(o);
       try{ if(window.xTeshisLog && _hasId) window.xTeshisLog('[kayit] '+String(id).slice(0,8)+' eski='+_eskiSay+' -> yeni='+_yeniSay+(existing?'':' (yeni rapor)')); }catch(e){}
       // [VERİ KAYBI YEDEK] Ani buyuk kucuilme -> ESKI hali ayri rapora yedekle (ONCE), sonra normal kaydi surdur.
       // + [HWM] Kademeli erime de yakalanir: HWM (tum-zamanlar max) - marj altina dususte de yedekle. ENGELLEMEZ.
@@ -247,7 +255,7 @@
       return _uniqueSlug(_slugify(_ad||'rapor'), id).then(function(_slug){
        return _buildPreview(o).then(function(_prev){
         var meta = { id:id, name:_ad, slug:_slug, createdAt:createdAt,
-                     updatedAt:now, itemCount:((o.items&&o.items.length)||0), preview:_prev,
+                     updatedAt:now, itemCount:_icerikSay(o), preview:_prev,
                      locked:(existing && existing.locked) ? 1 : 0,   // [KİLİT] oto-kayıtta koru (o.locked gönderilmez)
                      folder:(o.folder!=null ? String(o.folder) : (existing ? (existing.folder||'') : '')) };   // [KLASÖR] oto-kayıtta koru (o.folder normalde gönderilmez); yeni raporda o.folder (klasör-içi oluşturma) varsa onu al
         // [PDF MOTORU veri-kaybi guard] gelen pdfs BOS ise mevcut depolanani KORU ({} ile ezme; reload yarisi/oto-kayit).
@@ -541,7 +549,7 @@
       return _uniqueSlug(_slugify(ad||'rapor'), nid).then(function(slug){
         var items=_clone(src.items)||[];
         var meta={ id:nid, name:ad, slug:slug, createdAt:now, updatedAt:now,
-                   itemCount:items.length, preview:src.preview||'', locked:0, folder:fld };
+                   itemCount:_icerikSay({items:items, manualClusters:src.manualClusters}), preview:src.preview||'', locked:0, folder:fld };
         var data={ id:nid, items:items, images:_mapCopy(src.images), pdfs:_mapCopy(src.pdfs),
                    blob:src.blob||null, filename:src.filename||'',
                    editorStyle:(src.editorStyle?_clone(src.editorStyle):null), manualClusters:_clone(src.manualClusters)||[] };

@@ -265,7 +265,7 @@
         try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
         window.XSavedReports.save(rec).then(function (meta) {
           try { if (typeof window.renderSavedReports === "function") window.renderSavedReports(); } catch (e) {}
-          try { if (meta && meta.id && typeof window.openSavedReport === "function") window.openSavedReport(meta.id); } catch (e) {}
+          try { if (meta && meta.id && typeof window.openSavedReport === "function") window.openSavedReport(meta.id, { editorBosAc: true }); } catch (e) {}   // havuz boş (manuel-only) -> editörü oto-aç
         }).catch(function () {});
       } catch (e) {}
     });

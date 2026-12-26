@@ -6811,9 +6811,14 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 xHavuzaKaydir();   // havuz bu sekmede acildi -> kullaniciyi ona goturur
                 // BOŞ rapor (havuzda içerik yok) -> editörü OTOMATİK aç; aksi halde pool aksiyonları
                 // (Önizle=editör) görünmez olduğu için boş rapora bir daha editör açılamıyordu.
-                var _bosRapor = !(rec.items && rec.items.length) && !(rec.manualClusters && rec.manualClusters.length);
-                if (opts.editorBosAc && _bosRapor) { try { if (window.XEditor && window.XEditor.ac) { window.XEditor.ac({ fresh: true }); } } catch (e) {} }
-                showToast('Rapor açıldı: ' + (rec.name || '') + (_bosRapor ? ' — boş (düzenlemeye başla)' : ' — ' + rec.items.length + ' içerik'), 'success');
+                // Oto-aç kararı HAVUZ boşluğuna bağlı: manuel kümeler havuza girmez -> havuz boşsa pool aksiyonları
+                // (Önizle=editör) görünmez; manuel-only rapor (ör. sadece-link tek-bölüm) için de editörü oto-aç.
+                // İçerik sayımı manuel küme parçalarını da sayar -> manuel-only rapor "boş" değil "N içerik".
+                var _poolBos = !(rec.items && rec.items.length);
+                var _mcParcaN = 0; try { (rec.manualClusters || []).forEach(function (mc) { var _p = (mc && mc.item && mc.item.parcalar) || []; _mcParcaN += _p.length; }); } catch (e) {}
+                var _icerikN = (rec.items ? rec.items.length : 0) + _mcParcaN;
+                if (opts.editorBosAc && _poolBos) { try { if (window.XEditor && window.XEditor.ac) { window.XEditor.ac({ fresh: true }); } } catch (e) {} }
+                showToast('Rapor açıldı: ' + (rec.name || '') + (_icerikN ? ' — ' + _icerikN + ' içerik' : ' — boş (düzenlemeye başla)'), 'success');
             } catch (err) {
                 console.error('Rapor açma hatası:', err);
                 try { window.xTeshisLog('[openRapor] HATA: ' + (err && err.message ? err.message : err) + (err && err.stack ? ' | ' + String(err.stack).slice(0, 300) : ''), 'error'); } catch (e) {}
