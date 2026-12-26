@@ -2113,7 +2113,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const panelTabId = res.panel_tab_id;
       if (!panelTabId) { try { sendResponse({ ok: false, status: "no-panel" }); } catch (_) {} return; }
       try {
-        chrome.tabs.sendMessage(panelTabId, { action: "gxProfilLinkRaporPanel", urls: message.urls || [], handle: message.handle || "" }, (resp) => {
+        chrome.tabs.sendMessage(panelTabId, { action: "gxProfilLinkRaporPanel", urls: message.urls || [], handle: message.handle || "", ad: message.ad || "" }, (resp) => {
           const err = chrome.runtime.lastError;
           if (!err) {
             try { chrome.tabs.update(panelTabId, { active: true }); } catch (_) {}

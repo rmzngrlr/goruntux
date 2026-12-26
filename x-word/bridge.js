@@ -312,7 +312,7 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
       // "sadece linkler" raporu kurup editorde acar). gxProfilTaraPanel ikizi; ayri tip -> capture tetiklenMEZ.
       if (msg && msg.action === "gxProfilLinkRaporPanel") {
         if (!document.querySelector('meta[name="x-rapor-panel"]')) { try { sendResponse({ ok: false, sebep: "panel-degil" }); } catch (e) {} return false; }
-        try { window.postMessage({ type: "GX_PROFIL_LINK_RAPOR", urls: msg.urls || [], handle: msg.handle || "" }, "*"); sendResponse && sendResponse({ ok: true }); }
+        try { window.postMessage({ type: "GX_PROFIL_LINK_RAPOR", urls: msg.urls || [], handle: msg.handle || "", ad: msg.ad || "" }, "*"); sendResponse && sendResponse({ ok: true }); }
         catch (e) { try { sendResponse({ ok: false, sebep: "post-hata" }); } catch (_) {} }
         return false;
       }

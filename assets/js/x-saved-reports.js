@@ -151,7 +151,8 @@
   async function _buildPreview(o){
     o = o || {};
     var items = o.items||[]; var images = o.images||{}; var lines=[];
-    if(!items.length) return lines;
+    var _mcs = o.manualClusters||[];
+    if(!items.length && !_mcs.length) return lines;
     var nk = (window.XLocalImages && window.XLocalImages.normLink) ? window.XLocalImages.normLink : function(x){ return (x==null?'':''+x); };
     for(var i=0;i<items.length && lines.length<8;i++){
       var it=items[i]||{};
@@ -173,6 +174,18 @@
       // -> link URL'sini metin satırı yap. Yoksa title+image+parcalar hepsi boş kalır -> rapor "Boş rapor" görünürdü.
       // (Editörde parcaKur bu öğeye {tur:'link'} ekleyip render ediyor; önizlemede de link görünsün.)
       else if(it.link && lines.length<8){ var _ilu=(''+it.link).trim(); if(_ilu){ lines.push({t:'p', s:_ilu.slice(0,90)}); } }
+    }
+    // [MANUEL KÜME ÖNİZLEME] items boş olsa da manuel bölümler (ör. sadece-link tek-bölüm raporu: başlık + N link
+    // kutusu) önizlensin -> başlık (h2_override) satırı + parça linkleri/metin/görsel. Yoksa "Boş rapor" görünür.
+    for(var mi=0; mi<_mcs.length && lines.length<8; mi++){
+      var _mit=(_mcs[mi] && _mcs[mi].item)||{};
+      var _mh=(_mit.h2_override!=null && (''+_mit.h2_override).trim()!=='') ? (''+_mit.h2_override).trim() : '';
+      if(_mh && lines.length<8){ lines.push({t:'h', s:_mh.slice(0,70)}); }
+      if(_mit.parcalar){ for(var mp=0; mp<_mit.parcalar.length && lines.length<8; mp++){ var _mpc=_mit.parcalar[mp]; if(!_mpc) continue;
+        if(_mpc.tur==='metin' && _mpc.metin){ var _mtx=(''+_mpc.metin).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim(); if(_mtx){ lines.push({t:'p', s:_mtx.slice(0,90)}); } }
+        else if(_mpc.tur==='link' && _mpc.url){ var _mlu=(''+_mpc.url).trim(); if(_mlu){ lines.push({t:'p', s:_mlu.slice(0,90)}); } }
+        else if(_mpc.tur==='gorsel' && _mpc.b64){ try{ var _mdu='data:'+(_mpc.mime||'image/png')+';base64,'+_mpc.b64; var _mth=await _onizThumb('mc'+mi+':p'+mp, _mdu); if(_mth){ lines.push({t:'img', s:_mth}); } }catch(e){} }
+      } }
     }
     return lines;
   }

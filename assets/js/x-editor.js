@@ -252,9 +252,15 @@
       try {
         if (!window.XSavedReports || typeof window.XSavedReports.save !== "function") return;
         var _h = (d.handle || '').replace(/^@+/, '');
-        var ad = _h ? ('@' + _h) : 'Profil linkleri';
-        var items = urls.map(function (u) { return { title: '', link: u }; });   // eski->yeni (widget sırası korunur)
-        var rec = { name: ad, items: items, images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [] };
+        var _ad = (d.ad || '').trim();
+        // [SADECE-LINK TEK-BÖLÜM 2026-12-27] Başlık = yakalanan tweet başlığı BİÇİMİ "Ad (@kullanıcıadı)"
+        // (xProfilKartMeta kuralı; hesap adı eklentiden document.title'dan gelir, yoksa "@handle"). Linkler artık
+        // N ayrı öğe DEĞİL, TEK manuel bölümün parçaları -> her link ayrı link kutusu, rapor = 1 bölüm kartı.
+        // Toolbar "Linkleri kopyala" (xLinkRaporMu) bu yapıda (tek bölüm + tüm parçalar link) görünür.
+        var baslik = _ad ? (_ad + ' (@' + _h + ')') : (_h ? ('@' + _h) : 'Profil linkleri');
+        var _uid = (typeof yeniManId === 'function') ? yeniManId() : ('man' + Date.now() + 'x' + Math.floor(Math.random() * 1e6));
+        var _manItem = { manual: true, uid: _uid, link: '', h2_override: baslik, parcalar: urls.map(function (u) { return { tur: 'link', url: u }; }) };   // eski->yeni (widget sırası korunur)
+        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [{ afterUid: '', item: _manItem }] };
         try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
         try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
         window.XSavedReports.save(rec).then(function (meta) {
@@ -264,6 +270,35 @@
       } catch (e) {}
     });
   } catch (e) {}
+
+  // [SADECE-LINK RAPORU — TOOLBAR] Yapısal CANLI kapı: rapor = TEK bölüm VE o bölümün TÜM parçaları 'link' ise
+  // true (en az 1 link). Üst şerit "Linkleri kopyala" butonu yalnız bu durumda görünür; kullanıcı rapora
+  // metin/görsel/başka bölüm katınca yapı bozulur -> false -> buton anında gizlenir. Eski N-öğe link raporları
+  // N bölüm olduğu için kapıdan geçmez (yalnız yeni tek-bölüm yapı). [[profil-sadece-link-raporu]]
+  function xLinkRaporMu() {
+    try {
+      var B = (XE.belge && XE.belge.birimler) || [];
+      if (B.length !== 1) return false;
+      var it = B[0] && B[0].item; if (!it) return false;
+      var pc = it.parcalar || []; if (!pc.length) return false;
+      for (var i = 0; i < pc.length; i++) { if (!pc[i] || pc[i].tur !== 'link') return false; }
+      return true;
+    } catch (e) { return false; }
+  }
+  XE._linkRaporMu = xLinkRaporMu;
+  // Tek-bölüm link raporundaki TÜM linkleri panoya kopyala: her satırda 1 link, aralarında 1 BOŞ satır ('\n\n').
+  window.xLinkleriKopyala = function () {
+    try {
+      if (!xLinkRaporMu()) return;
+      var pc = ((XE.belge.birimler[0] || {}).item || {}).parcalar || [], urls = [];
+      for (var i = 0; i < pc.length; i++) { if (pc[i] && pc[i].tur === 'link') { var u = (pc[i].url != null ? ('' + pc[i].url) : '').trim(); if (u) urls.push(u); } }
+      if (!urls.length) { try { if (window.showToast) window.showToast('Kopyalanacak link yok.', 'info'); } catch (e) {} return; }
+      var metin = urls.join('\n\n');
+      var _ok = function () { try { if (window.showToast) window.showToast(urls.length + ' link kopyalandı.', 'success'); } catch (e) {} };
+      var _fb = function () { try { var ta = document.createElement('textarea'); ta.value = metin; ta.style.position = 'fixed'; ta.style.left = '-9999px'; document.body.appendChild(ta); ta.focus(); ta.select(); document.execCommand('copy'); ta.remove(); _ok(); } catch (e) { try { if (window.showToast) window.showToast('Kopyalanamadı.', 'danger'); } catch (_) {} } };
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(metin).then(_ok, _fb); } else { _fb(); }
+    } catch (e) {}
+  };
 
   // [TIK SECIM / Step 2] X sekmesinde tiklenen (secili) gonderi linkleri burada CANLI alinir.
   // Widget her toggle'da TAM listeyi yollar; biz Rapormatik kuyruguna (accumulatedLinks + onizleme)
@@ -1423,6 +1458,9 @@ html.x-mobile #editorModal .ed-ikon-btn.js-pwa-btn{display:inline-flex;}
 #editorModal .ayar-menu .ed-ikon-btn svg{width:19px;height:19px;}
 #editorModal .ed-ikon-btn:hover:not(:disabled){background:#eef2f6;}
 #editorModal .ed-ikon-btn:disabled{opacity:.3;cursor:default;}
+/* [SADECE-LINK RAPORU] Üst şerit "Linkleri kopyala" butonu: metin+ikon (ikon-only değil), varsayılan GİZLİ (JS xLinkRaporMu ile inline-flex yapar). */
+#editorModal #ed-linkleri-kopyala{display:none;width:auto;padding:0 11px;gap:6px;font-size:12.5px;font-weight:600;color:#1DA1F2;white-space:nowrap;}
+#editorModal #ed-linkleri-kopyala:hover:not(:disabled){background:rgba(29,161,242,0.12);}
 /* [RAPOR ADI] Üst çubukta (galeri butonunun solunda) tek-tıkla düzenlenen rapor adı. Koyu başlıkta açık metin. */
 #editorModal .ed-rapor-adi{background:transparent;border:1px solid transparent;border-radius:8px;color:var(--text-primary,#e7edf3);font-size:14px;font-weight:600;text-align:right;padding:6px 10px;min-width:150px;max-width:300px;margin-right:8px;outline:none;transition:background .12s,border-color .12s;box-sizing:border-box;}
 #editorModal .ed-rapor-adi::placeholder{color:var(--text-secondary,#8899a6);font-weight:500;}
@@ -7917,6 +7955,8 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     root.innerHTML=h.join('');
     // [KÜÇÜLT BOŞSA İNAKTİF] Rapor boşken (hiç bölüm yok) − butonu disabled: küçültülecek havuz/içerik yok.
     try{ var _kcBtn=document.getElementById('ed-kucult'); if(_kcBtn){ var _edBos=!((XE.belge.birimler||[]).length); _kcBtn.disabled=_edBos; _kcBtn.title=_edBos?'Küçült — rapor boş (önce bir bölüm ekle)':'Küçült — yalnız editörü kapat, havuz açık kalır'; } }catch(_){}
+    // [SADECE-LINK RAPORU] Üst şerit "Linkleri kopyala" butonu: yalnız yapı tek-bölüm+tüm-link ise görünür (canlı).
+    try{ var _lkBtn=document.getElementById('ed-linkleri-kopyala'); if(_lkBtn){ _lkBtn.style.display = xLinkRaporMu() ? 'inline-flex' : 'none'; } }catch(_){}
     // [scroll zıplamasını önle]: saklanan scroll varsa geri koy (re-render tepeye zıplamasın).
     if(_savedScroll!=null){ var _pb1=document.querySelector('#editorModal .preview-body'); if(_pb1){ try{ var _acSabit=true; try{ _acSabit=(localStorage.getItem('x_scroll_acilis_sabit')!=='0'); }catch(_e){} _pb1.scrollTop=(_acSabit && !XE.__raporKaydirildi)?0:_savedScroll; }catch(e){} } _savedScroll=null; }   // [ACILIS TEPE SABIT] kullanici kaydirmadiysa fresh-siz re-render-da da TEPEDE kalsin (poll acilis-top-u ezmesin); bayrak x_scroll_acilis_sabit=0 -> eski davranis
     // [RAPOR SCROLL HAFIZA] Rapor DEĞİŞTİYSE (farklı rapor açıldı / kapatılıp tekrar açıldı -> XE.kapat sonId'yi sıfırlar):

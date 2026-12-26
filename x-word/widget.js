@@ -7662,8 +7662,12 @@
     // SW -> panel sekmesi (gxProfilLinkRaporPanel) -> bridge GX_PROFIL_LINK_RAPOR -> x-editor.js XSavedReports.save.
     function xProfilLinkRaporGonder(handle, linkler) {
         xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> ' + linkler.length + ' link panele aktarılıyor…</div>', false, true);
+        // [SADECE-LINK BAŞLIK] Hesap görünen adı document.title'dan ("Ad (@handle)") — profil kartı başlığıyla AYNI
+        // türetim (bkz xProfilTiklaYakala). Panel bölüm başlığını "Ad (@handle)" yapar; ad boşsa panel "@handle"a düşer.
+        var _ad = '';
+        try { var _t = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _m = _t.match(/^(.+?)\s*\(@[^)]+\)/); _ad = (_m && _m[1]) ? _m[1].trim() : ''; } catch (e) {}
         try {
-            chrome.runtime.sendMessage({ action: 'gxProfilLinkRaporBaslat', urls: linkler, handle: handle }, function (res) {
+            chrome.runtime.sendMessage({ action: 'gxProfilLinkRaporBaslat', urls: linkler, handle: handle, ad: _ad }, function (res) {
                 if (!res || !res.ok) {
                     xProfilMesajGoster(handle, '<div class="x-gx-info">GörüntüX paneli açık değil ya da ulaşılamadı. Önce GörüntüX panelini aç, sonra tekrar dene.</div>');
                 } else {
