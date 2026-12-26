@@ -7960,9 +7960,14 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     root.innerHTML=h.join('');
     // [KÜÇÜLT BOŞSA İNAKTİF] Rapor boşken (hiç bölüm yok) − butonu disabled: küçültülecek havuz/içerik yok.
     try{ var _kcBtn=document.getElementById('ed-kucult'); if(_kcBtn){ var _edBos=!((XE.belge.birimler||[]).length); _kcBtn.disabled=_edBos; _kcBtn.title=_edBos?'Küçült — rapor boş (önce bir bölüm ekle)':'Küçült — yalnız editörü kapat, havuz açık kalır'; } }catch(_){}
-    // [SADECE-LINK RAPORU] Biçim şeridindeki "Linkleri kopyala" butonu (Başlıksız yanında, _panelCiz basar):
-    // yapı bozulunca (metin/görsel/ek bölüm) CANLI gizle; _panelCiz yeniden kurulunca da yapı link değilse basmaz.
-    try{ var _lkBtn=document.getElementById('ed-linkleri-kopyala'); if(_lkBtn){ _lkBtn.style.display = xLinkRaporMu() ? 'inline-flex' : 'none'; } }catch(_){}
+    // [SADECE-LINK RAPORU] Biçim şeridindeki "Linkleri kopyala" butonu (Başlıksız yanında, _panelCiz basar).
+    // _ciz butonu yalnız gösterip/gizleyebilir, OLUŞTURAMAZ -> yapı yine link-only AMA buton DOM'da yoksa (ör.
+    // metin ekle→alana odak _panelCiz'i metin bağlamında butonsuz kurar; metni silince seçim değişmeden _ciz
+    // çalışır) şeridi TAZELE ki buton geri gelsin (tıklamaya gerek kalmasın). Varsa yapıya göre canlı göster/gizle.
+    try{ var _lkBtn=document.getElementById('ed-linkleri-kopyala');
+      if(xLinkRaporMu()){ if(!_lkBtn){ if(typeof XE._panelCiz==='function') XE._panelCiz(XE._aktifGrup||'b'); } else { _lkBtn.style.display='inline-flex'; } }
+      else if(_lkBtn){ _lkBtn.style.display='none'; }
+    }catch(_){}
     // [scroll zıplamasını önle]: saklanan scroll varsa geri koy (re-render tepeye zıplamasın).
     if(_savedScroll!=null){ var _pb1=document.querySelector('#editorModal .preview-body'); if(_pb1){ try{ var _acSabit=true; try{ _acSabit=(localStorage.getItem('x_scroll_acilis_sabit')!=='0'); }catch(_e){} _pb1.scrollTop=(_acSabit && !XE.__raporKaydirildi)?0:_savedScroll; }catch(e){} } _savedScroll=null; }   // [ACILIS TEPE SABIT] kullanici kaydirmadiysa fresh-siz re-render-da da TEPEDE kalsin (poll acilis-top-u ezmesin); bayrak x_scroll_acilis_sabit=0 -> eski davranis
     // [RAPOR SCROLL HAFIZA] Rapor DEĞİŞTİYSE (farklı rapor açıldı / kapatılıp tekrar açıldı -> XE.kapat sonId'yi sıfırlar):
