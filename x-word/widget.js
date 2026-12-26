@@ -7605,7 +7605,7 @@
         try {
             xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> İçerik taranıyor… (sayfa kaydırılıyor, ölçülü hız)</div>', false, true);
             printLog('[GX Hasat] başladı @' + handle + ' mod=' + secim.mod);
-            var sonuc = await xProfilHasat(handle, secim, { maxTur: 600, bekle: 650 });   // [SONUNA KADAR] tavan 300->600: gerçek-dip dedektörü (scrollY) asıl durdurucu; bu yalnız güvenlik backstop'u
+            var sonuc = await xProfilHasat(handle, secim, { maxTur: 1200, bekle: 650 });   // [SONUNA KADAR] tavan 600->1200: ata-deseni KÜÇÜK scroll adımı (≤450px) aynı mesafe için ~2x tur gerektirir; gerçek-dip dedektörü (scrollY) + kronolojik durma asıl durdurucu, bu yalnız güvenlik backstop'u
             var urls = ['https://x.com/' + handle];   // profil kartı (profile_header) ilk
             sonuc.ogeler.forEach(function (o) { if (o.link) urls.push(o.link); });   // eski->yeni
             var tipSay = {}; sonuc.ogeler.forEach(function (o) { tipSay[o.tip] = (tipSay[o.tip] || 0) + 1; });
@@ -7965,8 +7965,12 @@
             try { document.dispatchEvent(new Event('visibilitychange')); } catch (e) {}
             try { window.dispatchEvent(new Event('focus')); } catch (e) {}
         } catch (e) {}
-        for (var tur = 0; tur < maxTur && !durduk; tur++) {
-            if (opts.iptalKontrol && opts.iptalKontrol()) { sebep = 'iptal'; break; }
+        // [ATA DESENİ — SÜREKLİ TOPLAMA] O anki TÜM article'ları DOM sırasında işler (bulunan'a ekler, _akisMs/
+        // _ardEskiOwn/durduk state'ini günceller). Hem MutationObserver (sanallaştırma arası tweet kaybı YOK) hem
+        // scroll döngüsü bunu çağırır -> ata eklenti (topluProfilYonetimi tivitGozlemci) deseni. bulunan[id] dedup
+        // çift-işlemeyi engeller; yeni tweet'ler DOM sırasında (yeni->eski) işlenir -> _akisMs/sayac tutarlı. [[otomatik-profil-raporu]]
+        function _taraTumunu() {
+            if (durduk) return;
             // [X TESTID GÖÇÜ 2026-12] cellInnerDiv / article[data-testid="tweet"] / socialContext KALKTI.
             // Çıplak <article> üzerinden yürü: her RT satırı 1 <li> içinde 2 iç-içe article (DIŞ sarmalayıcı
             // non-nested status-linki YOK -> id='' -> ELENİR; İÇ gerçek tweet sayılır -> kayıp YOK; reproduce
@@ -8052,14 +8056,25 @@
                 }
                 if (durduk) break;
             }
+        }
+        // [ATA DESENİ — MUTATIONOBSERVER] X timeline SANALLAŞTIRIR: aşağı kayınca tweet DOM'a girip hemen çıkabilir.
+        // Scroll döngüsü adımda TEK poll yaparsa aradakiler KAÇAR = asıl "eksik link" kök nedeni (ata eklentiyi iyi
+        // incelememiştik; önceki fix yalnız durma/tarihleme idi). Ata eklenti (topluProfilYonetimi tivitGozlemci) gibi
+        // HER DOM mutasyonunda tüm article'ları tara -> DOM'a giren her tweet yakalanır (sanallaşıp çıksa bile).
+        // Küçük scroll adımı (aşağıda) her tweet'in render penceresinden geçmesini garanti eder. [[otomatik-profil-raporu]]
+        var _gozlemci = null;
+        try { _gozlemci = new MutationObserver(function () { try { _taraTumunu(); } catch (e) {} }); _gozlemci.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+        for (var tur = 0; tur < maxTur && !durduk; tur++) {
+            if (opts.iptalKontrol && opts.iptalKontrol()) { sebep = 'iptal'; break; }
+            _taraTumunu();
             if (durduk) break;
-            // [DERİN SCROLL FIX — kardeş xProfilTiklaYakala ile EŞİT] X timeline VİRTUALİZE eder -> aşağı kayınca
-            // üst DOM düğümleri geri dönüştürülür, scrollHeight SABİT (hatta azalan) kalabilir -> yalnız scrollHeight'e
-            // bakan eski "h<=oncekiH -> bosTur++" daha DİPTE olmadığımız halde boş tur sayıp erken PES ediyordu
-            // (profil LİSTELEME eksik çıkıyordu). İlerleme = sayfa büyüdü VEYA gerçekten aşağı kaydık (scrollY arttı).
-            // İkisi de yoksa GERÇEK dip. Eşik 4->8 (kardeş döngüyle aynı).
+            // [ATA DESENİ — KÜÇÜK ADIM] ⚠ Eski %85 viewport (~680px) adımı tweet ATLIYORDU: atlanan tweet render
+            // penceresine hiç girmeyince observer de yakalayamaz -> eksik link. Ata eklenti 350px adımlar. Küçük adım
+            // (≤0.5 viewport, tavan 450px) her tweet'in render penceresinden geçmesini sağlar -> observer hepsini
+            // yakalar. [DERİN SCROLL / DİP DEDEKTÖRÜ] scrollHeight VİRTUALİZE'da sabit kalabilir -> ilerleme = sayfa
+            // büyüdü VEYA gerçekten aşağı kaydık (scrollY arttı); ikisi de yoksa GERÇEK dip (eşik 8).
             var _bY = window.scrollY || window.pageYOffset || 0;
-            window.scrollBy(0, Math.round(window.innerHeight * 0.85));
+            window.scrollBy(0, Math.min(Math.round(window.innerHeight * 0.5), 450));
             await sleep(opts.bekle || 650);
             var h = document.documentElement.scrollHeight;
             var _aY = window.scrollY || window.pageYOffset || 0;
@@ -8072,6 +8087,8 @@
                 if (bosTur >= (opts.bosLimit || 8)) { sebep = 'son'; break; }
             }
         }
+        _taraTumunu();   // döngü çıkışı sonrası son render edilen partiyi de yakala (observer disconnect ÖNCESİ)
+        if (_gozlemci) { try { _gozlemci.disconnect(); } catch (e) {} }
         // [EKSTRA — spoof geri al] görünürlük override'ını kaldır (prototip getter'a geri dön). Döngünün TÜM çıkış
         // yolları (break/durduk/maxTur) buraya ulaşır; döngü içinde erken return yok.
         if (_visSpoofAktif) { try { delete document.hidden; } catch (e) {} try { delete document.visibilityState; } catch (e) {} }
