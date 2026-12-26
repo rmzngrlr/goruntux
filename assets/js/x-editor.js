@@ -1458,9 +1458,11 @@ html.x-mobile #editorModal .ed-ikon-btn.js-pwa-btn{display:inline-flex;}
 #editorModal .ayar-menu .ed-ikon-btn svg{width:19px;height:19px;}
 #editorModal .ed-ikon-btn:hover:not(:disabled){background:#eef2f6;}
 #editorModal .ed-ikon-btn:disabled{opacity:.3;cursor:default;}
-/* [SADECE-LINK RAPORU] Üst şerit "Linkleri kopyala" butonu: metin+ikon (ikon-only değil), varsayılan GİZLİ (JS xLinkRaporMu ile inline-flex yapar). */
-#editorModal #ed-linkleri-kopyala{display:none;width:auto;padding:0 11px;gap:6px;font-size:12.5px;font-weight:600;color:#1DA1F2;white-space:nowrap;}
-#editorModal #ed-linkleri-kopyala:hover:not(:disabled){background:rgba(29,161,242,0.12);}
+/* [SADECE-LINK RAPORU] Biçim şeridinde (Başlıksız yanında) "Linkleri kopyala" pill: ikon+metin, accent; yalnız
+   link raporunda _panelCiz render eder (yoksa hiç basılmaz), _ciz canlı-gizler (yapı bozulunca). */
+#editorModal .ed-panel .ed-serit-linkkopya{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid rgba(29,161,242,0.45);background:rgba(29,161,242,0.08);color:#1DA1F2;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap;font-family:inherit;box-sizing:border-box;}
+#editorModal .ed-panel .ed-serit-linkkopya:hover{background:rgba(29,161,242,0.16);}
+#editorModal .ed-panel .ed-serit-linkkopya svg{flex:none;}
 /* [RAPOR ADI] Üst çubukta (galeri butonunun solunda) tek-tıkla düzenlenen rapor adı. Koyu başlıkta açık metin. */
 #editorModal .ed-rapor-adi{background:transparent;border:1px solid transparent;border-radius:8px;color:var(--text-primary,#e7edf3);font-size:14px;font-weight:600;text-align:right;padding:6px 10px;min-width:150px;max-width:300px;margin-right:8px;outline:none;transition:background .12s,border-color .12s;box-sizing:border-box;}
 #editorModal .ed-rapor-adi::placeholder{color:var(--text-secondary,#8899a6);font-weight:500;}
@@ -3040,6 +3042,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     // [SAYFA NO] Şeritten KALDIRILDI -> Paylaş popup "Word çıktı ayarları" (gizli #pn_*; yalnız Word çıktısı).
     function _grp(inner){ return inner ? ('<span class="ed-grp">'+inner+'</span>') : ''; }
     h += _gBaglam + _grp(_gYazi) + _grp(_gPar) + _grp(_gBaslik) + (key==='l' ? _grp(_gBelge) : '');   // [LINK ÜSTTE] yalnız LİNK bağlamında (bir link input'una tıklayınca key='l') göster; işlev aynı (global)
+    // [SADECE-LINK RAPORU] Yapı tek-bölüm + tüm parçalar link ise şeride (Başlıksız yanında) "Linkleri kopyala".
+    // Yalnız bu yapıda basılır (yoksa hiç gelmez); _ciz canlı-gizler (yapı bozulunca). [[profil-sadece-link-raporu]]
+    try{ if(typeof xLinkRaporMu==='function' && xLinkRaporMu()){ h += '<button type="button" id="ed-linkleri-kopyala" class="ed-serit-linkkopya" onclick="window.xLinkleriKopyala&&window.xLinkleriKopyala()" title="Rapordaki tüm linkleri kopyala — her satırda bir link, aralarında boş satır"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 9.4a2.3 2.3 0 0 0 3.3 0l1.8-1.8a2.3 2.3 0 1 0-3.3-3.3l-.5.5"/><path d="M9.4 6.6a2.3 2.3 0 0 0-3.3 0L4.3 8.4a2.3 2.3 0 1 0 3.3 3.3l.5-.5"/></svg><span>Linkleri kopyala</span></button>'; } }catch(e){}
     panel.innerHTML=h;
     var fs=panel.querySelector('select[data-t="'+ids.font+'"]'); if(fs) fs.value=hval('font',ids.font);
     if(ids.wordstyle){ var ws=panel.querySelector('select[data-t="'+ids.wordstyle+'"]'); if(ws){ var _wv=hval('word',ids.wordstyle); ws.value=WORD_GECERLI_ED[_wv]?_wv:(key==='b1'?'Heading1':'Heading2'); } }   // başlık odaklıysa efektif düzey; değilse genel
@@ -7955,7 +7960,8 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     root.innerHTML=h.join('');
     // [KÜÇÜLT BOŞSA İNAKTİF] Rapor boşken (hiç bölüm yok) − butonu disabled: küçültülecek havuz/içerik yok.
     try{ var _kcBtn=document.getElementById('ed-kucult'); if(_kcBtn){ var _edBos=!((XE.belge.birimler||[]).length); _kcBtn.disabled=_edBos; _kcBtn.title=_edBos?'Küçült — rapor boş (önce bir bölüm ekle)':'Küçült — yalnız editörü kapat, havuz açık kalır'; } }catch(_){}
-    // [SADECE-LINK RAPORU] Üst şerit "Linkleri kopyala" butonu: yalnız yapı tek-bölüm+tüm-link ise görünür (canlı).
+    // [SADECE-LINK RAPORU] Biçim şeridindeki "Linkleri kopyala" butonu (Başlıksız yanında, _panelCiz basar):
+    // yapı bozulunca (metin/görsel/ek bölüm) CANLI gizle; _panelCiz yeniden kurulunca da yapı link değilse basmaz.
     try{ var _lkBtn=document.getElementById('ed-linkleri-kopyala'); if(_lkBtn){ _lkBtn.style.display = xLinkRaporMu() ? 'inline-flex' : 'none'; } }catch(_){}
     // [scroll zıplamasını önle]: saklanan scroll varsa geri koy (re-render tepeye zıplamasın).
     if(_savedScroll!=null){ var _pb1=document.querySelector('#editorModal .preview-body'); if(_pb1){ try{ var _acSabit=true; try{ _acSabit=(localStorage.getItem('x_scroll_acilis_sabit')!=='0'); }catch(_e){} _pb1.scrollTop=(_acSabit && !XE.__raporKaydirildi)?0:_savedScroll; }catch(e){} } _savedScroll=null; }   // [ACILIS TEPE SABIT] kullanici kaydirmadiysa fresh-siz re-render-da da TEPEDE kalsin (poll acilis-top-u ezmesin); bayrak x_scroll_acilis_sabit=0 -> eski davranis
