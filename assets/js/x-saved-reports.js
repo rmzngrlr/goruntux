@@ -1,6 +1,9 @@
 
 (function(){
   var DB_NAME='goruntux_saved_reports', META='meta', DATA='data', FOLDERS='folders', VER=2;
+  // [ÖNİZLEME SÜRÜMÜ] _buildPreview mantığı değişince bump et -> eski kayıtlı önizlemeler (meta.preview) bir kez
+  // refreshPreview ile yeniden hesaplanır (bkz xRaporOnizleme). v2 = görsel çoğalma fix (birincil süpersed). [[profil-sadece-link-raporu]]
+  var PREV_VER=2;
   var _db=null, _readyPromise=null;
 
   function openDb(){
@@ -159,9 +162,22 @@
       if(it.h1_override!=null && (''+it.h1_override).trim()!==''){ lines.push({t:'h', s:(''+it.h1_override).trim().slice(0,70)}); }
       var h=(it.h2_override!=null && (''+it.h2_override).trim()!=='') ? (''+it.h2_override) : (it.title||'');
       if(h && h.trim() && lines.length<8){ lines.push({t:'h', s:h.trim().slice(0,70)}); }
-      // GÖRSEL (birincil, rapordaki sırasına göre): images[normLink] varsa küçük thumbnail
+      // [ÇOĞALMA FIX 27 Ara] Birincil (images[link]) thumb'ı, onu TEMSİL eden gorsel parça KENDİ b64'ünü taşıyorsa
+      // (= DÜZENLENMİŞ) BASMA. Yoksa bayat images[link] (orijinal) + düzenlenen parça İKİSİ birden görünür (çoğalma;
+      // ör. Facebook/eklenti görseli image_b64 BOŞ, görsel yalnız images[link]'te -> d196c79 image_b64 koşulu tutmaz).
+      // Birincil slot = image_b64'e PİNLİ parça; image_b64 yoksa İLK gorsel parça. O parçanın kendi b64'ü varsa
+      // birincil onunla (düzenlenmiş haliyle) temsil edilir -> ayrı images[link] thumb'ı basma. Word/PDF zaten
+      // parçalardan tek görsel üretir. Çoklu-görsel (parça0 b64'süz birincil + parça1 eklenen b64) etkilenmez.
+      var _primSupersed=false;
+      if(it.parcalar && it.parcalar.length){
+        var _ib=it.image_b64||'', _pinIdx=-1, _firstGor=-1;
+        for(var _z=0;_z<it.parcalar.length;_z++){ var _pz=it.parcalar[_z]; if(_pz && _pz.tur==='gorsel'){ if(_firstGor<0) _firstGor=_z; if(_ib && _pz.b64===_ib) _pinIdx=_z; } }
+        var _primPi=(_pinIdx>=0)?_pinIdx:_firstGor;
+        if(_primPi>=0 && it.parcalar[_primPi] && it.parcalar[_primPi].b64) _primSupersed=true;
+      }
+      // GÖRSEL (birincil, rapordaki sırasına göre): images[normLink] varsa küçük thumbnail (düzenlenen parça süpersed etmediyse)
       var _primThumb=null;
-      try{ var ik=nk(it.link||''); var im=images[ik]; if(im && im.dataUrl && lines.length<8){ var th=await _onizThumb(ik, im.dataUrl); if(th){ _primThumb=th; lines.push({t:'img', s:th}); } } }catch(e){}
+      try{ var ik=nk(it.link||''); var im=images[ik]; if(!_primSupersed && im && im.dataUrl && lines.length<8){ var th=await _onizThumb(ik, im.dataUrl); if(th){ _primThumb=th; lines.push({t:'img', s:th}); } } }catch(e){}
       // PARÇALAR: metin + LİNK (url) + PARÇA-İÇİ GÖRSEL (b64). Eskiden yalnız 'metin' okunuyordu -> link+parça-görsel
       // içeren manuel bölüm "Boş rapor" görünüyordu. Artık link URL'si metin satırı, parça görseli thumbnail olur
       // (birincille aynı görsel çift basılmasın diye _primThumb ile karşılaştır).
@@ -255,7 +271,7 @@
       return _uniqueSlug(_slugify(_ad||'rapor'), id).then(function(_slug){
        return _buildPreview(o).then(function(_prev){
         var meta = { id:id, name:_ad, slug:_slug, createdAt:createdAt,
-                     updatedAt:now, itemCount:_icerikSay(o), preview:_prev,
+                     updatedAt:now, itemCount:_icerikSay(o), preview:_prev, previewVer:PREV_VER,
                      locked:(existing && existing.locked) ? 1 : 0,   // [KİLİT] oto-kayıtta koru (o.locked gönderilmez)
                      folder:(o.folder!=null ? String(o.folder) : (existing ? (existing.folder||'') : '')) };   // [KLASÖR] oto-kayıtta koru (o.folder normalde gönderilmez); yeni raporda o.folder (klasör-içi oluşturma) varsa onu al
         // [PDF MOTORU veri-kaybi guard] gelen pdfs BOS ise mevcut depolanani KORU ({} ile ezme; reload yarisi/oto-kayit).
@@ -382,9 +398,9 @@
   function refreshPreview(id){
     if(!_db||!id) return Promise.resolve(null);
     return get(id).then(function(full){ if(!full) return null;
-      return _buildPreview({items:full.items||[], images:full.images||{}}).then(function(_prev){
+      return _buildPreview({items:full.items||[], images:full.images||{}, manualClusters:full.manualClusters||[]}).then(function(_prev){
         return _reqP(_tx(META,'readonly').objectStore(META).get(id)).then(function(meta){
-          if(!meta) return null; meta.preview=_prev;
+          if(!meta) return null; meta.preview=_prev; meta.previewVer=PREV_VER;   // [ÖNİZLEME SÜRÜMÜ] güncel sürümle işaretle -> bir daha yeniden hesaplanmaz
           return new Promise(function(res,rej){ try{ var tx=_tx(META,'readwrite'); tx.objectStore(META).put(meta); tx.oncomplete=function(){ res(meta); }; tx.onerror=function(){ rej(tx.error||new Error('meta yaz hata')); }; }catch(e){ rej(e); } });
         });
       });
@@ -549,7 +565,7 @@
       return _uniqueSlug(_slugify(ad||'rapor'), nid).then(function(slug){
         var items=_clone(src.items)||[];
         var meta={ id:nid, name:ad, slug:slug, createdAt:now, updatedAt:now,
-                   itemCount:_icerikSay({items:items, manualClusters:src.manualClusters}), preview:src.preview||'', locked:0, folder:fld };
+                   itemCount:_icerikSay({items:items, manualClusters:src.manualClusters}), preview:src.preview||'', previewVer:src.previewVer, locked:0, folder:fld };   // kopya: önizleme src'den aynen -> sürüm de src'nin (eskiyse yeniden hesaplanır)
         var data={ id:nid, items:items, images:_mapCopy(src.images), pdfs:_mapCopy(src.pdfs),
                    blob:src.blob||null, filename:src.filename||'',
                    editorStyle:(src.editorStyle?_clone(src.editorStyle):null), manualClusters:_clone(src.manualClusters)||[] };
@@ -569,7 +585,7 @@
     whenReady:function(){ return _readyPromise||Promise.resolve(); },
     save:saveReport, list:list, get:get, getBlob:getBlob,
     remove:remove, rename:rename, setLock:setLock, purgeExpired:purgeExpired,
-    getBySlug:getBySlug, slugify:_slugify, buildPreview:_buildPreview, refreshPreview:refreshPreview,
+    getBySlug:getBySlug, slugify:_slugify, buildPreview:_buildPreview, refreshPreview:refreshPreview, PREVIEW_VER:PREV_VER,
     duplicate:duplicateReport,   // [KOPYALA] bağımsız kopya (başka klasöre)
     setFolder:setFolder, foldersList:foldersList, folderCreate:folderCreate, folderRename:folderRename, folderRemove:folderRemove,   // [KLASÖR]
     folderSetLock:folderSetLock,   // [KİLİT] klasör kilidi

@@ -5950,15 +5950,20 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
         // get() ile hesapla + updatedAt'e göre önbellekle (blob tekrar tekrar okunmasın).
         var _xOnizlemeCache = {};
         async function xRaporOnizleme(m) {
-            // [SADECE-LINK FIX] Önbellekteki önizleme BOŞ dizi ([]) ise (eski link-only rapor "Boş rapor" kaydetmişti)
-            // kullanma -> aşağıda buildPreview ile YENİDEN hesapla (artık bare link satır olur). Dolu önizleme aynen kullanılır.
-            if (m && m.preview && m.preview.length) return m.preview;
             if (!m) return [];
+            // [ÖNİZLEME SÜRÜMÜ] Kayıtlı önizleme DOLU ve GÜNCEL sürümse aynen kullan. Boş dizi ([], eski link-only
+            // "Boş rapor") VEYA eski sürüm (ör. v<2 = görsel çoğalma fix öncesi) -> YENİDEN hesapla. refreshPreview
+            // meta.preview + previewVer'ı KALICI yazar (updatedAt'e dokunmaz) -> bir kez migrasyon, sonra anında döner.
+            var _cur = (window.XSavedReports && window.XSavedReports.PREVIEW_VER) || 0;
+            if (m.preview && m.preview.length && m.previewVer === _cur) return m.preview;
             var c = _xOnizlemeCache[m.id];
-            if (c && c.u === m.updatedAt) return c.p;
+            if (c && c.u === m.updatedAt && c.v === _cur) return c.p;
             var p = [];
-            try { var full = await window.XSavedReports.get(m.id); p = (window.XSavedReports.buildPreview ? await window.XSavedReports.buildPreview({ items: (full && full.items) || [], images: (full && full.images) || {} }) : []); } catch (e) {}
-            _xOnizlemeCache[m.id] = { u: m.updatedAt, p: p };
+            try {
+                if (window.XSavedReports.refreshPreview) { var mm = await window.XSavedReports.refreshPreview(m.id); p = (mm && mm.preview) || []; if (mm) { try { m.preview = mm.preview; m.previewVer = mm.previewVer; } catch (e) {} } }
+                else { var full = await window.XSavedReports.get(m.id); p = (window.XSavedReports.buildPreview ? await window.XSavedReports.buildPreview({ items: (full && full.items) || [], images: (full && full.images) || {}, manualClusters: (full && full.manualClusters) || [] }) : []); }
+            } catch (e) {}
+            _xOnizlemeCache[m.id] = { u: m.updatedAt, v: _cur, p: p };
             return p;
         }
         function xGalOnizlemeHtml(prev) {
