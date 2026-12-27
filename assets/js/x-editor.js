@@ -274,7 +274,9 @@
           _TIPSIRA.forEach(function (tk) { _ekleBolum(_TIPLBL[tk], _items.filter(function (o) { return o.tip === tk; })); });
           _ekleBolum(baslik, _items.filter(function (o) { return _TIPSIRA.indexOf(o.tip) < 0; }));   // bilinmeyen/boş tür -> sona hesap adlı bölüm (link kaybolmasın)
         }
-        if (!_clusters.length) _ekleBolum(baslik, _items);   // tek tür / bayrak kapalı -> eski tek-bölüm
+        if (!_clusters.length) _ekleBolum(baslik, _items);   // tek tür / bayrak kapalı -> eski tek-bölüm (h2=hesap adı)
+        // [ANA BAŞLIK] gruplamada ilk bölüme hesap adını h1 (ed-plat, BÜYÜK ana başlık) olarak ver -> tür başlıkları (Gönderiler/RT'ler) onun ALTINDA yan başlık (h2) kalır. Tek-bölümde zaten h2=hesap adı, h1 gereksiz.
+        if (_grupla && _clusters.length && _clusters[0].item) _clusters[0].item.h1_override = baslik;
         var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
         try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
         try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
@@ -2124,7 +2126,9 @@ body:not(.light-theme) #editorModal .ed-ck-img{background:#17212e;border-color:r
 #editorModal .ed-pz-wrap.acik .ed-pz-menu{display:flex;}
 #editorModal .ed-ekle-zon.ed-drop{min-height:30px;background:#eef5ff;border:2px dashed #1565c0;border-radius:8px;margin:4px 0;}
 #editorModal .ed-card-man{border-style:dashed;}
-#editorModal .ed-kltut{display:inline-block;margin:0 0 8px;font-size:11px;font-weight:600;color:#1565c0;background:#eef5ff;border:1px solid #c0c7cf;border-radius:12px;padding:3px 9px;cursor:grab;user-select:none;}
+#editorModal .ed-kltut{display:inline-block;margin:0 0 8px;font-size:11px;font-weight:600;color:#1565c0;background:#eef5ff;border:1px solid #c0c7cf;border-radius:12px;padding:3px 9px;cursor:grab;user-select:none;opacity:.3;transition:opacity .12s;}   /* [SİLİK] mouse kartın üstünde değilken silik; kart-hover/direkt-hover'da opak (ed-sira deseni) */
+#editorModal .ed-card:hover .ed-kltut{opacity:.7;}
+#editorModal .ed-kltut:hover{opacity:1;}
 #editorModal .ed-kltut:active{cursor:grabbing;}
 /* [SAĞ-TIK BİÇİM PANELİ] başlık (tüm başlık) + metin seçimi (satır-içi). */
 #ed-rt-panel{position:fixed;display:none;z-index:3200;min-width:230px;background:#fff;border:1px solid #cfd7df;border-radius:10px;padding:8px;box-shadow:0 8px 28px rgba(16,24,40,0.22);font-size:12px;color:#1f2b38;}
@@ -3189,7 +3193,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     mc.forEach(function(entry){
       var it=entry.item;
       // Manuel bölümde başlık alanı HEP görünür (boşken de düzenlenebilir); boşsa Word'e basılmaz.
-      var birim={ h1:null, h2:String(it.h2_override!=null ? it.h2_override : ''),
+      var birim={ h1:(it.h1_override!=null ? String(it.h1_override) : null), h2:String(it.h2_override!=null ? it.h2_override : ''),   // [MANUEL h1] h1_override -> ed-plat ana başlık (ör. link-raporu hesap başlığı)
                   item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };
       var pos=B.length;
       if(entry.afterUid===''){ pos=0; }
@@ -8522,7 +8526,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     // XE._manuelEkle ile AYNI enjeksiyon (ama canlı belge yerine bu B dizisi üzerinde).
     var mc=manuelStore();
     mc.forEach(function(entry){ var it=entry.item;
-      var birim={ h1:null, h2:String(it.h2_override!=null ? it.h2_override : ''), item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };
+      var birim={ h1:(it.h1_override!=null ? String(it.h1_override) : null), h2:String(it.h2_override!=null ? it.h2_override : ''), item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };   // [MANUEL h1] h1_override -> ed-plat ana başlık (ör. link-raporu hesap başlığı)
       var pos=B.length;
       if(entry.afterUid===''){ pos=0; }
       else { for(var i=0;i<B.length;i++){ if(B[i].item && B[i].item.uid===entry.afterUid){ pos=i+1; break; } } }
