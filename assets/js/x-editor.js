@@ -255,29 +255,32 @@
         if (!window.XSavedReports || typeof window.XSavedReports.save !== "function") return;
         var _h = (d.handle || '').replace(/^@+/, '');
         var _ad = (d.ad || '').trim();
-        // [SADECE-LINK BAŞLIK] "Ad (@kullanıcıadı)" (xProfilKartMeta kuralı; ad eklentiden document.title'dan, yoksa "@handle").
+        // [SADECE-LINK BAŞLIK] ANA başlık (h2_override = MAVİ .ed-h2) = "Ad (@kullanıcıadı)" (ad eklentiden document.title'dan, yoksa "@handle").
         var baslik = _ad ? (_ad + ' (@' + _h + ')') : (_h ? ('@' + _h) : 'Profil linkleri');
         var _mkId = function () { return (typeof yeniManId === 'function') ? yeniManId() : ('man' + Date.now() + 'x' + Math.floor(Math.random() * 1e6)); };
-        // [TÜR GRUPLAMA] 2+ farklı tür + bayrak açık -> tür başına AYRI bölüm (Gönderiler->RT'ler->Yorumlar), tür İÇİNDE
-        // widget sırası (eski->yeni). Tek tür / bayrak kapalı / tür yok -> eski tek-bölüm (hesap adlı). Bayrak x_profil_tipgrup='0'.
+        var _pid = function () { return (typeof yeniId === 'function') ? yeniId() : ('p' + Date.now() + 'x' + Math.floor(Math.random() * 1e6)); };
+        // [TÜR GRUPLAMA 2026-12-27] 2+ farklı tür + bayrak açık -> TEK bölüm: hesap adı MAVİ ana başlık (h2_override),
+        // tür başlıkları (Gönderiler/RT'ler/Yorumlar) TURUNCU ara başlık (parça tur:'baslik' -> .ed-abas) olarak linklerle
+        // İÇ İÇE. Sıra paylasim->rt->yorum, tür İÇİNDE widget sırası (eski->yeni). Tek tür / bayrak kapalı / tür yok ->
+        // ara başlık YOK (düz link listesi). Bayrak x_profil_tipgrup='0' -> kapalı. [[profil-sadece-link-raporu]]
         var _tipOn = true; try { _tipOn = (localStorage.getItem('x_profil_tipgrup') !== '0'); } catch (e) {}
         var _TIPLBL = { paylasim: 'Gönderiler', rt: "RT'ler", yorum: 'Yorumlar' }, _TIPSIRA = ['paylasim', 'rt', 'yorum'];
         var _tipSet = {}; _items.forEach(function (o) { if (o.tip) _tipSet[o.tip] = 1; });
         var _grupla = _tipOn && Object.keys(_tipSet).length >= 2;
-        var _clusters = [], _prevUid = '';
-        var _ekleBolum = function (label, arr) {   // afterUid ZİNCİRİ: ilk='' sonra her biri öncekinin uid'i -> manuelEkle sırayı korur (hepsi '' olsa TERS dizilir)
-          if (!arr.length) return; var _u = _mkId();
-          _clusters.push({ afterUid: _prevUid, item: { manual: true, uid: _u, link: '', h2_override: label, parcalar: arr.map(function (o) { return { tur: 'link', url: o.url }; }) } });
-          _prevUid = _u;
-        };
+        var _parcalar = [];
         if (_grupla) {
-          _TIPSIRA.forEach(function (tk) { _ekleBolum(_TIPLBL[tk], _items.filter(function (o) { return o.tip === tk; })); });
-          _ekleBolum(baslik, _items.filter(function (o) { return _TIPSIRA.indexOf(o.tip) < 0; }));   // bilinmeyen/boş tür -> sona hesap adlı bölüm (link kaybolmasın)
+          _TIPSIRA.forEach(function (tk) {
+            var _bu = _items.filter(function (o) { return o.tip === tk; });
+            if (!_bu.length) return;
+            _parcalar.push({ tur: 'baslik', id: _pid(), metin: _TIPLBL[tk] });   // TURUNCU ara başlık (ed-abas)
+            _bu.forEach(function (o) { _parcalar.push({ tur: 'link', url: o.url }); });
+          });
+          _items.filter(function (o) { return _TIPSIRA.indexOf(o.tip) < 0; }).forEach(function (o) { _parcalar.push({ tur: 'link', url: o.url }); });   // bilinmeyen/boş tür -> başlıksız sona (link kaybolmasın)
+        } else {
+          _items.forEach(function (o) { _parcalar.push({ tur: 'link', url: o.url }); });   // tek tür / bayrak kapalı -> düz link listesi (ara başlık yok)
         }
-        if (!_clusters.length) _ekleBolum(baslik, _items);   // tek tür / bayrak kapalı -> eski tek-bölüm (h2=hesap adı)
-        // [ANA BAŞLIK] gruplamada ilk bölüme hesap adını h1 (ed-plat, BÜYÜK ana başlık) olarak ver -> tür başlıkları (Gönderiler/RT'ler) onun ALTINDA yan başlık (h2) kalır. Tek-bölümde zaten h2=hesap adı, h1 gereksiz.
-        if (_grupla && _clusters.length && _clusters[0].item) _clusters[0].item.h1_override = baslik;
-        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
+        var _manItem = { manual: true, uid: _mkId(), link: '', h2_override: baslik, parcalar: _parcalar };
+        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [{ afterUid: '', item: _manItem }] };
         try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
         try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
         window.XSavedReports.save(rec).then(function (meta) {
@@ -288,21 +291,22 @@
     });
   } catch (e) {}
 
-  // [SADECE-LINK RAPORU — TOOLBAR] Yapısal CANLI kapı: rapor = HER bölümü manuel VE o bölümün TÜM parçaları 'link'
-  // ise true (en az 1 link). Üst şerit "Linkleri kopyala" butonu yalnız bu durumda görünür; kullanıcı rapora
-  // metin/görsel/havuz bölümü katınca yapı bozulur -> false -> buton anında gizlenir.
-  // [TÜR GRUPLAMA 2026-12-27] TEK-bölüm şartı KALKTI: tür-gruplu link raporu N bölüm (Gönderiler/RT'ler/Yorumlar)
-  // olabilir; hepsi tümü-link olduğu sürece link raporu sayılır. [[profil-sadece-link-raporu]]
+  // [SADECE-LINK RAPORU — TOOLBAR] Yapısal CANLI kapı: rapor = TEK manuel bölüm VE parçaları yalnız 'link' + 'baslik'
+  // (tür ara başlıkları) ise true (en az 1 link). Üst şerit "Linkleri kopyala" butonu yalnız bu durumda görünür;
+  // kullanıcı rapora metin/görsel/başka bölüm katınca yapı bozulur -> false -> buton anında gizlenir.
+  // [TÜR GRUPLAMA 2026-12-27] Tür-gruplu link raporu = TEK bölüm (hesap MAVİ ana başlık + Gönderiler/RT'ler/Yorumlar
+  // TURUNCU ara başlıkları), parçalar link+baslik karışık. [[profil-sadece-link-raporu]]
   function xLinkRaporMu() {
     try {
       var B = (XE.belge && XE.belge.birimler) || [];
-      if (!B.length) return false;
+      if (B.length !== 1) return false;
+      var it = B[0] && B[0].item; if (!it) return false;
+      var pc = it.parcalar || []; if (!pc.length) return false;
       var _linkVar = false;
-      for (var b = 0; b < B.length; b++) {
-        var it = B[b] && B[b].item; if (!it) return false;
-        var pc = it.parcalar || []; if (!pc.length) return false;
-        for (var i = 0; i < pc.length; i++) { if (!pc[i] || pc[i].tur !== 'link') return false; }
-        _linkVar = true;
+      for (var i = 0; i < pc.length; i++) {
+        if (!pc[i]) return false;
+        if (pc[i].tur === 'link') _linkVar = true;
+        else if (pc[i].tur !== 'baslik') return false;   // yalnız link + ara başlık (tür başlıkları) kabul
       }
       return _linkVar;
     } catch (e) { return false; }
@@ -3193,7 +3197,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     mc.forEach(function(entry){
       var it=entry.item;
       // Manuel bölümde başlık alanı HEP görünür (boşken de düzenlenebilir); boşsa Word'e basılmaz.
-      var birim={ h1:(it.h1_override!=null ? String(it.h1_override) : null), h2:String(it.h2_override!=null ? it.h2_override : ''),   // [MANUEL h1] h1_override -> ed-plat ana başlık (ör. link-raporu hesap başlığı)
+      var birim={ h1:null, h2:String(it.h2_override!=null ? it.h2_override : ''),
                   item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };
       var pos=B.length;
       if(entry.afterUid===''){ pos=0; }
@@ -8526,7 +8530,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     // XE._manuelEkle ile AYNI enjeksiyon (ama canlı belge yerine bu B dizisi üzerinde).
     var mc=manuelStore();
     mc.forEach(function(entry){ var it=entry.item;
-      var birim={ h1:(it.h1_override!=null ? String(it.h1_override) : null), h2:String(it.h2_override!=null ? it.h2_override : ''), item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };   // [MANUEL h1] h1_override -> ed-plat ana başlık (ör. link-raporu hesap başlığı)
+      var birim={ h1:null, h2:String(it.h2_override!=null ? it.h2_override : ''), item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };
       var pos=B.length;
       if(entry.afterUid===''){ pos=0; }
       else { for(var i=0;i<B.length;i++){ if(B[i].item && B[i].item.uid===entry.afterUid){ pos=i+1; break; } } }
