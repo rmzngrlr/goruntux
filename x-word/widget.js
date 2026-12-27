@@ -6985,6 +6985,23 @@
         } catch (e) {}
         return { left: 0, right: window.innerWidth };
     }
+    // [SS DİKEY SINIR] Odak tweet'in GÖRÜNÜR içerik alt sınırı (ekran Y): stats satırı (tarih/görüntülenme) altı.
+    // SS gibi etkileşim çubuğu (role=group) + yanıt kutusu ("Yanıtını gönder") + "İlgili" bloğu DIŞARIDA kalır.
+    // Stats satırı gizlenmediği için güvenilir; yedek=etkileşim grubu üstü. Bulamazsa null (kadraj article.bottom'a düşer).
+    function xVideoTweetAltSinir(art, artTop) {
+        try {
+            if (!art) return null;
+            var tid = (typeof xTweetId === 'function') ? (xTweetId() || '') : '';
+            var m = null;
+            if (tid) m = art.querySelector('a[href*="/status/' + tid + '/analytics"]');   // görüntülenme sayısı (stats satırı sağ ucu)
+            if (!m) { var tm = art.querySelector('time'); if (tm) m = tm.closest('a') || tm; }   // tarih/saat satırı
+            if (!m && tid) m = art.querySelector('a[href$="/status/' + tid + '"]');
+            if (m) { var mr = m.getBoundingClientRect(); if (mr.bottom > artTop + 40) return mr.bottom + 8; }   // stats altı +8 (etkileşim+yanıt kutusu HARİÇ)
+            var grp = (typeof xFooterGrup === 'function') ? xFooterGrup(art) : null;   // yedek: etkileşim grubu (role=group) ÜSTÜ
+            if (grp) { var gr = grp.getBoundingClientRect(); if (gr.height > 2 && gr.top > artTop + 40) return gr.top; }
+        } catch (e) {}
+        return null;
+    }
     // Orta blok (kırpılacak = kaydırılan liste kabı). KRİTİK: kullanıcı satırları YALNIZ reposts MODAL'ı ya da gerçek
     // /retweets SAYFASI içinden alınır (article-dışı profil linki). Tweet detayının KENAR ÇUBUĞUNDAKİ stray öneriler
     // ASLA kullanılmaz -> yoksa tüm detay sayfası (yorumlar) aşağı sürüklenir. Bulunamazsa null = abort.
@@ -7161,6 +7178,7 @@
                 var vc = document.getElementById('x-gx-video-ctrl');
                 if (vc && vc.firstChild) { var vr = vc.getBoundingClientRect(); if (vr.width > 0 && vr.bottom > T && vr.top < B && vr.right > L && vr.left < R) L = Math.min(R, vr.right + 3); }
             } catch (e) {}
+            if (kadrajEl && kadrajEl.tagName === 'ARTICLE') { try { var _alt = xVideoTweetAltSinir(kadrajEl, r.top); if (_alt && _alt > T + 10 && _alt < B) B = _alt; } catch (e) {} }   // [SS DİKEY] odak tweet: alt kırpma = stats satırı altı (etkileşim+yanıt kutusu+İlgili HARİÇ, SS gibi)
             if (B < T) B = T;
             return { sx: L * sX, sy: T * sY, sw: Math.max(1, (R - L) * sX), sh: Math.max(1, (B - T) * sY) };
         }
@@ -7231,7 +7249,8 @@
                     // crop kadrajEl=odaklı article'a bağlı -> YORUMLAR kadraja girmez. Kalan intro süresince, en az ~110px/sn.
                     try {
                         var _tsc = document.scrollingElement || document.documentElement;
-                        var _ov = kadrajEl.getBoundingClientRect().bottom - window.innerHeight;
+                        var _icAlt = null; try { if (kadrajEl.tagName === 'ARTICLE') _icAlt = xVideoTweetAltSinir(kadrajEl, kadrajEl.getBoundingClientRect().top); } catch (e) {}   // [SS DİKEY] pan içerik alt sınırına (stats) kadar -> yanıt kutusu/İlgili'ye kaydırma
+                        var _ov = (_icAlt != null ? _icAlt : kadrajEl.getBoundingClientRect().bottom) - window.innerHeight;
                         if (_ov > 6) {
                             var _panSure = Math.max(_okuma + _videoSure - _ustDur, _ov / 0.11);
                             var _bas = _tsc.scrollTop || 0;
@@ -7344,6 +7363,7 @@
             var _cl = (_col && (_col.right - _col.left) > 50) ? _col.left : r.left, _cr = (_col && (_col.right - _col.left) > 50) ? _col.right : r.right;
             var L = Math.max(0, _cl), T = Math.max(ustKlip, Math.max(0, r.top)), R = Math.min(window.innerWidth, _cr), B = Math.min(window.innerHeight, r.bottom);
             try { var vc = document.getElementById('x-gx-video-ctrl'); if (vc && vc.firstChild) { var vr = vc.getBoundingClientRect(); if (vr.width > 0 && vr.bottom > T && vr.top < B && vr.right > L && vr.left < R) L = Math.min(R, vr.right + 3); } } catch (e) {}
+            if (kadrajEl && kadrajEl.tagName === 'ARTICLE') { try { var _alt = xVideoTweetAltSinir(kadrajEl, r.top); if (_alt && _alt > T + 10 && _alt < B) B = _alt; } catch (e) {} }   // [SS DİKEY] odak tweet: alt kırpma = stats satırı altı (etkileşim+yanıt kutusu+İlgili HARİÇ, SS gibi)
             if (B < T) B = T;
             return { sx: L * sX, sy: T * sY, sw: Math.max(1, (R - L) * sX), sh: Math.max(1, (B - T) * sY) };
         }
