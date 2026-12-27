@@ -4613,15 +4613,17 @@
             for (var i = 0; i < arts.length; i++) {
                 var a = arts[i];
                 try {
-                    var kume = (typeof xTikUstKume === 'function') ? xTikUstKume(a) : null;
+                    var ta = (typeof xTweetArticle === 'function') ? xTweetArticle(a) : a;   // [REPOST NESTED] asıl tweet article (repost'ta iç <article>)
+                    var kume = (typeof xTikUstKume === 'function') ? xTikUstKume(ta) : null;
                     if (!kume) continue;
-                    var bil = _xXVidMainId(a);
+                    var bil = _xXVidMainId(ta);
                     var mainId = bil ? bil.id : '';
                     // Video LISTESI: GraphQL (data-gx-vlist, feed) VEYA syndication (resolved dizi, detay). Tek tweette >1 olabilir.
+                    // [REPOST NESTED] veri iç ya da dış article'da olabilir -> ta önce, a yedek.
                     var list = [];
-                    var attrList = a.getAttribute('data-gx-vlist');
+                    var attrList = ta.getAttribute('data-gx-vlist') || a.getAttribute('data-gx-vlist');
                     if (attrList) list = attrList.split('\n').filter(Boolean);
-                    else if (a.getAttribute('data-gx-video')) list = [a.getAttribute('data-gx-video')];
+                    else if (ta.getAttribute('data-gx-video') || a.getAttribute('data-gx-video')) list = [ta.getAttribute('data-gx-video') || a.getAttribute('data-gx-video')];
                     if (!list.length && mainId && window.__xXVidResolved && window.__xXVidResolved[mainId] && window.__xXVidResolved[mainId].length) list = window.__xXVidResolved[mainId].slice();
                     var url = list[0] || '';
                     var mevcut = kume.querySelector('.x-gx-xvid');
@@ -4659,8 +4661,8 @@
                     if (mainId) { window.__xXVidBtnCache = window.__xXVidBtnCache || {}; window.__xXVidBtnCache[mainId] = btn; }   // [TITREME FIX] node'u sakla -> React yeniden yaziminda ayni node tasinir (yeni klon yok = titreme yok)
                     // Guncel indirme verisi butonda (article React ile yenilense de buton tasir). Liste -> tek/menu.
                     btn.setAttribute('data-gx-vlist', list.join('\n'));
-                    var _u = a.getAttribute('data-gx-video-user') || (bil && bil.user) || '';
-                    var _id = a.getAttribute('data-gx-video-id') || mainId || '';
+                    var _u = ta.getAttribute('data-gx-video-user') || a.getAttribute('data-gx-video-user') || (bil && bil.user) || '';
+                    var _id = ta.getAttribute('data-gx-video-id') || a.getAttribute('data-gx-video-id') || mainId || '';
                     btn.setAttribute('data-gx-ad', (_u ? (_u + '_') : '') + (_id || 'x_video'));
                     btn.setAttribute('title', (list.length > 1) ? (list.length + ' videoyu indir') : 'Videoyu indir');
                     // KONUM: kume FLEX ise gorsel sirayi CSS 'order' belirler (DOM sirasi onemsiz) -> order:-1 =>
@@ -6528,6 +6530,17 @@
     // [X TESTID GÖÇÜ 2026-12] Tweet'in SAĞ-ÜST caret kümesi = Grok ("Bu gönderiyi açıkla") + ⋯ ("Daha fazla")
     // kabı (DIV.flex.gap-1). Dil-bağımsız tutamak: ÜST bölgedeki (top<80) `button[aria-haspopup="menu"]` (⋯)
     // -> ebeveyni = küme kabı. Tik bunun BAŞINA girer (Grok'un soluna, gap:4px aynı mesafe).
+    // [REPOST NESTED ARTICLE — Ara 2026] X artık repost'u ÇİFT <article> ile sarıyor: DIŞ=repost sarmalayıcı
+    // ("X yeniden gönderdi"), İÇ=asıl tweet (⋯ + status link + video İÇTE). Üst seviye filtre DIŞ'ı seçiyor ->
+    // closest('article')===a tutmuyor -> tik+indir kurulamıyordu. ⋯ "Daha fazla" DOĞRUDAN hangi article'daysa O
+    // = asıl tweet: repost'ta İÇ, alıntı(quote)'ta DIŞ (alıntı embed'inin ⋯'si yok), normalde kendisi. [[x-testid-kaldirma-gocu]]
+    function xTweetArticle(a) {
+        try {
+            var m = a.querySelector('button[aria-haspopup="menu"]');   // DOM-ilk menü butonu = asıl tweet sağ-üst kümesi
+            if (m) { var art = m.closest('article'); if (art && a.contains(art)) return art; }
+        } catch (e) {}
+        return a;
+    }
     function xTikUstKume(a) {
         try {
             var ar = a.getBoundingClientRect();
@@ -6586,10 +6599,11 @@
             });
             for (var i = 0; i < arts.length; i++) {
                 var a = arts[i];
+                var ta = xTweetArticle(a);   // [REPOST NESTED] asıl tweet article (repost'ta iç <article>)
                 // [X TESTID GÖÇÜ] Tutamak = SAĞ-ÜST küme (Grok "Bu gönderiyi açıkla" + ⋯ "Daha fazla"); tik onun BAŞINA.
-                var kume = xTikUstKume(a);
+                var kume = xTikUstKume(ta);
                 if (!kume) continue;
-                var bil = xTikTweetBilgi(a);
+                var bil = xTikTweetBilgi(ta);
                 if (!bil) continue;   // id yok (reklam/video-permalink'siz) -> atla
                 var id = bil.id;
                 var link = bil.link;
@@ -6622,8 +6636,8 @@
                 btn.style.color = on ? '#1d9bf0' : '';
                 if (on) btn.classList.add('x-gx-tik-on'); else btn.classList.remove('x-gx-tik-on');
                 // [TIK ÇERÇEVE] Mavi kenarlık PADDING'li SARMALAYICIYA -> kartı TAM sarar (article pad:0 -> dardı).
-                var _sar = xTikSarmal(a);
-                if (_sar !== a) a.classList.remove('x-gx-tik-sec');   // eski/yanlış konum (article) temizle
+                var _sar = xTikSarmal(ta);
+                if (_sar !== ta) ta.classList.remove('x-gx-tik-sec');   // eski/yanlış konum (article) temizle
                 if (on && cerceve) _sar.classList.add('x-gx-tik-sec'); else _sar.classList.remove('x-gx-tik-sec');
             }
         } catch (e) {}
