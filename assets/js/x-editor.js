@@ -259,28 +259,37 @@
         var baslik = _ad ? (_ad + ' (@' + _h + ')') : (_h ? ('@' + _h) : 'Profil linkleri');
         var _mkId = function () { return (typeof yeniManId === 'function') ? yeniManId() : ('man' + Date.now() + 'x' + Math.floor(Math.random() * 1e6)); };
         var _pid = function () { return (typeof yeniId === 'function') ? yeniId() : ('p' + Date.now() + 'x' + Math.floor(Math.random() * 1e6)); };
-        // [TÜR GRUPLAMA 2026-12-27] 2+ farklı tür + bayrak açık -> TEK bölüm: hesap adı MAVİ ana başlık (h2_override),
-        // tür başlıkları (Gönderiler/RT'ler/Yorumlar) TURUNCU ara başlık (parça tur:'baslik' -> .ed-abas) olarak linklerle
-        // İÇ İÇE. Sıra paylasim->rt->yorum, tür İÇİNDE widget sırası (eski->yeni). Tek tür / bayrak kapalı / tür yok ->
-        // ara başlık YOK (düz link listesi). Bayrak x_profil_tipgrup='0' -> kapalı. [[profil-sadece-link-raporu]]
+        // [TÜR GRUPLAMA 2026-12-27] 2+ farklı tür + bayrak açık -> HER TÜR AYRI BÖLÜM KARTI (kullanıcı kararı Option A):
+        // İLK kart = hesap adı MAVİ ana başlık (h2_override) + o türün TURUNCU ara başlığı (parça tur:'baslik' -> .ed-abas) + linkler;
+        // SONRAKİ kartlar = mavi başlık GİZLİ (h2_sil -> b.h2=null) + yalnız TURUNCU tür ara başlığı + linkler. Sıra
+        // paylasim->rt->yorum, tür İÇİNDE widget sırası (eski->yeni). Tek tür/bayrak kapalı/tür yok -> TEK kart, hesap
+        // MAVİ başlık + düz linkler (ara başlık yok). Her küme = ayrı .ed-card (render 7886). afterUid ZİNCİRİ sırayı
+        // korur (ilk='' sonra öncekinin uid'i; hepsi '' olsa TERS dizilir). Bayrak x_profil_tipgrup='0'. [[profil-sadece-link-raporu]]
         var _tipOn = true; try { _tipOn = (localStorage.getItem('x_profil_tipgrup') !== '0'); } catch (e) {}
         var _TIPLBL = { paylasim: 'Gönderiler', rt: "RT'ler", yorum: 'Yorumlar' }, _TIPSIRA = ['paylasim', 'rt', 'yorum'];
         var _tipSet = {}; _items.forEach(function (o) { if (o.tip) _tipSet[o.tip] = 1; });
         var _grupla = _tipOn && Object.keys(_tipSet).length >= 2;
-        var _parcalar = [];
+        var _clusters = [], _prevUid = '', _ilk = true;
+        var _linkParca = function (arr) { return arr.map(function (o) { return { tur: 'link', url: o.url }; }); };
+        var _ekleKart = function (tipLabel, arr) {
+          if (!arr.length) return;
+          var _u = _mkId(), _pr = [];
+          if (tipLabel) _pr.push({ tur: 'baslik', id: _pid(), metin: tipLabel });   // TURUNCU ara başlık (ed-abas)
+          _pr = _pr.concat(_linkParca(arr));
+          var _it = { manual: true, uid: _u, link: '', parcalar: _pr };
+          if (_ilk) { _it.h2_override = baslik; }                       // İLK kart: hesap adı MAVİ ana başlık
+          else { _it.h2_override = ''; _it.h2_sil = true; }             // sonraki kartlar: mavi başlık GİZLİ
+          _clusters.push({ afterUid: _prevUid, item: _it });
+          _prevUid = _u; _ilk = false;
+        };
         if (_grupla) {
-          _TIPSIRA.forEach(function (tk) {
-            var _bu = _items.filter(function (o) { return o.tip === tk; });
-            if (!_bu.length) return;
-            _parcalar.push({ tur: 'baslik', id: _pid(), metin: _TIPLBL[tk] });   // TURUNCU ara başlık (ed-abas)
-            _bu.forEach(function (o) { _parcalar.push({ tur: 'link', url: o.url }); });
-          });
-          _items.filter(function (o) { return _TIPSIRA.indexOf(o.tip) < 0; }).forEach(function (o) { _parcalar.push({ tur: 'link', url: o.url }); });   // bilinmeyen/boş tür -> başlıksız sona (link kaybolmasın)
-        } else {
-          _items.forEach(function (o) { _parcalar.push({ tur: 'link', url: o.url }); });   // tek tür / bayrak kapalı -> düz link listesi (ara başlık yok)
+          _TIPSIRA.forEach(function (tk) { _ekleKart(_TIPLBL[tk], _items.filter(function (o) { return o.tip === tk; })); });
+          var _bilin = _items.filter(function (o) { return _TIPSIRA.indexOf(o.tip) < 0; });   // bilinmeyen/boş tür -> link kaybolmasın
+          if (_bilin.length && _clusters.length) { var _son = _clusters[_clusters.length - 1].item; _son.parcalar = _son.parcalar.concat(_linkParca(_bilin)); }
+          else if (_bilin.length) { _ekleKart('', _bilin); }
         }
-        var _manItem = { manual: true, uid: _mkId(), link: '', h2_override: baslik, parcalar: _parcalar };
-        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [{ afterUid: '', item: _manItem }] };
+        if (!_clusters.length) _ekleKart('', _items);                   // tek tür / bayrak kapalı -> TEK kart (hesap h2 + düz linkler, ara başlık yok)
+        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
         try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
         try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
         window.XSavedReports.save(rec).then(function (meta) {
@@ -291,33 +300,39 @@
     });
   } catch (e) {}
 
-  // [SADECE-LINK RAPORU — TOOLBAR] Yapısal CANLI kapı: rapor = TEK manuel bölüm VE parçaları yalnız 'link' + 'baslik'
+  // [SADECE-LINK RAPORU — TOOLBAR] Yapısal CANLI kapı: rapor = HER bölümü manuel VE parçaları yalnız 'link' + 'baslik'
   // (tür ara başlıkları) ise true (en az 1 link). Üst şerit "Linkleri kopyala" butonu yalnız bu durumda görünür;
-  // kullanıcı rapora metin/görsel/başka bölüm katınca yapı bozulur -> false -> buton anında gizlenir.
-  // [TÜR GRUPLAMA 2026-12-27] Tür-gruplu link raporu = TEK bölüm (hesap MAVİ ana başlık + Gönderiler/RT'ler/Yorumlar
-  // TURUNCU ara başlıkları), parçalar link+baslik karışık. [[profil-sadece-link-raporu]]
+  // kullanıcı rapora metin/görsel bölümü katınca yapı bozulur -> false -> buton anında gizlenir.
+  // [TÜR GRUPLAMA 2026-12-27] Tür-gruplu link raporu = N bölüm KARTI (Gönderiler/RT'ler/Yorumlar her biri ayrı küme);
+  // her kartın parçaları link+baslik karışık. [[profil-sadece-link-raporu]]
   function xLinkRaporMu() {
     try {
       var B = (XE.belge && XE.belge.birimler) || [];
-      if (B.length !== 1) return false;
-      var it = B[0] && B[0].item; if (!it) return false;
-      var pc = it.parcalar || []; if (!pc.length) return false;
+      if (!B.length) return false;
       var _linkVar = false;
-      for (var i = 0; i < pc.length; i++) {
-        if (!pc[i]) return false;
-        if (pc[i].tur === 'link') _linkVar = true;
-        else if (pc[i].tur !== 'baslik') return false;   // yalnız link + ara başlık (tür başlıkları) kabul
+      for (var b = 0; b < B.length; b++) {
+        var it = B[b] && B[b].item; if (!it) return false;
+        var pc = it.parcalar || []; if (!pc.length) return false;
+        for (var i = 0; i < pc.length; i++) {
+          if (!pc[i]) return false;
+          if (pc[i].tur === 'link') _linkVar = true;
+          else if (pc[i].tur !== 'baslik') return false;   // yalnız link + ara başlık (tür başlıkları) kabul
+        }
       }
       return _linkVar;
     } catch (e) { return false; }
   }
   XE._linkRaporMu = xLinkRaporMu;
-  // Tek-bölüm link raporundaki TÜM linkleri panoya kopyala: her satırda 1 link, aralarında 1 BOŞ satır ('\n\n').
+  // Link raporundaki TÜM linkleri panoya kopyala: her satırda 1 link, aralarında 1 BOŞ satır ('\n\n'). N bölüm (tür
+  // kartları) üzerinden gezer; ara başlık (tur:'baslik') parçaları atlanır.
   window.xLinkleriKopyala = function () {
     try {
       if (!xLinkRaporMu()) return;
-      var pc = ((XE.belge.birimler[0] || {}).item || {}).parcalar || [], urls = [];
-      for (var i = 0; i < pc.length; i++) { if (pc[i] && pc[i].tur === 'link') { var u = (pc[i].url != null ? ('' + pc[i].url) : '').trim(); if (u) urls.push(u); } }
+      var B = (XE.belge.birimler || []), urls = [];
+      for (var bi = 0; bi < B.length; bi++) {
+        var pc = ((B[bi] || {}).item || {}).parcalar || [];
+        for (var i = 0; i < pc.length; i++) { if (pc[i] && pc[i].tur === 'link') { var u = (pc[i].url != null ? ('' + pc[i].url) : '').trim(); if (u) urls.push(u); } }
+      }
       if (!urls.length) { try { if (window.showToast) window.showToast('Kopyalanacak link yok.', 'info'); } catch (e) {} return; }
       var metin = urls.join('\n\n');
       var _ok = function () { try { if (window.showToast) window.showToast(urls.length + ' link kopyalandı.', 'success'); } catch (e) {} };
@@ -3197,7 +3212,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     mc.forEach(function(entry){
       var it=entry.item;
       // Manuel bölümde başlık alanı HEP görünür (boşken de düzenlenebilir); boşsa Word'e basılmaz.
-      var birim={ h1:null, h2:String(it.h2_override!=null ? it.h2_override : ''),
+      var birim={ h1:null, h2:(it.h2_sil ? null : String(it.h2_override!=null ? it.h2_override : '')),   // [MANUEL h2_sil] -> b.h2=null -> başlık satırı render edilmez (ör. link-raporu RT'ler/Yorumlar kartları: yalnız turuncu ara başlık)
                   item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };
       var pos=B.length;
       if(entry.afterUid===''){ pos=0; }
@@ -8530,7 +8545,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     // XE._manuelEkle ile AYNI enjeksiyon (ama canlı belge yerine bu B dizisi üzerinde).
     var mc=manuelStore();
     mc.forEach(function(entry){ var it=entry.item;
-      var birim={ h1:null, h2:String(it.h2_override!=null ? it.h2_override : ''), item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };
+      var birim={ h1:null, h2:(it.h2_sil ? null : String(it.h2_override!=null ? it.h2_override : '')), item:it, link:'', son:true, manual:true, grup:'m-'+it.uid, grupBaslik:(it.h2_override||'') };   // [MANUEL h2_sil] -> b.h2=null -> başlık satırı yok (docx/PDF yolu)
       var pos=B.length;
       if(entry.afterUid===''){ pos=0; }
       else { for(var i=0;i<B.length;i++){ if(B[i].item && B[i].item.uid===entry.afterUid){ pos=i+1; break; } } }
