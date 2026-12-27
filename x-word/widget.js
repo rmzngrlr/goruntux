@@ -7774,6 +7774,14 @@
         var odakArticle = function (tid) { return xOdakArticle(tid); };   // [ORTAK] bkz. xOdakArticle (tek kaynak)
         var targets = {}; sonuc.ogeler.forEach(function (o) { targets[o.id] = o; });
         var toplam = sonuc.ogeler.length, done = {};
+        // [PROFİL TÜR GRUPLAMA] Rapordaki türler (Paylaşım/RT/Yorum) 2+ ise her öğeye tür anahtarı
+        // (group_override='gxtip:<tip>') yazılır -> render (local-docx) bunları ayrı "yan başlık" grubuna
+        // toplar (Paylaşımlar / RT'ler / Yorumlar). Tek tür -> etiketlenmez (eski davranış: karışık, başlıksız).
+        // Sıra: grup=Paylaşım→RT→Yorum, tür İÇİNDE eski→yeni. Bayrak x_profil_tipgrup='0' -> kapalı (eski). [[otomatik-profil-raporu]]
+        var _tipFlag = true; try { _tipFlag = (localStorage.getItem('x_profil_tipgrup') !== '0'); } catch (e) {}
+        var _tipSet = {}; sonuc.ogeler.forEach(function (o) { if (o && o.tip) _tipSet[o.tip] = 1; });
+        var _tipGrupAktif = _tipFlag && Object.keys(_tipSet).length >= 2;
+        var _grpSira = { paylasim: 0, rt: 1, yorum: 2 };
         // [HEMEN YAZ] yakalama -> HEMEN addPool (biriktirme/son-patlama yok -> panel oto-kayıt yarışı azalır,
         // kayıp azalır). _sirali = eklenen {link,dateMs}; sonda TEK reorder ESKİ->YENİ. _profilKartLink = sıra başı.
         var _sirali = [], _profilKartLink = 'https://x.com/' + handle, eklendi = 0, hata = 0, duplicate = 0;
@@ -7893,9 +7901,10 @@
                             if (ss === '__TO__') { ss = ''; yakalaToKurtar(); printLog('[GX Tıkla] kart ' + secId + ' YAKALAMA ZAMAN AŞIMI'); }
                             // [HEMEN YAZ] SS alınır alınmaz rapora (havuza) yaz — biriktirme yok.
                             if (ss && ss.length > 100) {
-                                var _rr = await addPool({ title: meta.baslik, link: meta.link, image: ss, is_profile: false, group_override: meta.groupOverride });
-                                if (_rr && _rr.status === 'success') { eklendi++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); printLog('[GX Tıkla] OK ' + secId + ' tip=' + secInfo.tip + ' link=' + meta.link); }
-                                else if (_rr && _rr.status === 'duplicate') { duplicate++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs }); printLog('[GX Tıkla] ' + secId + ' zaten havuzda (duplicate) link=' + meta.link); }
+                                var _grpOv = _tipGrupAktif ? ('gxtip:' + secInfo.tip) : meta.groupOverride;   // [TÜR GRUPLAMA] 2+ tür -> tür anahtarı; değilse eski (RT=handle)
+                                var _rr = await addPool({ title: meta.baslik, link: meta.link, image: ss, is_profile: false, group_override: _grpOv });
+                                if (_rr && _rr.status === 'success') { eklendi++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs, tip: secInfo.tip }); printLog('[GX Tıkla] OK ' + secId + ' tip=' + secInfo.tip + ' link=' + meta.link); }
+                                else if (_rr && _rr.status === 'duplicate') { duplicate++; _sirali.push({ link: meta.link, dateMs: secInfo.dateMs, tip: secInfo.tip }); printLog('[GX Tıkla] ' + secId + ' zaten havuzda (duplicate) link=' + meta.link); }
                                 else { hata++; printLog('[GX Tıkla] addPool HATA ' + secId + ' st=' + (_rr && _rr.status) + ' link=' + meta.link); }
                             } else { printLog('[GX Tıkla] BOŞ/null yakalama ' + secId + ' tip=' + secInfo.tip + ' ss=' + (ss ? ss.length : 'null')); }   // [TANI] A2-null / boş çıktı -> eklenmez
                         }
@@ -7925,8 +7934,15 @@
         //    kronolojik sıraya çekilir (order_links link-tabanlı -> /api/manual/reorder). _profilKartLink = sıra başı.
         if (_sirali.length) {
             xProfilDockIlerleme(1 + eklendi + duplicate, toplamT, 'Sıralanıyor…');
-            _sirali.sort(function (a, b) { return a.dateMs - b.dateMs; });   // ESKİ -> YENİ
-            var _orderLinks = _bazLinks.concat([_profilKartLink]).concat(_sirali.map(function (x) { return x.link; }));   // mevcut(önceki) + profil kartı + yeni (eski->yeni)
+            if (_tipGrupAktif) {   // [TÜR GRUPLAMA] önce türe (Paylaşım→RT→Yorum), tür İÇİNDE eski→yeni
+                _sirali.sort(function (a, b) {
+                    var ga = (_grpSira[a.tip] != null ? _grpSira[a.tip] : 9), gb = (_grpSira[b.tip] != null ? _grpSira[b.tip] : 9);
+                    return (ga !== gb) ? (ga - gb) : (a.dateMs - b.dateMs);
+                });
+            } else {
+                _sirali.sort(function (a, b) { return a.dateMs - b.dateMs; });   // ESKİ -> YENİ
+            }
+            var _orderLinks = _bazLinks.concat([_profilKartLink]).concat(_sirali.map(function (x) { return x.link; }));   // mevcut(önceki) + profil kartı + yeni (tür-gruplu veya eski->yeni)
             try { var _ro = await reorderPool(_orderLinks); printLog('[GX Tıkla] reorder ' + (_ro && _ro.status) + ' (' + _orderLinks.length + ' link)'); } catch (e) { printLog('[GX Tıkla] reorder hata: ' + (e && e.message)); }
         }
         try { xGxButonlariGoster(); } catch (e) {}   // olası askıda-yakalama kilidini kesin aç (buton/flag geri)

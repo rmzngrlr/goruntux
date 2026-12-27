@@ -780,6 +780,11 @@
     //      gonderisi varsa yapi H2 + (gorsel+link)x3 olur; sayfa sonu grubun ortasina
     //      denk gelirse Baslik2 TEKRARLANMAZ. Word'un bugunku davranisiyla ayni.
     var birimler=[], headerIndex=0;
+    // [PROFİL TÜR GRUPLAMA] group_override='gxtip:<tip>' anahtarlı gruplar = profil taramasının tür grupları
+    // (Paylaşımlar/RT'ler/Yorumlar). Bu gruplarda hesap-adı Başlık 2'si BASTIRILIR (tür başlığı + profil kartı yeterli);
+    // ≥2 tür grubu varsa tek-platform dalında tür etiketi Başlık 1 olarak basılır. Bayrak x_profil_tipgrup='0' -> kapalı.
+    var _profTipOn=true; try{ _profTipOn=(localStorage.getItem('x_profil_tipgrup')!=='0'); }catch(e){}
+    var TIP_LABEL={ paylasim:'Paylaşımlar', rt:"RT'ler", yorum:'Yorumlar' };
     // [tekrar eden hesap başlığı]: bitişik-dizi grubu aynı hesabı birden çok run'a böldüğünde (araya
     // manuel girince) YALNIZ İLK run'ın OTOMATİK başlığı basılır; sonraki run'larda başlık BOŞ bırakılır
     // (null değil -> alan durur, kullanıcı isterse elle yazar; boşsa Word'e basılmaz). Kullanıcının elle
@@ -789,6 +794,7 @@
       var type=entry[0], val=entry[1];
       if(type==='group'){
         var group=groups[val];
+        var _isTipGrup = _profTipOn && String(val).indexOf('gxtip:')===0;   // [TÜR GRUPLAMA] tür grubu -> hesap h2'si bastırılır (tür Başlık 1 + profil kartı yeterli)
         // v3.77: PROFIL KARTI HER ZAMAN grubun EN USTUNDE (kullanici istegi). Havuz surukleme
         // sirasi ne olursa olsun profil kartlari basa alinir; geri kalanlar havuz sirasinda.
         // Kararli bolme (sort degil) -> profiller ve digerleri kendi ic sirasini korur.
@@ -841,7 +847,7 @@
         var k, _wsGrup=(String(val).indexOf('mc-ws:')===0);   // [WEBSHOT TEK-LİNK] webshot grubu: link YALNIZ SON (en alt) görselde
         for(k=0;k<ordered.length;k++){
           // h2 YALNIZCA grubun ILK gonderisinde. _suppress ise boş '' (null DEĞİL) -> alan durur, Word'e basılmaz.
-          var _h2 = opts.b_basliksiz ? null : (k===0 ? (_suppress ? '' : baslikFormatla(baslik)) : null);
+          var _h2 = opts.b_basliksiz ? null : (k===0 ? (_isTipGrup ? null : (_suppress ? '' : baslikFormatla(baslik))) : null);   // [TÜR GRUPLAMA] tür grubunda hesap h2'si yok (null)
           // [WEBSHOT TEK-LİNK] Aynı sayfanın webshot görselleri (mc-ws:) -> link tekrar etmesin: SON üye (en alt)
           // HARİÇ link gizli. __linkGizle editör parcaKur ikizi için (o item.link'ten link parçası kurar); çıktı
           // ise birim.link'i kullanır -> ikisini birden bastır. Son üye linki gösterir (kullanıcı: "hep en altta").
@@ -918,9 +924,26 @@
         }
       }
     } else {
-      // Tek platform -> Baslik 1 yok (mevcut davranis).
-      var oi2;
-      for(oi2=0; oi2<order.length; oi2++){ toplaEntry(order[oi2], null); }
+      // Tek platform -> normalde Baslik 1 yok (mevcut davranis).
+      // [PROFİL TÜR GRUPLAMA] gxtip:<tip> anahtarlı ≥2 grup varsa tür etiketini (Paylaşımlar/RT'ler/Yorumlar)
+      // Başlık 1 olarak bas (her tür grubunun İLK öğesinde bir kez). 1 tür grubu -> başlıksız (eski gibi).
+      var oi2, _tipDistinct=0, _tipSeen0={};
+      if(_profTipOn){
+        for(oi2=0; oi2<order.length; oi2++){
+          if(order[oi2][0]==='group' && String(order[oi2][1]).indexOf('gxtip:')===0){
+            var _tk0=String(order[oi2][1]).slice(6); if(!_tipSeen0[_tk0]){ _tipSeen0[_tk0]=true; _tipDistinct++; }
+          }
+        }
+      }
+      var _tipH1=(_profTipOn && _tipDistinct>=2), _tipH1Done={};
+      for(oi2=0; oi2<order.length; oi2++){
+        var _e2=order[oi2], _h1t=null;
+        if(_tipH1 && _e2[0]==='group' && String(_e2[1]).indexOf('gxtip:')===0){
+          var _tk2=String(_e2[1]).slice(6);
+          if(!_tipH1Done[_tk2]){ _h1t=TIP_LABEL[_tk2]||_tk2; _tipH1Done[_tk2]=true; }
+        }
+        toplaEntry(_e2, _h1t);
+      }
     }
 
     // #2 (doküman-oluşturucu): editör, GÖRÜNÜMÜNÜ (manuel bloklar + küme taşımalar dahil) birebir
