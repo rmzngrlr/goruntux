@@ -7059,10 +7059,16 @@
     function xVideoTweetMetinUz(art) {
         try {
             if (!art) return 40;
-            var tx = art.querySelector('[data-testid="tweetText"]');
-            if (tx) return (tx.textContent || '').trim().length;
-            var t = (art.textContent || '').trim();
-            return Math.min(400, Math.max(20, t.length));
+            // [TESTID GÖÇÜ] data-testid="tweetText" KALKTI (Ara 2026). Eskiden null -> art.textContent'e düşüp
+            // TÜM article metnini (yazar + @handle + "tarih · N Görüntülenme" + görsel alt-metin) sayıyordu ->
+            // kısa tweet ~220 krktr sanılıp intro 10sn'ye şişiyordu. Gerçek tweet metni = lang'li metin div'i
+            // (erişilebilirlik için; testid'den bağımsız, uzun süredir var). [[x-testid-kaldirma-gocu]]
+            var tx = art.querySelector('[data-testid="tweetText"]') || art.querySelector('div[lang]');   // eski testid (edited'te dönebilir) -> lang'li metin div'i (ODAK tweet metni; alıntı varsa ilki ana tweet)
+            if (tx) { var n = (tx.textContent || '').trim().length; if (n > 0) return Math.min(400, Math.max(20, n)); }
+            // Yedek: lang yoksa EN UZUN dir="auto" metin bloğu (tweet metni genelde en uzun blok; yazar/tarih kısa).
+            var best = 0; try { var ds = art.querySelectorAll('div[dir="auto"]'); for (var i = 0; i < ds.length; i++) { var L = (ds[i].textContent || '').trim().length; if (L > best) best = L; } } catch (e) {}
+            if (best > 0) return Math.min(400, Math.max(20, best));
+            return 60;   // hiçbiri bulunamadı -> ÖLÇÜLÜ sabit (tüm article metni DEĞİL; ~5sn tabanı civarı)
         } catch (e) { return 40; }
     }
     function xVideoAnaTweet() {
