@@ -6985,25 +6985,6 @@
         } catch (e) {}
         return { left: 0, right: window.innerWidth };
     }
-    // [GEÇİCİ TANILAMA] Kayıt anındaki gerçek kadraj/sütun/kontrol-kutusu/içerik-taşması ölçümü (window.__gxvid + console).
-    function xVideoTani(kadrajEl, cL, cR) {
-        try {
-            var rec = { iW: window.innerWidth, iH: window.innerHeight, path: String(location.pathname).slice(-46), sutun: { l: Math.round(cL), r: Math.round(cR), w: Math.round(cR - cL) } };
-            if (kadrajEl) {
-                var r = kadrajEl.getBoundingClientRect();
-                var L = Math.max(0, r.left), R = Math.min(window.innerWidth, r.right);
-                rec.kadraj = { tag: kadrajEl.tagName, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) };
-                var vc = document.getElementById('x-gx-video-ctrl'), Ladj = L;
-                if (vc) { var vr = vc.getBoundingClientRect(); rec.vctrl = { l: Math.round(vr.left), r: Math.round(vr.right), w: Math.round(vr.width), cocuk: !!vc.firstChild }; if (vc.firstChild && vr.width > 0 && vr.right > L && vr.left < R) Ladj = Math.min(R, vr.right + 3); } else rec.vctrl = null;
-                rec.crop = { L: Math.round(Ladj), R: Math.round(R), w: Math.round(R - Ladj), solItildi: Ladj > L + 1 };
-                var maxR = r.right, minL = r.left;
-                try { kadrajEl.querySelectorAll('*').forEach(function (ch) { var cr = ch.getBoundingClientRect(); if (cr.width > 2 && cr.height > 2 && cr.right <= window.innerWidth && cr.right > maxR) maxR = cr.right; if (cr.width > 2 && cr.height > 2 && cr.left >= 0 && cr.left < minL) minL = cr.left; }); } catch (e) {}
-                rec.icerik = { enSol: Math.round(minL), enSag: Math.round(maxR), sagTasma: Math.round(maxR - r.right), solTasma: Math.round(r.left - minL) };
-            } else rec.kadraj = null;
-            (window.__gxvid = window.__gxvid || []).push(rec);
-            try { console.log('[GXVID]', JSON.stringify(rec)); } catch (e) {}
-        } catch (e) {}
-    }
     // Orta blok (kırpılacak = kaydırılan liste kabı). KRİTİK: kullanıcı satırları YALNIZ reposts MODAL'ı ya da gerçek
     // /retweets SAYFASI içinden alınır (article-dışı profil linki). Tweet detayının KENAR ÇUBUĞUNDAKİ stray öneriler
     // ASLA kullanılmaz -> yoksa tüm detay sayfası (yorumlar) aşağı sürüklenir. Bulunamazsa null = abort.
@@ -7170,7 +7151,9 @@
             var r = kadrajEl ? kadrajEl.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
             var vw = vid.videoWidth || window.innerWidth, vh = vid.videoHeight || window.innerHeight;
             var sX = vw / Math.max(1, window.innerWidth), sY = vh / Math.max(1, window.innerHeight);
-            var L = Math.max(0, r.left), T = Math.max(ustKlip, Math.max(0, r.top)), R = Math.min(window.innerWidth, r.right), B = Math.min(window.innerHeight, r.bottom);
+            var _col = null; try { _col = xVideoIcerikSutun(); } catch (e) {}   // [SINIR FIX] YATAY=içerik sütunu (ARTICLE kutusu içeriğinden ~16px inset -> avatar/sağ içerik kadraj DIŞINDA kalıyordu; sütun içeriği KAPSAR). DİKEY=kadrajEl (tweet/liste boyu).
+            var _cl = (_col && (_col.right - _col.left) > 50) ? _col.left : r.left, _cr = (_col && (_col.right - _col.left) > 50) ? _col.right : r.right;
+            var L = Math.max(0, _cl), T = Math.max(ustKlip, Math.max(0, r.top)), R = Math.min(window.innerWidth, _cr), B = Math.min(window.innerHeight, r.bottom);
             // [TOOLKIT HARİÇ] kayıt kontrol kutusu (#x-gx-video-ctrl) normalde kadrajın solunda (nav altı) kalır;
             // dar düzende kadraja girerse videoda görünür -> dikey örtüşüyorsa sol kenarı kontrolün sağına çek
             // (sadece soldaki boşluk+kontrol kırpılır; liste avatarları sağda korunur).
@@ -7188,7 +7171,6 @@
             var sw = Math.max(1, (R - L) * sX), sh = Math.max(1, window.innerHeight * sY);
             var maxW = 820, k = Math.min(1, maxW / sw);
             cnv.width = Math.max(2, Math.round(sw * k)); cnv.height = Math.max(2, Math.round(sh * k));
-            try { xVideoTani(kadrajEl, L, R); } catch (e) {}
         }
         // [GENİŞLEME FIX] Kayıt BAŞLAMADAN önce her şeyi oturt: uzun metni aç, ana tweeti çerçevele, üst barları +
         // ETKİLEŞİM çubuğunu (beğeni/yorum) gizle, Chrome paylaşım çubuğu + bar-gizleme reflow'u otursun diye bekle
@@ -7358,7 +7340,9 @@
             var r = kadrajEl ? kadrajEl.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
             var vw = vid.videoWidth || window.innerWidth, vh = vid.videoHeight || window.innerHeight;
             var sX = vw / Math.max(1, window.innerWidth), sY = vh / Math.max(1, window.innerHeight);
-            var L = Math.max(0, r.left), T = Math.max(ustKlip, Math.max(0, r.top)), R = Math.min(window.innerWidth, r.right), B = Math.min(window.innerHeight, r.bottom);
+            var _col = null; try { _col = xVideoIcerikSutun(); } catch (e) {}   // [SINIR FIX] YATAY=içerik sütunu (ARTICLE kutusu içeriğinden ~16px inset -> avatar/sağ içerik kadraj DIŞINDA kalıyordu; sütun içeriği KAPSAR). DİKEY=kadrajEl (tweet/liste boyu).
+            var _cl = (_col && (_col.right - _col.left) > 50) ? _col.left : r.left, _cr = (_col && (_col.right - _col.left) > 50) ? _col.right : r.right;
+            var L = Math.max(0, _cl), T = Math.max(ustKlip, Math.max(0, r.top)), R = Math.min(window.innerWidth, _cr), B = Math.min(window.innerHeight, r.bottom);
             try { var vc = document.getElementById('x-gx-video-ctrl'); if (vc && vc.firstChild) { var vr = vc.getBoundingClientRect(); if (vr.width > 0 && vr.bottom > T && vr.top < B && vr.right > L && vr.left < R) L = Math.min(R, vr.right + 3); } } catch (e) {}
             if (B < T) B = T;
             return { sx: L * sX, sy: T * sY, sw: Math.max(1, (R - L) * sX), sh: Math.max(1, (B - T) * sY) };
@@ -7370,7 +7354,6 @@
             var sw = Math.max(1, (R - L) * sX), sh = Math.max(1, window.innerHeight * sY);
             var maxW = 820, k = Math.min(1, maxW / sw);
             cnv.width = Math.max(2, Math.round(sw * k)); cnv.height = Math.max(2, Math.round(sh * k));
-            try { xVideoTani(kadrajEl, L, R); } catch (e) {}
         }
         canvasBoyutla();
         var raf = 0, calisiyor = true, _dondur = false;   // _dondur: FAZ geçişinde canlı akışı ÇİZME (beyaz flaş fix) -> canvas son kareyi donmuş tutar

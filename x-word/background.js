@@ -883,7 +883,7 @@ function flushPendingVideoX() {
       if (_vxFlushAktif) return;   // get async -> iki flush buraya düşmesin (ilk true yapar, ikinci döner)
       _vxFlushAktif = true;
       let kalan = [], bekleyen = q.length;
-      const bitir = () => { _vxFlushAktif = false; chrome.storage.local.set({ pending_videox: kalan }); };
+      const bitir = () => { chrome.storage.local.set({ pending_videox: kalan }, () => { _vxFlushAktif = false; }); };   // [YARIŞ FIX] kilidi pending TEMİZLENDİKTEN sonra bırak -> sonraki flush (register/retry) bayat pending'i okuyup TEKRAR teslim etmesin
       q.forEach(item => {
         try {
           chrome.tabs.sendMessage(vtid, { action: "localVideoX", dataUrl: item.dataUrl, name: item.name, ts: item.ts, splitler: (item.splitler || []), hizlar: (item.hizlar || []) }, () => {

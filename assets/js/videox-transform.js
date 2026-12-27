@@ -239,9 +239,11 @@
   }
   // [RT HIZLI KAYIT] Yeni gelen video 1× OLMAYAN kesit hızları taşıyorsa (hızlı kaydedilmiş) -> arka planda OTOMATİK
   // normale çevir: süreyi oku, planı kur, plan gerçekten yavaşlatma içeriyorsa vxBgRender çağır (bitince ham kaynağı sil).
+  var _vxOtoYapildi = (window.__vxOtoYapildi = window.__vxOtoYapildi || {});
   function vxOtoRenderDene(v){
     try{
       if(!v || !Array.isArray(v.hizlar) || !v.hizlar.some(function(h){ return +h && +h!==1; })) return;   // hepsi 1× -> render yok
+      if(v.id){ if(_vxOtoYapildi[v.id]) return; _vxOtoYapildi[v.id]=1; }   // [ÇİFT-TESLİM FIX] aynı id iki kez oto-render edilmesin (çift-teslim slip olsa bile 2. render YOK)
       var tmp=document.createElement("video"); tmp.muted=true; tmp.preload="metadata"; tmp.src=v.dataUrl; var done=false;
       function go(){ if(done) return; done=true; var dur=tmp.duration; try{ tmp.removeAttribute("src"); tmp.load(); }catch(e){}
         if(!isFinite(dur)||dur<=0.3) return;   // süre okunamadı -> ham kalsın
@@ -615,7 +617,7 @@
   window.addEventListener("message", function(ev){
     if(ev.source!==window) return; var d=ev.data; if(!d || d.type!=="GX_LOCAL_VIDEOX" || !d.dataUrl) return;
     var size=0; try{ var ci=d.dataUrl.indexOf(","); size=Math.round((d.dataUrl.length-(ci+1))*0.75); }catch(e){}
-    var _vid={ id:"vx_"+(d.ts||Date.now())+"_"+Math.random().toString(36).slice(2,8), dataUrl:d.dataUrl, name:d.name||"video", ts:d.ts||Date.now(), size:size, splitler:(Array.isArray(d.splitler)?d.splitler:[]), hizlar:(Array.isArray(d.hizlar)?d.hizlar:[]) };
+    var _vid={ id:"vx_"+(d.ts||Date.now()), dataUrl:d.dataUrl, name:d.name||"video", ts:d.ts||Date.now(), size:size, splitler:(Array.isArray(d.splitler)?d.splitler:[]), hizlar:(Array.isArray(d.hizlar)?d.hizlar:[]) };   // [ÇİFT-TESLİM FIX] id=teslim ts'inden DETERMİNİSTİK (random ek YOK) -> aynı item iki kez gelirse put ÜZERİNE yazar (2 kayıt olmaz)
     // Ham videoyu ÖNCE sakla (kayıt asla kaybolmaz), sonra RT hızlı kayıt ise OTOMATİK normale çevir (bitince ham silinir).
     put(_vid).then(function(){ renderVideolar(); try{ vxOtoRenderDene(_vid); }catch(e){} });
   });
