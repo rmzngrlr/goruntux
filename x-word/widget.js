@@ -6833,8 +6833,9 @@
         try {
             var art = (typeof xGxOdakliArticle === 'function') ? xGxOdakliArticle() : null;
             if (!art) return gizli;
-            var k = art.querySelector('[data-testid="reply"], [data-testid="like"], [data-testid="unlike"], [data-testid="retweet"], [data-testid="unretweet"]');
-            var ab = k && (k.closest('[role="group"]') || (k.parentElement && k.parentElement.parentElement));
+            // [X TESTID GÖÇÜ] reply/like/retweet testid'leri KALKTI; role="group" göçte SAĞ KALDI -> xFooterGrup (en alttaki grup=etkileşim çubuğu).
+            var ab = (typeof xFooterGrup === 'function') ? xFooterGrup(art) : null;
+            if (!ab) { var k = art.querySelector('[data-testid="reply"], [data-testid="like"], [data-testid="unlike"], [data-testid="retweet"], [data-testid="unretweet"]'); ab = k && (k.closest('[role="group"]') || (k.parentElement && k.parentElement.parentElement)); }
             if (ab && art.contains(ab)) { gizli.push({ el: ab, d: ab.style.display }); ab.style.setProperty('display', 'none', 'important'); }
         } catch (e) {}
         return gizli;
@@ -6869,11 +6870,15 @@
                 var tx = (sp[i].textContent || '').trim().toLowerCase();
                 if (tx === 'alakalı' || tx === 'alıntıları görüntüle' || tx === 'alıntıları gör' || tx === 'en son') gizle(sp[i]);
             }
-            // "Alakalı kişiler" (Relevant people) UserCell modülü de (modal dışı)
-            var cells = art.parentElement ? art.parentElement.querySelectorAll('[data-testid="UserCell"]') : [];
-            for (var j = 0; j < cells.length; j++) {
-                if (cells[j].closest('[aria-modal="true"]')) continue;
-                var blok = (cells[j].closest && cells[j].closest('[data-testid="cellInnerDiv"]')) || cells[j].parentElement;
+            // "Alakalı kişiler" (Relevant people) modülü: UserCell/cellInnerDiv testid KALKTI -> profil-linkli (article-dışı,
+            // modal-dışı) <li> satırlarını gizle. En fazla ~60 taranır; yol guard'ı (üstte) listede DOKUNMAYI engeller.
+            var hRe = /^\/[A-Za-z0-9_]{1,15}$/;
+            var cells = art.parentElement ? art.parentElement.querySelectorAll('li') : [];
+            for (var j = 0; j < cells.length && j < 60; j++) {
+                var _ua = cells[j].querySelector('a[href]'); var _uh = _ua ? (_ua.getAttribute('href') || '') : '';
+                if (!hRe.test(_uh)) continue;
+                if (cells[j].closest('article') || cells[j].closest('[aria-modal="true"], [role="dialog"]')) continue;
+                var blok = cells[j];
                 if (blok && blok.style.display !== 'none') { gizli.push({ el: blok, d: blok.style.display }); blok.style.setProperty('display', 'none', 'important'); }
             }
         } catch (e) {}
@@ -6935,8 +6940,9 @@
     function xVideoSayfaMi() {
         try {
             if (!xVideoHostX()) return false;
-            if (/\/status\/\d+\/(retweets|likes|quotes)/i.test(location.pathname)) return true;
-            return !!document.querySelector('[aria-modal="true"] [data-testid="UserCell"]');
+            if (/\/status\/\d+\/(retweets|reposts|likes|quotes)/i.test(location.pathname)) return true;   // [+reposts] tam sayfa liste
+            var modal = document.querySelector('[aria-modal="true"], [role="dialog"]');
+            return !!(modal && xVideoKullaniciLinki(modal));   // modal içi kullanıcı listesi
         } catch (e) { return false; }
     }
     // Bir UserCell'in verilen sınır içindeki KAYDIRILABİLİR atasını bul (yoksa null).
@@ -6948,30 +6954,55 @@
         }
         return kap;
     }
-    // Orta blok (kırpılacak = kaydırılan liste kabı). KRİTİK: UserCell YALNIZ reposts MODAL'ı ya da gerçek
-    // /retweets SAYFASI içinden alınır. Tweet detay sayfasının KENAR ÇUBUĞUNDAKİ stray UserCell ("İlgili
-    // kişiler"/"Takip önerileri") ASLA kullanılmaz -> yoksa tüm detay sayfası (yorumlar) aşağı sürüklenir. Bulunamazsa null = abort.
+    // [X TESTID GÖÇÜ 2026-12 — VideoX] data-testid="UserCell"/"primaryColumn"/"tweetText" KALKTI + reposts artık
+    // MODAL değil TAM SAYFA (aria-modal=0). Canlı ölçüm (/retweets): kullanıcı satırları <ul><li><a href="/handle">;
+    // iç overflow kabı YOK -> SAYFA (window) kaydırılır. Aşağıdaki testid'siz yardımcılar bunu çözer. [[x-testid-kaldirma-gocu]]
+    function xVideoKullaniciLinki(scope) {   // scope içinde ilk "kullanıcı satırı" profil linki (article-dışı), yoksa null
+        try {
+            if (!scope) return null;
+            var hRe = /^\/[A-Za-z0-9_]{1,15}$/, as = scope.querySelectorAll('a[href]');
+            for (var i = 0; i < as.length; i++) { var h = as[i].getAttribute('href') || ''; if (hRe.test(h) && !as[i].closest('article')) return as[i]; }
+        } catch (e) {}
+        return null;
+    }
+    function xVideoSutunEl(bas) {   // bas'tan yukarı: sütun-benzeri (320–720px) EN DIŞ ata (sol nav + sağ sidebar'ı içeren main'e TAŞMAZ)
+        try { var el = bas, col = bas; for (var d = 0; d < 12 && el && el !== document.body; d++) { var w = el.getBoundingClientRect().width; if (w >= 320 && w <= 720) col = el; el = el.parentElement; } return col; } catch (e) { return bas; }
+    }
+    function xVideoIcerikSutun() {   // içerik sütunu {left,right} (sol nav + sağ sidebar hariç); testid'siz. canvasBoyutla kullanır.
+        try {
+            if (/\/status\/\d+\/(retweets|reposts|likes|quotes)/i.test(location.pathname)) {   // liste sayfası: kullanıcı satırı sütunu
+                var lnk = xVideoKullaniciLinki(document.querySelector('[aria-modal="true"],[role="dialog"]') || document.querySelector('main') || document.body);
+                if (lnk) { var sut = xVideoSutunEl(lnk.closest('li') || lnk); var r = sut.getBoundingClientRect(); if (r.width > 200) return { left: r.left, right: r.right }; }
+            }
+            var art = (typeof xGxOdakliArticle === 'function') ? xGxOdakliArticle() : null;   // detay intro: odaklı article sütunu
+            if (art) { var ra = art.getBoundingClientRect(); if (ra.width > 200) return { left: ra.left, right: ra.right }; }
+            var col = (typeof xPrimaryCol === 'function') ? xPrimaryCol() : null;   // yedek: göçmüş primaryColumn bulucu / main
+            if (col) { var rc = col.getBoundingClientRect(); if (rc.width > 200) return { left: rc.left, right: rc.right }; }
+        } catch (e) {}
+        return { left: 0, right: window.innerWidth };
+    }
+    // Orta blok (kırpılacak = kaydırılan liste kabı). KRİTİK: kullanıcı satırları YALNIZ reposts MODAL'ı ya da gerçek
+    // /retweets SAYFASI içinden alınır (article-dışı profil linki). Tweet detayının KENAR ÇUBUĞUNDAKİ stray öneriler
+    // ASLA kullanılmaz -> yoksa tüm detay sayfası (yorumlar) aşağı sürüklenir. Bulunamazsa null = abort.
     function xVideoListeBul() {
         try {
-            // 1) Reposts MODAL'ı (en yaygın): modal içi kaydırma kabı.
-            var modal = document.querySelector('[aria-modal="true"]');
+            // 1) Reposts MODAL/dialog'u (eski akış ya da inline aç): modal içi kaydırma kabı.
+            var modal = document.querySelector('[aria-modal="true"], [role="dialog"]');
             if (modal) {
-                var mcell = modal.querySelector('[data-testid="UserCell"]');
-                if (mcell) {
-                    var kap = xVideoKaydirKap(mcell, modal);
+                var ml = xVideoKullaniciLinki(modal);
+                if (ml) {
+                    var kap = xVideoKaydirKap(ml, modal);
                     if (!kap) { try { if (modal.scrollHeight > modal.clientHeight + 6) kap = modal; } catch (e) {} }
                     if (kap) return { kadraj: kap, scroll: kap };
                 }
             }
-            // 2) Tam /retweets SAYFASI (modal yok ama URL /retweets + primaryColumn'da UserCell): sayfa=liste, yorum YOK.
+            // 2) TAM /retweets|/reposts SAYFASI (ölçülen güncel durum): <ul><li> kullanıcı satırları, SAYFA (window) kaydırma.
             if (/\/status\/\d+\/(retweets|reposts)/i.test(location.pathname)) {
-                var col = document.querySelector('[data-testid="primaryColumn"]');
-                var pcell = col && col.querySelector('[data-testid="UserCell"]');
-                if (pcell) {
-                    var kap2 = xVideoKaydirKap(pcell, col);
-                    // kadraj = primaryColumn (tüm sütun) -> "Gönderi etkinliği" başlığı + "Yeniden gönderiler/Alıntılar"
-                    // tabları KADRAJDA kalır (kullanıcı istedi); scroll iç kap ya da sayfa.
-                    return { kadraj: col, scroll: (kap2 || document.scrollingElement || document.documentElement) };
+                var pl = xVideoKullaniciLinki(document.querySelector('main') || document.body);
+                if (pl) {
+                    var sut = xVideoSutunEl(pl.closest('li') || pl);   // kadraj = içerik sütunu ("Gönderi etkinliği" başlığı + tablar + liste DAHİL)
+                    var ickap = xVideoKaydirKap(pl, sut);              // iç overflow kabı varsa (ölçümde YOK -> window)
+                    return { kadraj: sut, scroll: (ickap || document.scrollingElement || document.documentElement) };
                 }
             }
             return null;   // ne modal ne /retweets sayfası -> abort (SAYFA kaydırılmaz)
@@ -6989,19 +7020,24 @@
     // Odaklı (ana) tweet = TEK-SS aracının yakaladığı AYNI article (xGxOdakliArticle: URL /status/<id> ile
     // kendi permalink zaman-damgası eşleşen article). Böylece intro kadrajı = SS SINIRI = yalnız odaklı tweet;
     // YORUMLAR ayrı article'larda kaldığından video kadrajına ASLA giremez (olc() kadrajEl sınırına kırpar).
+    // [X TESTID GÖÇÜ] tweetText testid KALKTI -> metin uzunluğu (intro süresi için): tweetText varsa onu, yoksa
+    // article metninin kaba uzunluğunu (üst-sınırlı) döndür. Yalnız intro süresini etkiler -> kritik değil.
+    function xVideoTweetMetinUz(art) {
+        try {
+            if (!art) return 40;
+            var tx = art.querySelector('[data-testid="tweetText"]');
+            if (tx) return (tx.textContent || '').trim().length;
+            var t = (art.textContent || '').trim();
+            return Math.min(400, Math.max(20, t.length));
+        } catch (e) { return 40; }
+    }
     function xVideoAnaTweet() {
         try {
             var odak = (typeof xGxOdakliArticle === 'function') ? xGxOdakliArticle() : null;
-            if (odak) { var tx0 = odak.querySelector('[data-testid="tweetText"]'); return { el: odak, len: tx0 ? ((tx0.textContent || '').trim().length) : 40 }; }
-            // yedek (xGxOdakliArticle yoksa): time bir <a> İÇİNDE DEĞİL (yanıtlar elenir).
-            var arts = document.querySelectorAll('article[data-testid="tweet"]');
-            for (var i = 0; i < arts.length; i++) {
-                var t = arts[i].querySelector('time');
-                if (t && t.closest && !t.closest('a')) {
-                    var tx = arts[i].querySelector('[data-testid="tweetText"]');
-                    return { el: arts[i], len: tx ? ((tx.textContent || '').trim().length) : 40 };
-                }
-            }
+            if (odak) return { el: odak, len: xVideoTweetMetinUz(odak) };
+            // [X TESTID GÖÇÜ] yedek: article[data-testid="tweet"]+<time> KALKTI -> göçmüş xOdakArticle (ilk non-nested status-linkli article).
+            var alt = (typeof xOdakArticle === 'function') ? xOdakArticle('') : null;
+            if (alt) return { el: alt, len: xVideoTweetMetinUz(alt) };
         } catch (e) {}
         return null;
     }
@@ -7029,8 +7065,9 @@
     function xVideoRepostAc(cb) {
         function _acikMi() {
             try {
-                if (document.querySelector('[aria-modal="true"] [data-testid="UserCell"]')) return true;
-                if (/\/status\/\d+\/(retweets|reposts)/i.test(location.pathname) && document.querySelector('[data-testid="primaryColumn"] [data-testid="UserCell"]')) return true;
+                var modal = document.querySelector('[aria-modal="true"], [role="dialog"]');
+                if (modal && xVideoKullaniciLinki(modal)) return true;   // modal/dialog içi liste
+                if (/\/status\/\d+\/(retweets|reposts)/i.test(location.pathname) && xVideoKullaniciLinki(document.querySelector('main') || document.body)) return true;   // tam sayfa liste
             } catch (e) {}
             return false;
         }
@@ -7124,7 +7161,7 @@
         function canvasBoyutla() {   // [SABİT BOYUT] canvas DAİMA "RT liste boyutu" (içerik sütunu × görünür yükseklik); faz değişse de SABİT kalır -> video hep aynı ölçü. Küçük tweet introsunda kalan alan beyaz (ciz contain+beyaz).
             var vw = vid.videoWidth || window.innerWidth, vh = vid.videoHeight || window.innerHeight;
             var sX = vw / Math.max(1, window.innerWidth), sY = vh / Math.max(1, window.innerHeight);
-            var L = 0, R = window.innerWidth; try { var _col = document.querySelector('[data-testid="primaryColumn"]'); if (_col) { var _cr = _col.getBoundingClientRect(); L = Math.max(0, _cr.left); R = Math.min(window.innerWidth, _cr.right); } } catch (e) {}
+            var L = 0, R = window.innerWidth; try { var _s = xVideoIcerikSutun(); L = Math.max(0, _s.left); R = Math.min(window.innerWidth, _s.right); if (R - L < 50) { L = 0; R = window.innerWidth; } } catch (e) {}
             var sw = Math.max(1, (R - L) * sX), sh = Math.max(1, window.innerHeight * sY);
             var maxW = 820, k = Math.min(1, maxW / sw);
             cnv.width = Math.max(2, Math.round(sw * k)); cnv.height = Math.max(2, Math.round(sh * k));
@@ -7305,7 +7342,7 @@
         function canvasBoyutla() {   // [SABİT BOYUT] canvas DAİMA "RT liste boyutu" (içerik sütunu × görünür yükseklik) -> faz/tweet değişse de SABİT; küçük tweet kalanı beyaz (ciz contain+beyaz).
             var vw = vid.videoWidth || window.innerWidth, vh = vid.videoHeight || window.innerHeight;
             var sX = vw / Math.max(1, window.innerWidth), sY = vh / Math.max(1, window.innerHeight);
-            var L = 0, R = window.innerWidth; try { var _col = document.querySelector('[data-testid="primaryColumn"]'); if (_col) { var _cr = _col.getBoundingClientRect(); L = Math.max(0, _cr.left); R = Math.min(window.innerWidth, _cr.right); } } catch (e) {}
+            var L = 0, R = window.innerWidth; try { var _s = xVideoIcerikSutun(); L = Math.max(0, _s.left); R = Math.min(window.innerWidth, _s.right); if (R - L < 50) { L = 0; R = window.innerWidth; } } catch (e) {}
             var sw = Math.max(1, (R - L) * sX), sh = Math.max(1, window.innerHeight * sY);
             var maxW = 820, k = Math.min(1, maxW / sw);
             cnv.width = Math.max(2, Math.round(sw * k)); cnv.height = Math.max(2, Math.round(sh * k));
@@ -7382,7 +7419,7 @@
                         await _icerikAc(1);   // [#8] İLK intro: beyaz/crossfade YOK + kaydı başlat; sonraki tweetler: yumuşak CROSSFADE. [RT HIZLI KAYIT] intro kesidi = 1×
                         var _v = null; try { _v = art.querySelector('video'); } catch (e) {}
                         var _vs = 0; if (_v) { try { _v.muted = true; var _p = _v.play(); if (_p && _p.catch) _p.catch(function () {}); } catch (e) {} _vs = 5000; }
-                        var _tx = art.querySelector('[data-testid="tweetText"]'); var _len = _tx ? ((_tx.textContent || '').trim().length) : 40;
+                        var _len = xVideoTweetMetinUz(art);
                         var _ok = Math.min(15000, Math.max(5000, _len * 45));
                         await xVideoBekle(Math.min(1600, _ok));
                         try { var _tsc = document.scrollingElement || document.documentElement; var _ov = art.getBoundingClientRect().bottom - window.innerHeight; if (_ov > 6 && window.__xVideoKayitAktif) { var _ps = Math.max(_ok + _vs - 1600, _ov / 0.11), _bs = _tsc.scrollTop || 0; await new Promise(function (res) { var _st = 0; function _pt(ts) { try { if (!window.__xVideoKayitAktif) { res(); return; } if (!_st) { _st = ts; requestAnimationFrame(_pt); return; } var _pr = Math.min(1, (ts - _st) / _ps); _tsc.scrollTop = _bs + _ov * _pr; if (_pr >= 1) { setTimeout(res, 500); return; } requestAnimationFrame(_pt); } catch (e) { res(); } } requestAnimationFrame(_pt); }); } else { await xVideoBekle(Math.max(0, _ok + _vs - 1600)); } } catch (e) {}
