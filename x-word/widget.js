@@ -7713,11 +7713,12 @@
             },
             // [GX LINK RAPORU] Ekran görüntüsü YOK: seçilen türlerin linklerini (eski->yeni, ogeler zaten sıralı)
             // panele gönderip profil adıyla salt-link raporu oluştur. Capture motoru (xProfilTiklaYakala) ÇALIŞMAZ.
+            // [TÜR GRUPLAMA] link'le birlikte TÜR (tip) de taşınır -> 2+ tür varsa panel tür-başlıklı bölümler kurar.
             _linkRapor: function () {
                 var filtreli = _secTipFiltre(); if (!filtreli) return;
-                var linkler = filtreli.map(function (o) { return o.link; }).filter(Boolean);
-                if (!linkler.length) { xProfilMesajGoster(handle, '<div class="x-gx-info">Aktarılacak link bulunamadı.</div>'); return; }
-                xProfilLinkRaporGonder(handle, linkler);
+                var ogeler = filtreli.map(function (o) { return { url: o.link, tip: (o.tip || '') }; }).filter(function (x) { return x.url; });
+                if (!ogeler.length) { xProfilMesajGoster(handle, '<div class="x-gx-info">Aktarılacak link bulunamadı.</div>'); return; }
+                xProfilLinkRaporGonder(handle, ogeler);
             }
         };
         xGxPopupStilEkle();
@@ -7727,18 +7728,20 @@
     // YENİ "sadece linkler" raporu kurar (her link ayrı tıklanabilir öğe) ve editörde açar. Tam-tarama
     // (gxProfilTaraBaslat -> startAutomation capture) yolundan AYRI: burada ekran görüntüsü/sunucu-iş YOK.
     // SW -> panel sekmesi (gxProfilLinkRaporPanel) -> bridge GX_PROFIL_LINK_RAPOR -> x-editor.js XSavedReports.save.
-    function xProfilLinkRaporGonder(handle, linkler) {
-        xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> ' + linkler.length + ' link panele aktarılıyor…</div>', false, true);
+    function xProfilLinkRaporGonder(handle, ogeler) {
+        // ogeler = [{url, tip}] (eski->yeni). urls = geriye-uyum (eski panel) + mesaj; items = tür bilgisiyle (yeni panel gruplar).
+        var urls = ogeler.map(function (o) { return o.url; }).filter(Boolean);
+        xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> ' + urls.length + ' link panele aktarılıyor…</div>', false, true);
         // [SADECE-LINK BAŞLIK] Hesap görünen adı document.title'dan ("Ad (@handle)") — profil kartı başlığıyla AYNI
         // türetim (bkz xProfilTiklaYakala). Panel bölüm başlığını "Ad (@handle)" yapar; ad boşsa panel "@handle"a düşer.
         var _ad = '';
         try { var _t = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _m = _t.match(/^(.+?)\s*\(@[^)]+\)/); _ad = (_m && _m[1]) ? _m[1].trim() : ''; } catch (e) {}
         try {
-            chrome.runtime.sendMessage({ action: 'gxProfilLinkRaporBaslat', urls: linkler, handle: handle, ad: _ad }, function (res) {
+            chrome.runtime.sendMessage({ action: 'gxProfilLinkRaporBaslat', urls: urls, items: ogeler, handle: handle, ad: _ad }, function (res) {
                 if (!res || !res.ok) {
                     xProfilMesajGoster(handle, '<div class="x-gx-info">GörüntüX paneli açık değil ya da ulaşılamadı. Önce GörüntüX panelini aç, sonra tekrar dene.</div>');
                 } else {
-                    xProfilMesajGoster(handle, '<div class="x-gx-info">' + linkler.length + ' link <b>sadece-link raporuna</b> aktarıldı — GörüntüX panelinde açıldı.</div>');
+                    xProfilMesajGoster(handle, '<div class="x-gx-info">' + urls.length + ' link <b>sadece-link raporuna</b> aktarıldı — GörüntüX panelinde açıldı.</div>');
                 }
             });
         } catch (e) { xProfilMesajGoster(handle, '<div class="x-gx-info">Hata: ' + (e && e.message) + '</div>'); }

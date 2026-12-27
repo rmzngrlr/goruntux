@@ -247,20 +247,35 @@
       if (ev.source !== window) return;
       var d = ev.data;
       if (!d || d.type !== "GX_PROFIL_LINK_RAPOR") return;
-      var urls = (d.urls && d.urls.length) ? d.urls.slice() : [];
-      if (!urls.length) return;
+      // [TÜR GRUPLAMA 2026-12-27] items=[{url,tip}] (yeni, tür bilgisiyle); urls (geriye-uyum: eski eklenti) -> tip=''.
+      var _items = (d.items && d.items.length) ? d.items.slice() : ((d.urls && d.urls.length) ? d.urls.map(function (u) { return { url: u, tip: '' }; }) : []);
+      _items = _items.filter(function (x) { return x && x.url; });
+      if (!_items.length) return;
       try {
         if (!window.XSavedReports || typeof window.XSavedReports.save !== "function") return;
         var _h = (d.handle || '').replace(/^@+/, '');
         var _ad = (d.ad || '').trim();
-        // [SADECE-LINK TEK-BÖLÜM 2026-12-27] Başlık = yakalanan tweet başlığı BİÇİMİ "Ad (@kullanıcıadı)"
-        // (xProfilKartMeta kuralı; hesap adı eklentiden document.title'dan gelir, yoksa "@handle"). Linkler artık
-        // N ayrı öğe DEĞİL, TEK manuel bölümün parçaları -> her link ayrı link kutusu, rapor = 1 bölüm kartı.
-        // Toolbar "Linkleri kopyala" (xLinkRaporMu) bu yapıda (tek bölüm + tüm parçalar link) görünür.
+        // [SADECE-LINK BAŞLIK] "Ad (@kullanıcıadı)" (xProfilKartMeta kuralı; ad eklentiden document.title'dan, yoksa "@handle").
         var baslik = _ad ? (_ad + ' (@' + _h + ')') : (_h ? ('@' + _h) : 'Profil linkleri');
-        var _uid = (typeof yeniManId === 'function') ? yeniManId() : ('man' + Date.now() + 'x' + Math.floor(Math.random() * 1e6));
-        var _manItem = { manual: true, uid: _uid, link: '', h2_override: baslik, parcalar: urls.map(function (u) { return { tur: 'link', url: u }; }) };   // eski->yeni (widget sırası korunur)
-        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [{ afterUid: '', item: _manItem }] };
+        var _mkId = function () { return (typeof yeniManId === 'function') ? yeniManId() : ('man' + Date.now() + 'x' + Math.floor(Math.random() * 1e6)); };
+        // [TÜR GRUPLAMA] 2+ farklı tür + bayrak açık -> tür başına AYRI bölüm (Gönderiler->RT'ler->Yorumlar), tür İÇİNDE
+        // widget sırası (eski->yeni). Tek tür / bayrak kapalı / tür yok -> eski tek-bölüm (hesap adlı). Bayrak x_profil_tipgrup='0'.
+        var _tipOn = true; try { _tipOn = (localStorage.getItem('x_profil_tipgrup') !== '0'); } catch (e) {}
+        var _TIPLBL = { paylasim: 'Gönderiler', rt: "RT'ler", yorum: 'Yorumlar' }, _TIPSIRA = ['paylasim', 'rt', 'yorum'];
+        var _tipSet = {}; _items.forEach(function (o) { if (o.tip) _tipSet[o.tip] = 1; });
+        var _grupla = _tipOn && Object.keys(_tipSet).length >= 2;
+        var _clusters = [], _prevUid = '';
+        var _ekleBolum = function (label, arr) {   // afterUid ZİNCİRİ: ilk='' sonra her biri öncekinin uid'i -> manuelEkle sırayı korur (hepsi '' olsa TERS dizilir)
+          if (!arr.length) return; var _u = _mkId();
+          _clusters.push({ afterUid: _prevUid, item: { manual: true, uid: _u, link: '', h2_override: label, parcalar: arr.map(function (o) { return { tur: 'link', url: o.url }; }) } });
+          _prevUid = _u;
+        };
+        if (_grupla) {
+          _TIPSIRA.forEach(function (tk) { _ekleBolum(_TIPLBL[tk], _items.filter(function (o) { return o.tip === tk; })); });
+          _ekleBolum(baslik, _items.filter(function (o) { return _TIPSIRA.indexOf(o.tip) < 0; }));   // bilinmeyen/boş tür -> sona hesap adlı bölüm (link kaybolmasın)
+        }
+        if (!_clusters.length) _ekleBolum(baslik, _items);   // tek tür / bayrak kapalı -> eski tek-bölüm
+        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
         try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
         try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
         window.XSavedReports.save(rec).then(function (meta) {
@@ -271,18 +286,23 @@
     });
   } catch (e) {}
 
-  // [SADECE-LINK RAPORU — TOOLBAR] Yapısal CANLI kapı: rapor = TEK bölüm VE o bölümün TÜM parçaları 'link' ise
-  // true (en az 1 link). Üst şerit "Linkleri kopyala" butonu yalnız bu durumda görünür; kullanıcı rapora
-  // metin/görsel/başka bölüm katınca yapı bozulur -> false -> buton anında gizlenir. Eski N-öğe link raporları
-  // N bölüm olduğu için kapıdan geçmez (yalnız yeni tek-bölüm yapı). [[profil-sadece-link-raporu]]
+  // [SADECE-LINK RAPORU — TOOLBAR] Yapısal CANLI kapı: rapor = HER bölümü manuel VE o bölümün TÜM parçaları 'link'
+  // ise true (en az 1 link). Üst şerit "Linkleri kopyala" butonu yalnız bu durumda görünür; kullanıcı rapora
+  // metin/görsel/havuz bölümü katınca yapı bozulur -> false -> buton anında gizlenir.
+  // [TÜR GRUPLAMA 2026-12-27] TEK-bölüm şartı KALKTI: tür-gruplu link raporu N bölüm (Gönderiler/RT'ler/Yorumlar)
+  // olabilir; hepsi tümü-link olduğu sürece link raporu sayılır. [[profil-sadece-link-raporu]]
   function xLinkRaporMu() {
     try {
       var B = (XE.belge && XE.belge.birimler) || [];
-      if (B.length !== 1) return false;
-      var it = B[0] && B[0].item; if (!it) return false;
-      var pc = it.parcalar || []; if (!pc.length) return false;
-      for (var i = 0; i < pc.length; i++) { if (!pc[i] || pc[i].tur !== 'link') return false; }
-      return true;
+      if (!B.length) return false;
+      var _linkVar = false;
+      for (var b = 0; b < B.length; b++) {
+        var it = B[b] && B[b].item; if (!it) return false;
+        var pc = it.parcalar || []; if (!pc.length) return false;
+        for (var i = 0; i < pc.length; i++) { if (!pc[i] || pc[i].tur !== 'link') return false; }
+        _linkVar = true;
+      }
+      return _linkVar;
     } catch (e) { return false; }
   }
   XE._linkRaporMu = xLinkRaporMu;
