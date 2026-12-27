@@ -784,7 +784,7 @@
     // (Paylaşımlar/RT'ler/Yorumlar). Bu gruplarda hesap-adı Başlık 2'si BASTIRILIR (tür başlığı + profil kartı yeterli);
     // ≥2 tür grubu varsa tek-platform dalında tür etiketi Başlık 1 olarak basılır. Bayrak x_profil_tipgrup='0' -> kapalı.
     var _profTipOn=true; try{ _profTipOn=(localStorage.getItem('x_profil_tipgrup')!=='0'); }catch(e){}
-    var TIP_LABEL={ paylasim:'Paylaşımlar', rt:"RT'ler", yorum:'Yorumlar' };
+    var TIP_LABEL={ paylasim:'Gönderiler', rt:"RT'ler", yorum:'Yorumlar' };   // terim TEK: "Gönderiler" (kullanıcı kararı 27 Ara)
     // [tekrar eden hesap başlığı]: bitişik-dizi grubu aynı hesabı birden çok run'a böldüğünde (araya
     // manuel girince) YALNIZ İLK run'ın OTOMATİK başlığı basılır; sonraki run'larda başlık BOŞ bırakılır
     // (null değil -> alan durur, kullanıcı isterse elle yazar; boşsa Word'e basılmaz). Kullanıcının elle

@@ -7689,7 +7689,7 @@
         // [BAŞTA SEÇİM TAŞINIR] Checkbox'lar, kullanıcının taramadan ÖNCE seçtiği türlere (secim.tipler) göre ÖN-İŞARETLİ gelir;
         // son anda yine değiştirilebilir. secim.tipler yoksa (eski bekleyen tarama) hepsi işaretli.
         var _bas = secim && secim.tipler;
-        var tipler = [{ k: 'paylasim', ad: 'Paylaşım' }, { k: 'rt', ad: 'RT' }, { k: 'yorum', ad: 'Yorum' }];
+        var tipler = [{ k: 'paylasim', ad: 'Gönderi' }, { k: 'rt', ad: 'RT' }, { k: 'yorum', ad: 'Yorum' }];   // terim TEK: "Gönderi" (kullanıcı kararı 27 Ara)
         var secHtml = tipler.filter(function (t) { return (tipSay[t.k] || 0) > 0; }).map(function (t) {
             var _isaret = (!_bas || _bas[t.k]) ? ' checked' : '';
             return '<label class="x-gx-tipsec"><input type="checkbox" class="x-gx-tipcb" value="' + t.k + '"' + _isaret + '><span>' + t.ad + '</span><b>' + (tipSay[t.k] || 0) + '</b></label>';
