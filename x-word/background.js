@@ -866,7 +866,13 @@ function queueVideoX(dataUrl, name, origin, splitler, hizlar) {
     chrome.storage.local.set({ pending_videox: q }, () => { flushPendingVideoX(); });
   });
 }
+// [ÇİFT-TESLİM FIX] Eşzamanlı flush'lar (queueVideoX-sonrası + videoxGit→register + 3.5sn retry) AYNI pending
+// item'ı, biri pending'i temizlemeden (sendMessage callback async) TEKRAR gönderip Videolarım'a 2 kayıt yazıyordu
+// (oto-render biri 'busy' atlanınca ham kopya silinmeden kalıyor -> "2 video, biri daha uzun"). Bellek-içi kilit
+// flush'ları SERİLEŞTİRİR (MV3 SW tek-thread; SW ölürse kilit sıfırlanır -> takılma yok). Teslim-sonrası-onay (kayıp yok) KORUNUR.
+var _vxFlushAktif = false;
 function flushPendingVideoX() {
+  if (_vxFlushAktif) return;
   chrome.storage.local.get(['pending_videox', 'video_panel_tab_id'], (r) => {
     const q = (r && r.pending_videox) || [];
     if (!q.length) return;
@@ -874,8 +880,10 @@ function flushPendingVideoX() {
     if (!vtid) return;
     chrome.tabs.get(vtid, (t) => {
       if (chrome.runtime.lastError || !t) return;
+      if (_vxFlushAktif) return;   // get async -> iki flush buraya düşmesin (ilk true yapar, ikinci döner)
+      _vxFlushAktif = true;
       let kalan = [], bekleyen = q.length;
-      const bitir = () => { chrome.storage.local.set({ pending_videox: kalan }); };
+      const bitir = () => { _vxFlushAktif = false; chrome.storage.local.set({ pending_videox: kalan }); };
       q.forEach(item => {
         try {
           chrome.tabs.sendMessage(vtid, { action: "localVideoX", dataUrl: item.dataUrl, name: item.name, ts: item.ts, splitler: (item.splitler || []), hizlar: (item.hizlar || []) }, () => {

@@ -6969,15 +6969,19 @@
         try { var el = bas, col = bas; for (var d = 0; d < 12 && el && el !== document.body; d++) { var w = el.getBoundingClientRect().width; if (w >= 320 && w <= 720) col = el; el = el.parentElement; } return col; } catch (e) { return bas; }
     }
     function xVideoIcerikSutun() {   // içerik sütunu {left,right} (sol nav + sağ sidebar hariç); testid'siz. canvasBoyutla kullanır.
+        // [SABİT BOYUT FIX] İntro ve liste AYNI genişliği döndürmeli (ölçüm: <main>=içerik sütunu=600, sidebar main DIŞINDA;
+        // article=566 İNSET). İki fazda da main -> canvas faz geçişinde yeniden boyutlanmaz (captureStream ortasında resize=bozuk sınır).
         try {
-            if (/\/status\/\d+\/(retweets|reposts|likes|quotes)/i.test(location.pathname)) {   // liste sayfası: kullanıcı satırı sütunu
+            var col = (typeof xPrimaryCol === 'function') ? xPrimaryCol() : (document.querySelector('main') || document.querySelector('[role="main"]'));
+            if (col) { var rc = col.getBoundingClientRect(); if (rc.width > 200 && rc.width < window.innerWidth * 0.9) return { left: rc.left, right: rc.right }; }   // içerik sütunu (sidebar main'e girmişse 0.9 ile ele)
+            // yedek 1 (liste sayfası, main güvenilmezse): kullanıcı-satırı sütunu
+            if (/\/status\/\d+\/(retweets|reposts|likes|quotes)/i.test(location.pathname)) {
                 var lnk = xVideoKullaniciLinki(document.querySelector('[aria-modal="true"],[role="dialog"]') || document.querySelector('main') || document.body);
                 if (lnk) { var sut = xVideoSutunEl(lnk.closest('li') || lnk); var r = sut.getBoundingClientRect(); if (r.width > 200) return { left: r.left, right: r.right }; }
             }
-            var art = (typeof xGxOdakliArticle === 'function') ? xGxOdakliArticle() : null;   // detay intro: odaklı article sütunu
+            // yedek 2 (detay, main yoksa): odaklı article (İNSET -> intro/liste genişlik farkı olabilir, yalnız son çare)
+            var art = (typeof xGxOdakliArticle === 'function') ? xGxOdakliArticle() : null;
             if (art) { var ra = art.getBoundingClientRect(); if (ra.width > 200) return { left: ra.left, right: ra.right }; }
-            var col = (typeof xPrimaryCol === 'function') ? xPrimaryCol() : null;   // yedek: göçmüş primaryColumn bulucu / main
-            if (col) { var rc = col.getBoundingClientRect(); if (rc.width > 200) return { left: rc.left, right: rc.right }; }
         } catch (e) {}
         return { left: 0, right: window.innerWidth };
     }
