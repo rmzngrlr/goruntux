@@ -6985,6 +6985,25 @@
         } catch (e) {}
         return { left: 0, right: window.innerWidth };
     }
+    // [GEÇİCİ TANILAMA] Kayıt anındaki gerçek kadraj/sütun/kontrol-kutusu/içerik-taşması ölçümü (window.__gxvid + console).
+    function xVideoTani(kadrajEl, cL, cR) {
+        try {
+            var rec = { iW: window.innerWidth, iH: window.innerHeight, path: String(location.pathname).slice(-46), sutun: { l: Math.round(cL), r: Math.round(cR), w: Math.round(cR - cL) } };
+            if (kadrajEl) {
+                var r = kadrajEl.getBoundingClientRect();
+                var L = Math.max(0, r.left), R = Math.min(window.innerWidth, r.right);
+                rec.kadraj = { tag: kadrajEl.tagName, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) };
+                var vc = document.getElementById('x-gx-video-ctrl'), Ladj = L;
+                if (vc) { var vr = vc.getBoundingClientRect(); rec.vctrl = { l: Math.round(vr.left), r: Math.round(vr.right), w: Math.round(vr.width), cocuk: !!vc.firstChild }; if (vc.firstChild && vr.width > 0 && vr.right > L && vr.left < R) Ladj = Math.min(R, vr.right + 3); } else rec.vctrl = null;
+                rec.crop = { L: Math.round(Ladj), R: Math.round(R), w: Math.round(R - Ladj), solItildi: Ladj > L + 1 };
+                var maxR = r.right, minL = r.left;
+                try { kadrajEl.querySelectorAll('*').forEach(function (ch) { var cr = ch.getBoundingClientRect(); if (cr.width > 2 && cr.height > 2 && cr.right <= window.innerWidth && cr.right > maxR) maxR = cr.right; if (cr.width > 2 && cr.height > 2 && cr.left >= 0 && cr.left < minL) minL = cr.left; }); } catch (e) {}
+                rec.icerik = { enSol: Math.round(minL), enSag: Math.round(maxR), sagTasma: Math.round(maxR - r.right), solTasma: Math.round(r.left - minL) };
+            } else rec.kadraj = null;
+            (window.__gxvid = window.__gxvid || []).push(rec);
+            try { console.log('[GXVID]', JSON.stringify(rec)); } catch (e) {}
+        } catch (e) {}
+    }
     // Orta blok (kırpılacak = kaydırılan liste kabı). KRİTİK: kullanıcı satırları YALNIZ reposts MODAL'ı ya da gerçek
     // /retweets SAYFASI içinden alınır (article-dışı profil linki). Tweet detayının KENAR ÇUBUĞUNDAKİ stray öneriler
     // ASLA kullanılmaz -> yoksa tüm detay sayfası (yorumlar) aşağı sürüklenir. Bulunamazsa null = abort.
@@ -7169,6 +7188,7 @@
             var sw = Math.max(1, (R - L) * sX), sh = Math.max(1, window.innerHeight * sY);
             var maxW = 820, k = Math.min(1, maxW / sw);
             cnv.width = Math.max(2, Math.round(sw * k)); cnv.height = Math.max(2, Math.round(sh * k));
+            try { xVideoTani(kadrajEl, L, R); } catch (e) {}
         }
         // [GENİŞLEME FIX] Kayıt BAŞLAMADAN önce her şeyi oturt: uzun metni aç, ana tweeti çerçevele, üst barları +
         // ETKİLEŞİM çubuğunu (beğeni/yorum) gizle, Chrome paylaşım çubuğu + bar-gizleme reflow'u otursun diye bekle
@@ -7350,6 +7370,7 @@
             var sw = Math.max(1, (R - L) * sX), sh = Math.max(1, window.innerHeight * sY);
             var maxW = 820, k = Math.min(1, maxW / sw);
             cnv.width = Math.max(2, Math.round(sw * k)); cnv.height = Math.max(2, Math.round(sh * k));
+            try { xVideoTani(kadrajEl, L, R); } catch (e) {}
         }
         canvasBoyutla();
         var raf = 0, calisiyor = true, _dondur = false;   // _dondur: FAZ geçişinde canlı akışı ÇİZME (beyaz flaş fix) -> canvas son kareyi donmuş tutar
