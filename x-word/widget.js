@@ -2118,17 +2118,7 @@
                     // (çoğu role="link", 598px = article+32) sarıyor. article'ın kendisi pad:0. O yüzden kırpmayı ARTICLE
                     // yerine bu SARMALAYICIYA genişlet -> boşluk X'in GERÇEK padding'i (canvas YOK). _paddedWrap: article'ın
                     // ilk padding'li atası. [[x-testid-kaldirma-gocu]]
-                    function _paddedWrap(art) {
-                        try {
-                            var p = art && art.parentElement;
-                            while (p && p !== document.body) {
-                                var cs = getComputedStyle(p);
-                                if (parseFloat(cs.paddingLeft) > 0 || parseFloat(cs.paddingTop) > 0) return p;
-                                p = p.parentElement;
-                            }
-                        } catch (e) {}
-                        return null;
-                    }
+                    var _paddedWrap = xGxPaddedWrap;   // [TEK KAYNAK] SS+video ORTAK padding'li-sarmalayıcı bulucu (üst/sol/sağ boşluk tek yerden)
                     // _xCerceve: testid'siz X (tekil + thread + parça-parça ata dahil) -> sarmalayıcı genişletmesi
                     // HEPSİNDE uygulanır ki parçalar aynı genişlikte (598) olsun (stitch bozulmasın).
                     // ⚠[EDITED TWEET FIX 2026-12-25] Eskiden `!_timeGercek` ile gate'liydi (X <time>'ı kaldırdı varsayımı).
@@ -2360,32 +2350,12 @@
                     // SAĞLAM: footer-gizleme başarısız olsa bile tarih ile etkileşim grubu arasındaki boşlukta
                     // kalır (grup'u almaz). Üst/sol/sağ 16px boşluk ise article padding'inden (crop=article kenarı).
                     if (_xTestidsizTekil || _xTestidsizThread) {
-                        // YEŞİL SINIR: odağın alt sınırı = etkileşim satırı (role="group") ÜSTÜ ("tarihin biraz altı").
-                        // Güvenlik: grup makul derinlikte (>40px) olmalı; değilse (yanlış/erken grup) tarih-linkine düş.
-                        // [KOPUK REF FIX] ⚠ _grpOdak/timeEl/dateTimeRow (satır 1850-1899) bulunduktan SONRA, ölçüme kadar
-                        // geçen await/scroll sırasında X tweet'i re-render edip DETACH edebilir (virtualization) ->
-                        // kopuk düğümün getBoundingClientRect()'i SIFIR döner -> grp.top - r.top = NEGATİF -> articleHeight<0
-                        // -> footer kırpılmaz (etkileşim+yanıt kutusu SS'e girer). A1 element'i tazeliyor ama REFLERİ değil.
-                        // 2094-2134 arası await YOK -> r.top canlı; refleri CANLI element'ten yeniden sorgula (tutarlı ölçüm).
-                        var _canli = function (el) { try { return el && document.contains(el); } catch (e) { return false; } };
-                        var _grpLive = _canli(_grpOdak) ? _grpOdak : _engGrubu(element);   // [VİDEO TRIM FIX] fallback de EN ALTTAKİ grup
-                        // [TANI] videolu tweette birden çok role=group olabilir -> hangisi seçildi, kaç grup var?
-                        var _timeLive = _canli(timeEl) ? timeEl : null;
-                        if (!_timeLive) {
-                            var _tt2 = element.querySelectorAll('time'); _timeLive = _tt2.length ? _tt2[_tt2.length - 1] : null;
-                            if (!_timeLive) { var _fid2 = xTweetId(); if (_fid2) _timeLive = element.querySelector('a[href*="/status/' + _fid2 + '/analytics"]') || element.querySelector('a[href$="/status/' + _fid2 + '"]'); }   // [ORTAK]
-                        }
-                        var _grpBottomDone = false;
-                        if (_grpLive) {
-                            try {
-                                var _gt = _grpLive.getBoundingClientRect().top - r.top - 2;
-                                if (_gt > 40) { articleHeight = _gt; _grpBottomDone = true; }
-                            } catch (e) {}
-                        }
-                        if (!_grpBottomDone) {
-                            var _refB = _canli(dateTimeRow) ? dateTimeRow : _timeLive;
-                            if (_refB) { try { articleHeight = _refB.getBoundingClientRect().bottom - r.top + 2; } catch (e) {} }
-                        }
+                        // [TEK KAYNAK] Odağın alt sınırı artık xGxOdakAltSinir'den (SS + video ORTAK). Kural AYNI:
+                        // birincil = EN ALTTAKİ etkileşim grubu (role=group) ÜSTÜ -2 (>40px); yedek = tarih/görüntülenme altı +2
+                        // -> etkileşim çubuğu + yanıt kutusu dışarıda. Refler SS'in detach-sağlam _grpOdak/timeEl/dateTimeRow'u
+                        // (video vermez -> taze bulur). Buranın bozuk/küçük çıkma güvenliği A2 (altta) HAM yüksekliğe düşürür.
+                        var _ab = xGxOdakAltSinir(element, r.top, { grp: _grpOdak, time: timeEl, dtr: dateTimeRow });
+                        if (_ab != null) articleHeight = _ab - r.top;
                     }
 
                     // [KOPUK/DEJENERE DÜĞÜM - A2] GERÇEK dejenere = HAM rect bozuk (kopuk düğüm / 0 boyut) ->
@@ -6988,20 +6958,63 @@
     // [SS DİKEY SINIR] Odak tweet'in GÖRÜNÜR içerik alt sınırı (ekran Y): stats satırı (tarih/görüntülenme) altı.
     // SS gibi etkileşim çubuğu (role=group) + yanıt kutusu ("Yanıtını gönder") + "İlgili" bloğu DIŞARIDA kalır.
     // Stats satırı gizlenmediği için güvenilir; yedek=etkileşim grubu üstü. Bulamazsa null (kadraj article.bottom'a düşer).
-    function xVideoTweetAltSinir(art, artTop) {
+    // ===== [TEK KAYNAK — SS + VİDEO ORTAK ODAK-TWEET KADRAJI] =====================================
+    // Odak tweet'in kırpma sınırını TEK yerden üretir. SS (captureArticle, satır ~2362/2445) VE video
+    // introsu (olc/pan) İKİSİ de bu üç fonksiyondan okur -> SS sınırını düzeltince video da AYNI yerden
+    // düzelir (çift-kopya yok). [[videox-sayfasi]] [[x-testid-kaldirma-gocu]]
+    //
+    // xGxPaddedWrap: article'ın ilk PADDING'Lİ atası = X'in gerçek 12-16px padding'li sarmalayıcısı
+    // (598 = article 566 + 32). Kenar boşluğu buradan gelir (sol/üst/sağ).
+    function xGxPaddedWrap(art) {
         try {
-            if (!art) return null;
-            var tid = (typeof xTweetId === 'function') ? (xTweetId() || '') : '';
-            var m = null;
-            if (tid) m = art.querySelector('a[href*="/status/' + tid + '/analytics"]');   // görüntülenme sayısı (stats satırı sağ ucu)
-            if (!m) { var tm = art.querySelector('time'); if (tm) m = tm.closest('a') || tm; }   // tarih/saat satırı
-            if (!m && tid) m = art.querySelector('a[href$="/status/' + tid + '"]');
-            if (m) { var mr = m.getBoundingClientRect(); if (mr.bottom > artTop + 40) return mr.bottom + 8; }   // stats altı +8 (etkileşim+yanıt kutusu HARİÇ)
-            var grp = (typeof xFooterGrup === 'function') ? xFooterGrup(art) : null;   // yedek: etkileşim grubu (role=group) ÜSTÜ
-            if (grp) { var gr = grp.getBoundingClientRect(); if (gr.height > 2 && gr.top > artTop + 40) return gr.top; }
+            var p = art && art.parentElement;
+            while (p && p !== document.body) {
+                var cs = getComputedStyle(p);
+                if (parseFloat(cs.paddingLeft) > 0 || parseFloat(cs.paddingTop) > 0) return p;
+                p = p.parentElement;
+            }
         } catch (e) {}
         return null;
     }
+    // xGxOdakAltSinir: odak tweet ALT kırpma sınırı (ekran-Y). captureArticle _xTestidsizTekil bloğuyla
+    // BİREBİR aynı kural: birincil = EN ALTTAKİ etkileşim grubu (role=group) ÜSTÜ -2 (grp derinliği >40px);
+    // yedek = tarih/görüntülenme (dateTimeRow/time) satırı altı +2. -> etkileşim çubuğu + yanıt kutusu + "İlgili"
+    // HARİÇ. refs: SS'in önceden bulduğu {grp,time,dtr} (detach-sağlam refler); video vermez -> taze bulunur.
+    // Döner: alt kenarın ekran-Y'si; bulunamazsa null.
+    function xGxOdakAltSinir(art, rtop, refs) {
+        try {
+            if (!art) return null;
+            refs = refs || {};
+            var _canli = function (el) { try { return el && document.contains(el); } catch (e) { return false; } };
+            var _engGrubu = function (el) { return (typeof xFooterGrup === 'function' ? xFooterGrup(el) : null) || el.querySelector('[role="group"]'); };   // EN ALTTAKİ grup (+ yedek: ilk grup)
+            var _grpLive = _canli(refs.grp) ? refs.grp : _engGrubu(art);
+            var _timeLive = _canli(refs.time) ? refs.time : null;
+            if (!_timeLive) {
+                var _tt2 = art.querySelectorAll('time'); _timeLive = _tt2.length ? _tt2[_tt2.length - 1] : null;
+                if (!_timeLive) { var _fid2 = (typeof xTweetId === 'function') ? (xTweetId() || '') : ''; if (_fid2) _timeLive = art.querySelector('a[href*="/status/' + _fid2 + '/analytics"]') || art.querySelector('a[href$="/status/' + _fid2 + '"]'); }
+            }
+            if (_grpLive) { try { var _gt = _grpLive.getBoundingClientRect().top - 2; if (_gt - rtop > 40) return _gt; } catch (e) {} }   // grup ÜSTÜ -2
+            var _refB = _canli(refs.dtr) ? refs.dtr : _timeLive;
+            if (_refB) { try { return _refB.getBoundingClientRect().bottom + 2; } catch (e) {} }   // yedek: stats altı +2
+        } catch (e) {}
+        return null;
+    }
+    // xGxOdakKadrajRect: odak tweet kadraj dikdörtgeni (ekran koord) = SS measuredRect ile AYNI kural:
+    // sol/üst/sağ = padding'li sarmalayıcı (X padding -> boşluk; article+120'yi aşan yanlış kapsayıcıda article'a düş),
+    // alt = xGxOdakAltSinir (stats satırı altı). VİDEO olc bunu kullanır.
+    function xGxOdakKadrajRect(art) {
+        try {
+            if (!art) return null;
+            var ar = art.getBoundingClientRect();
+            var L = ar.left, R = ar.right, T = ar.top;
+            var wrap = xGxPaddedWrap(art);
+            if (wrap) { var wr = wrap.getBoundingClientRect(); if (wr.width >= ar.width && wr.width <= ar.width + 120) { L = wr.left; R = wr.left + wr.width; T = wr.top; } }
+            var B = xGxOdakAltSinir(art, ar.top, null); if (B == null) B = ar.bottom;
+            return { left: L, right: R, top: T, bottom: B, wrap: wrap };
+        } catch (e) {}
+        return null;
+    }
+    // ============================================================================================
     // Orta blok (kırpılacak = kaydırılan liste kabı). KRİTİK: kullanıcı satırları YALNIZ reposts MODAL'ı ya da gerçek
     // /retweets SAYFASI içinden alınır (article-dışı profil linki). Tweet detayının KENAR ÇUBUĞUNDAKİ stray öneriler
     // ASLA kullanılmaz -> yoksa tüm detay sayfası (yorumlar) aşağı sürüklenir. Bulunamazsa null = abort.
@@ -7168,9 +7181,14 @@
             var r = kadrajEl ? kadrajEl.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
             var vw = vid.videoWidth || window.innerWidth, vh = vid.videoHeight || window.innerHeight;
             var sX = vw / Math.max(1, window.innerWidth), sY = vh / Math.max(1, window.innerHeight);
-            var _col = null; try { _col = xVideoIcerikSutun(); } catch (e) {}   // [SINIR FIX] YATAY=içerik sütunu (ARTICLE kutusu içeriğinden ~16px inset -> avatar/sağ içerik kadraj DIŞINDA kalıyordu; sütun içeriği KAPSAR). DİKEY=kadrajEl (tweet/liste boyu).
-            var _cl = (_col && (_col.right - _col.left) > 50) ? _col.left : r.left, _cr = (_col && (_col.right - _col.left) > 50) ? _col.right : r.right;
-            var L = Math.max(0, _cl), T = Math.max(ustKlip, Math.max(0, r.top)), R = Math.min(window.innerWidth, _cr), B = Math.min(window.innerHeight, r.bottom);
+            var L, T, R, B, _odak = (kadrajEl && kadrajEl.tagName === 'ARTICLE') ? xGxOdakKadrajRect(kadrajEl) : null;
+            if (_odak) {   // [SS YOLU] odak tweet kadrajı = SS captureArticle ile AYNI: sol/üst/sağ=padding'li sarmalayıcı, alt=stats satırı altı (etkileşim+yanıt kutusu+İlgili HARİÇ)
+                L = Math.max(0, _odak.left); R = Math.min(window.innerWidth, _odak.right); T = Math.max(ustKlip, Math.max(0, _odak.top)); B = Math.min(window.innerHeight, _odak.bottom);
+            } else {   // liste (MAIN) / yedek: YATAY=içerik sütunu, DİKEY=kadrajEl
+                var _col = null; try { _col = xVideoIcerikSutun(); } catch (e) {}
+                var _cl = (_col && (_col.right - _col.left) > 50) ? _col.left : r.left, _cr = (_col && (_col.right - _col.left) > 50) ? _col.right : r.right;
+                L = Math.max(0, _cl); T = Math.max(ustKlip, Math.max(0, r.top)); R = Math.min(window.innerWidth, _cr); B = Math.min(window.innerHeight, r.bottom);
+            }
             // [TOOLKIT HARİÇ] kayıt kontrol kutusu (#x-gx-video-ctrl) normalde kadrajın solunda (nav altı) kalır;
             // dar düzende kadraja girerse videoda görünür -> dikey örtüşüyorsa sol kenarı kontrolün sağına çek
             // (sadece soldaki boşluk+kontrol kırpılır; liste avatarları sağda korunur).
@@ -7178,7 +7196,6 @@
                 var vc = document.getElementById('x-gx-video-ctrl');
                 if (vc && vc.firstChild) { var vr = vc.getBoundingClientRect(); if (vr.width > 0 && vr.bottom > T && vr.top < B && vr.right > L && vr.left < R) L = Math.min(R, vr.right + 3); }
             } catch (e) {}
-            if (kadrajEl && kadrajEl.tagName === 'ARTICLE') { try { var _alt = xVideoTweetAltSinir(kadrajEl, r.top); if (_alt && _alt > T + 10 && _alt < B) B = _alt; } catch (e) {} }   // [SS DİKEY] odak tweet: alt kırpma = stats satırı altı (etkileşim+yanıt kutusu+İlgili HARİÇ, SS gibi)
             if (B < T) B = T;
             return { sx: L * sX, sy: T * sY, sw: Math.max(1, (R - L) * sX), sh: Math.max(1, (B - T) * sY) };
         }
@@ -7196,7 +7213,7 @@
         try { if (kadrajEl && typeof window.xTweetMetniAc === 'function') window.xTweetMetniAc(); } catch (e) {}
         try { _barGizli = xVideoBarlariGizle().concat(xVideoEtkilesimGizle()); } catch (e) {}
         try { if (kadrajEl) _barGizli = _barGizli.concat(xVideoAlakaliGizle()); } catch (e) {}   // intro: tweet altı "Alakalı kişiler" modülü gizle
-        if (kadrajEl) { try { kadrajEl.scrollIntoView({ block: 'start' }); } catch (e) {} }
+        if (kadrajEl) { try { var _swK = (kadrajEl.tagName === 'ARTICLE' ? xGxPaddedWrap(kadrajEl) : null) || kadrajEl; _swK.scrollIntoView({ block: 'start' }); } catch (e) {} }   // [SS YOLU] article değil padding'li sarmalayıcıyı üste al -> üst padding (boşluk) ekranda kalır (T=wrap.top yakalanır)
         await xVideoBekle(700);
         if (!window.__xVideoKayitAktif) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} return; }
         canvasBoyutla();
@@ -7249,7 +7266,7 @@
                     // crop kadrajEl=odaklı article'a bağlı -> YORUMLAR kadraja girmez. Kalan intro süresince, en az ~110px/sn.
                     try {
                         var _tsc = document.scrollingElement || document.documentElement;
-                        var _icAlt = null; try { if (kadrajEl.tagName === 'ARTICLE') _icAlt = xVideoTweetAltSinir(kadrajEl, kadrajEl.getBoundingClientRect().top); } catch (e) {}   // [SS DİKEY] pan içerik alt sınırına (stats) kadar -> yanıt kutusu/İlgili'ye kaydırma
+                        var _icAlt = null; try { if (kadrajEl.tagName === 'ARTICLE') _icAlt = xGxOdakAltSinir(kadrajEl, kadrajEl.getBoundingClientRect().top, null); } catch (e) {}   // [TEK KAYNAK] pan içerik alt sınırına (stats) kadar -> yanıt kutusu/İlgili'ye kaydırma
                         var _ov = (_icAlt != null ? _icAlt : kadrajEl.getBoundingClientRect().bottom) - window.innerHeight;
                         if (_ov > 6) {
                             var _panSure = Math.max(_okuma + _videoSure - _ustDur, _ov / 0.11);
@@ -7359,11 +7376,15 @@
             var r = kadrajEl ? kadrajEl.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
             var vw = vid.videoWidth || window.innerWidth, vh = vid.videoHeight || window.innerHeight;
             var sX = vw / Math.max(1, window.innerWidth), sY = vh / Math.max(1, window.innerHeight);
-            var _col = null; try { _col = xVideoIcerikSutun(); } catch (e) {}   // [SINIR FIX] YATAY=içerik sütunu (ARTICLE kutusu içeriğinden ~16px inset -> avatar/sağ içerik kadraj DIŞINDA kalıyordu; sütun içeriği KAPSAR). DİKEY=kadrajEl (tweet/liste boyu).
-            var _cl = (_col && (_col.right - _col.left) > 50) ? _col.left : r.left, _cr = (_col && (_col.right - _col.left) > 50) ? _col.right : r.right;
-            var L = Math.max(0, _cl), T = Math.max(ustKlip, Math.max(0, r.top)), R = Math.min(window.innerWidth, _cr), B = Math.min(window.innerHeight, r.bottom);
+            var L, T, R, B, _odak = (kadrajEl && kadrajEl.tagName === 'ARTICLE') ? xGxOdakKadrajRect(kadrajEl) : null;
+            if (_odak) {   // [SS YOLU] odak tweet kadrajı = SS captureArticle ile AYNI: sol/üst/sağ=padding'li sarmalayıcı, alt=stats satırı altı (etkileşim+yanıt kutusu+İlgili HARİÇ)
+                L = Math.max(0, _odak.left); R = Math.min(window.innerWidth, _odak.right); T = Math.max(ustKlip, Math.max(0, _odak.top)); B = Math.min(window.innerHeight, _odak.bottom);
+            } else {   // liste (MAIN) / yedek: YATAY=içerik sütunu, DİKEY=kadrajEl
+                var _col = null; try { _col = xVideoIcerikSutun(); } catch (e) {}
+                var _cl = (_col && (_col.right - _col.left) > 50) ? _col.left : r.left, _cr = (_col && (_col.right - _col.left) > 50) ? _col.right : r.right;
+                L = Math.max(0, _cl); T = Math.max(ustKlip, Math.max(0, r.top)); R = Math.min(window.innerWidth, _cr); B = Math.min(window.innerHeight, r.bottom);
+            }
             try { var vc = document.getElementById('x-gx-video-ctrl'); if (vc && vc.firstChild) { var vr = vc.getBoundingClientRect(); if (vr.width > 0 && vr.bottom > T && vr.top < B && vr.right > L && vr.left < R) L = Math.min(R, vr.right + 3); } } catch (e) {}
-            if (kadrajEl && kadrajEl.tagName === 'ARTICLE') { try { var _alt = xVideoTweetAltSinir(kadrajEl, r.top); if (_alt && _alt > T + 10 && _alt < B) B = _alt; } catch (e) {} }   // [SS DİKEY] odak tweet: alt kırpma = stats satırı altı (etkileşim+yanıt kutusu+İlgili HARİÇ, SS gibi)
             if (B < T) B = T;
             return { sx: L * sX, sy: T * sY, sw: Math.max(1, (R - L) * sX), sh: Math.max(1, (B - T) * sY) };
         }
@@ -7442,7 +7463,7 @@
                     try { _barGizli = xVideoBarlariGizle().concat(xVideoEtkilesimGizle()); if (art) _barGizli = _barGizli.concat(xVideoAlakaliGizle()); } catch (e) {}
                     if (art) {   // FAZ 1 intro
                         kadrajEl = art; ustKlip = 0;
-                        try { art.scrollIntoView({ block: 'start' }); } catch (e) {}
+                        try { var _swA = (art.tagName === 'ARTICLE' ? xGxPaddedWrap(art) : null) || art; _swA.scrollIntoView({ block: 'start' }); } catch (e) {}   // [SS YOLU] padding'li sarmalayıcıyı üste al (üst boşluk korunur)
                         await xVideoBekle(650); canvasBoyutla();
                         await _icerikAc(1);   // [#8] İLK intro: beyaz/crossfade YOK + kaydı başlat; sonraki tweetler: yumuşak CROSSFADE. [RT HIZLI KAYIT] intro kesidi = 1×
                         var _v = null; try { _v = art.querySelector('video'); } catch (e) {}
