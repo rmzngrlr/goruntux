@@ -8087,6 +8087,16 @@
             try { document.dispatchEvent(new Event('visibilitychange')); } catch (e) {}
             try { window.dispatchEvent(new Event('focus')); } catch (e) {}
         } catch (e) {}
+        // [SCROLL SIFIRLA] Önceki tarama / elle kaydırma sayfayı aşağıda bırakmış olabilir -> X virtualize ettiği için
+        // üst (en yeni) tweetler DOM'dan düşer -> tarama aşağıdan başlarsa EKSİK olur. Her hasat DAİMA en üstten başlasın:
+        // en üste dön + (X geri kaydırırsa tekrar it) üstte sabitlenince kısa bekle (virtualize üst tweetleri render etsin).
+        try { window.scrollTo(0, 0); } catch (e) {}
+        for (var _st = 0; _st < 12; _st++) {
+            await sleep(200);
+            if ((window.scrollY || document.documentElement.scrollTop || 0) <= 2) break;
+            try { window.scrollTo(0, 0); } catch (e) {}
+        }
+        await sleep(500);
         for (var tur = 0; tur < maxTur && !durduk; tur++) {
             if (opts.iptalKontrol && opts.iptalKontrol()) { sebep = 'iptal'; break; }
             // [X TESTID GÖÇÜ 2026-12] cellInnerDiv / article[data-testid="tweet"] / socialContext KALKTI.
