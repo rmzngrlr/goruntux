@@ -7782,6 +7782,7 @@
         var _tipSet = {}; sonuc.ogeler.forEach(function (o) { if (o && o.tip) _tipSet[o.tip] = 1; });
         var _tipGrupAktif = _tipFlag && Object.keys(_tipSet).length >= 2;
         var _grpSira = { paylasim: 0, rt: 1, yorum: 2 };
+        try { console.log('[gxtip] bayrak=' + _tipFlag + ' | bulunan türler=' + JSON.stringify(Object.keys(_tipSet)) + ' | tür-grup AKTİF=' + _tipGrupAktif + (_tipGrupAktif ? ' -> öğeler gxtip:<tip> ile etiketlenecek' : ' -> etiketlenmez (2+ farklı tür gerekir veya bayrak kapalı)')); } catch (e) {}
         // [HEMEN YAZ] yakalama -> HEMEN addPool (biriktirme/son-patlama yok -> panel oto-kayıt yarışı azalır,
         // kayıp azalır). _sirali = eklenen {link,dateMs}; sonda TEK reorder ESKİ->YENİ. _profilKartLink = sıra başı.
         var _sirali = [], _profilKartLink = 'https://x.com/' + handle, eklendi = 0, hata = 0, duplicate = 0;
