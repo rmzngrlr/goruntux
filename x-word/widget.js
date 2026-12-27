@@ -7182,6 +7182,15 @@
         b.addEventListener('click', function () { try { xVideoBaslat(ctrl); } catch (e) {} });
         ctrl.appendChild(b);
     }
+    // [MP4 ÇIKTI] Kayıt mime'ı: mp4/H.264 (avc1) tercih — iOS/WhatsApp/editör uyumlu; desteklenmezse webm'e düş.
+    // ⚠Sesli DEĞİL (canvas capture) -> ;codecs tek değer (virgülsüz) -> data-URL (readAsDataURL) bozulmaz. Blob
+    // KAPSAYICI tipi codecs'siz ('video/mp4'|'video/webm') -> dataUrl 'data:video/mp4;base64,' temiz. [[cy-temiz-kayit]]
+    function xVideoEnIyiMime() {
+        var tercih = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+        try { for (var i = 0; i < tercih.length; i++) { if (window.MediaRecorder && MediaRecorder.isTypeSupported(tercih[i])) return tercih[i]; } } catch (e) {}
+        return 'video/webm';
+    }
+    function xVideoMimeKap(mime) { return (mime && mime.indexOf('mp4') >= 0) ? 'video/mp4' : 'video/webm'; }   // blob/dataUrl kapsayıcı tipi (codecs HARİÇ)
     async function xVideoBaslat(ctrl) {
         if (window.__xVideoKayitAktif) return;
         var ana = xVideoAnaTweet();   // intro için ana tweet; yoksa faz 1 atlanır, doğrudan listeye geçilir
@@ -7243,8 +7252,7 @@
         function ciz() { if (!calisiyor) return; if (!_dondur) { var c = olc(); try { var _fd = false, _a = 1; if (_fadeT) { _a = (((window.performance && performance.now) ? performance.now() : Date.now()) - _fadeT) / _fadeDur; if (_a < 1) { _fd = true; } else { _fadeT = 0; _a = 1; } } if (_fd) { cx.drawImage(_fc, 0, 0, cnv.width, cnv.height); } else { cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cnv.width, cnv.height); } var ar = c.sw / Math.max(1, c.sh); var dw = cnv.width, dh = Math.round(dw / ar); if (dh > cnv.height) { dh = cnv.height; dw = Math.round(dh * ar); } if (_fd) { cx.save(); cx.globalAlpha = _a; } cx.drawImage(vid, c.sx, c.sy, c.sw, c.sh, Math.round((cnv.width - dw) / 2), 0, dw, dh); if (_fd) { cx.restore(); } } catch (e) {} } raf = requestAnimationFrame(ciz); }
         ciz();
         var cstream = cnv.captureStream(15);   // [KÜÇÜK DOSYA] 15fps
-        var mime = 'video/webm';
-        try { if (window.MediaRecorder && MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) mime = 'video/webm;codecs=vp9'; } catch (e) {}
+        var mime = xVideoEnIyiMime();   // [MP4 ÇIKTI] mp4/avc1 tercih, yoksa webm
         var rec;
         try { rec = new MediaRecorder(cstream, { mimeType: mime, videoBitsPerSecond: 1200000 }); }   // [KÜÇÜK DOSYA] 1.2Mbps
         catch (e) { try { rec = new MediaRecorder(cstream); } catch (e2) { calisiyor = false; try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e3) {} window.__xVideoKayitAktif = false; xVideoToast('Video kaydı bu tarayıcıda desteklenmiyor.', true); return; } }
@@ -7260,7 +7268,7 @@
             try { xVideoBarlariGeri(_barGizli); _barGizli = []; } catch (e) {}   // gizlenen üst barları geri aç
             window.__xVideoKayitAktif = false;
             if (_kullaniciDurdurdu) { try { var _c = document.getElementById('x-gx-video-ctrl'); if (_c) _c.remove(); } catch (e) {} try { xVideoToast('Kayıt durduruldu — video kaydedilmedi.'); } catch (e) {} return; }
-            var blob = new Blob(chunks, { type: 'video/webm' });
+            var blob = new Blob(chunks, { type: xVideoMimeKap(mime) });   // [MP4 ÇIKTI] kapsayıcı tipi (mp4|webm; codecs HARİÇ -> dataUrl temiz)
             xVideoCtrlBitti(ctrl, blob, _splitler, _segHiz);
         };
         try { rec.start(); } catch (e) { calisiyor = false; window.__xVideoKayitAktif = false; try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e4) {} xVideoToast('Kayıt başlamadı.', true); return; }
@@ -7424,8 +7432,7 @@
         ciz();
         try { cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cnv.width, cnv.height); } catch (e) {} _dondur = true;   // [FIX] ilk tweet çerçevelenene kadar TÜM sayfayı (nav+sidebar) kaydetme -> temiz başla; akış ilk tweet'i çerçeveleyince çözer
         var cstream = cnv.captureStream(15);
-        var mime = 'video/webm';
-        try { if (window.MediaRecorder && MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) mime = 'video/webm;codecs=vp9'; } catch (e) {}
+        var mime = xVideoEnIyiMime();   // [MP4 ÇIKTI] mp4/avc1 tercih, yoksa webm
         var rec;
         try { rec = new MediaRecorder(cstream, { mimeType: mime, videoBitsPerSecond: 1200000 }); }
         catch (e) { try { rec = new MediaRecorder(cstream); } catch (e2) { calisiyor = false; try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e3) {} window.__xVideoKayitAktif = false; xVideoToast('Video kaydı desteklenmiyor.', true); return; } }
@@ -7449,7 +7456,7 @@
             window.__xVideoKayitAktif = false;
             try { var _c = document.getElementById('x-gx-video-ctrl'); if (_c) _c.remove(); } catch (e) {}
             if (_kullaniciDurdurdu) { try { xVideoToast('Kayıt durduruldu — video kaydedilmedi.'); } catch (e) {} return; }
-            var blob = new Blob(chunks, { type: 'video/webm' });
+            var blob = new Blob(chunks, { type: xVideoMimeKap(mime) });   // [MP4 ÇIKTI] kapsayıcı tipi (mp4|webm; codecs HARİÇ -> dataUrl temiz)
             var _trt = ''; try { var _d = new Date(); var _p = function (n) { return (n < 10 ? '0' : '') + n; }; _trt = _d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' ' + _p(_d.getHours()) + '-' + _p(_d.getMinutes()) + '-' + _p(_d.getSeconds()); } catch (e) { _trt = ''; }
             var ad = ((tweets.length === 1) ? tweets[0].id : 'VideoX') + (_trt ? (' - ' + _trt) : '');   // tek link: <id> - 24 Kasım 2026 HH-MM-SS; çoklu: VideoX - tarih saat
             try { var fr = new FileReader(); fr.onload = function () { try { chrome.runtime.sendMessage({ action: 'deliverVideo', dataUrl: fr.result, name: ad, hedef: 'videox', splitler: _splitler, hizlar: _segHiz }, function () { void chrome.runtime.lastError; }); try { chrome.runtime.sendMessage({ action: 'videoxGit' }, function () { void chrome.runtime.lastError; }); } catch (e) {} xVideoToast('Video VideoX paneline kaydedildi.'); } catch (e) {} }; fr.readAsDataURL(blob); } catch (e) {}

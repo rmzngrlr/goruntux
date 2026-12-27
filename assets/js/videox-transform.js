@@ -10,7 +10,10 @@
   function liste(){ return new Promise(function(res){ var st=tx("readonly"); if(!st){ res([]); return; } var g=st.getAll(); g.onsuccess=function(){ res(g.result||[]); }; g.onerror=function(){ res([]); }; }); }
   function put(r){ return new Promise(function(res){ var st=tx("readwrite"); if(!st){ res(); return; } var p=st.put(r); p.onsuccess=function(){ res(); }; p.onerror=function(){ res(); }; }); }
   function del(id){ return new Promise(function(res){ var st=tx("readwrite"); if(!st){ res(); return; } var d=st.delete(id); d.onsuccess=function(){ res(); }; d.onerror=function(){ res(); }; }); }
-  function indir(v){ try{ var a=document.createElement("a"); a.href=v.dataUrl; a.download=(v.name||"video")+".webm"; document.body.appendChild(a); a.click(); a.remove(); }catch(e){} }
+  // [MP4 ÇIKTI] Kayıt/render mime: mp4/avc1 tercih, yoksa webm. Uzantı dataUrl'in kapsayıcı tipinden türetilir.
+  function vxEnIyiMime(){ var t=["video/mp4;codecs=avc1.640028","video/mp4;codecs=avc1.42E01E","video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"]; try{ for(var i=0;i<t.length;i++){ if(window.MediaRecorder && MediaRecorder.isTypeSupported(t[i])) return t[i]; } }catch(e){} return "video/webm"; }
+  function vxExt(durl){ return /^data:video\/mp4/i.test(durl||"") ? ".mp4" : ".webm"; }
+  function indir(v){ try{ var a=document.createElement("a"); a.href=v.dataUrl; a.download=(v.name||"video")+vxExt(v.dataUrl); document.body.appendChild(a); a.click(); a.remove(); }catch(e){} }
   function stil(){ if(document.getElementById("vx-stil")) return; var s=document.createElement("style"); s.id="vx-stil"; s.textContent=[
     // [VIDEOX GALERİ] Videolarım = Raporlarım ile BİREBİR aynı x-gal-* galeri (kart/seç/indir/sil/inline-rename +
     // alt seçim-çubuğu sınıfları HTML_TEMPLATE'ten gelir). Yalnız .x-gal-page İÇİNE video posteri + oynat + süre.
@@ -171,7 +174,7 @@
       var W=w||rv.videoWidth||640, H=h||rv.videoHeight||360;
       var cnv=document.createElement("canvas"); cnv.width=W; cnv.height=H; var cx=cnv.getContext("2d");
       var cstream; try{ cstream=cnv.captureStream(30); }catch(e){ fail("Tarayıcı video üretmeyi desteklemiyor."); return; }
-      var mime="video/webm"; try{ if(window.MediaRecorder && MediaRecorder.isTypeSupported("video/webm;codecs=vp9")) mime="video/webm;codecs=vp9"; }catch(e){}
+      var mime=vxEnIyiMime();   // [MP4 ÇIKTI] mp4/avc1 tercih, yoksa webm (hız-render çıktısı da mp4 olsun)
       var rec; try{ rec=new MediaRecorder(cstream,{mimeType:mime, videoBitsPerSecond:1800000}); }catch(e){ try{ rec=new MediaRecorder(cstream); }catch(e2){ fail("Video üretimi bu tarayıcıda desteklenmiyor."); return; } }
       var chunks=[]; rec.ondataavailable=function(e){ if(e.data&&e.data.size) chunks.push(e.data); };
       var toplamSrc=Math.max(0.001, kalan.reduce(function(a,s){return a+(s.end-s.start);},0)), bitenSrc=0;
@@ -205,7 +208,7 @@
       function tik(s){ if(!calisiyor) return; if(_duraklat){ requestAnimationFrame(function(){ tik(s); }); return; }   // [SEKME-DAYANIKLI] duraklatıldıysa ilerletme, sadece yeniden-zamanla
         ilerleme(s); if(rv.currentTime>=s.end-0.03||rv.ended){ try{ rv.pause(); }catch(e){} bitenSrc+=(s.end-s.start); i++; seg(); return; } requestAnimationFrame(function(){ tik(s); }); }
       rec.onstop=function(){ if(bitti) return;
-        var blob=new Blob(chunks,{type:"video/webm"});
+        var blob=new Blob(chunks,{type:(mime.indexOf("mp4")>=0?"video/mp4":"video/webm")});   // [MP4 ÇIKTI] kapsayıcı tipi (codecs HARİÇ -> dataUrl temiz)
         try{ var fr=new FileReader(); fr.onload=function(){ var durl=fr.result; var size=0; try{ var ci=durl.indexOf(","); size=Math.round((durl.length-(ci+1))*0.75); }catch(e){}
           var _ad=(v._oto ? (v.name||"video") : ((v.name||"video")+" (düzenlendi)"));   // [RT HIZLI KAYIT] oto-render: ham videonun ADINI koru (ekleme yok); manuel düzenleme: "(düzenlendi)"
           put({ id:"vx_"+Date.now()+"_"+Math.random().toString(36).slice(2,8), dataUrl:durl, name:_ad, ts:Date.now(), size:size }).then(function(){
@@ -316,7 +319,7 @@
     tl.addEventListener("touchstart", function(e){ if(e.touches&&e.touches[0]){ kaydirEl=track; seekToEl(e.touches[0].clientX, track); } }, {passive:true});
     document.addEventListener("touchmove", _tm, {passive:true}); document.addEventListener("touchend", _te);
     ov.querySelector(".ses").onclick=function(){ vd.muted=!vd.muted; senkSes(); };
-    // [#6] İndir: normal mod = .webm indir; düzenleme modu = YENİ VIDEO olarak kaydet (render).
+    // [#6] İndir: normal mod = videoyu indir (uzantı mp4/webm dataUrl'den); düzenleme modu = YENİ VIDEO olarak kaydet (render).
     indBtn.onclick=function(){ if(pl.classList.contains("duzenle")) kaydet(); else indir(v); };
     // ===== DÜZENLE (CapCut-vari çizelge): böl / sağ-tık (uzun-basma) hız+sil -> YENİ video (arka planda kodlama). =====
     var duzBtn=ov.querySelector(".duz");
