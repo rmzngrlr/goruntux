@@ -8025,6 +8025,15 @@
                 // görünen) ayrı öğe sayılmasın. Tut: profilin KENDİ içeriği (author==handle) VEYA RT'si (isRT).
                 // (Akış tarihini bozmasın diye _akisMs güncellemesinden ÖNCE.)
                 if (author && author !== handle && !isRT) continue;
+                // [SELF-REPOST = KENDİ GÖNDERİSİ — KÖK FIX 27 Ara 2026] Profil KENDİ tweet'ini repost edince X "repost
+                // etti" banner'ı koyar -> xTweetCell LEAD'i banner'ı görüp isRT=true yapar. AMA bu PROFİLİN KENDİ
+                // GÖNDERİSİdir (author===handle, id=kendi tweet'i). RT sayılınca: (a) dateMs=_akisMs (timeline) olur,
+                // aralık-dışı _akisMs ile final filtrede DÜŞEBİLİR; (b) dedup (bulunan[id]) daha aşağıdaki GERÇEK own-post
+                // nüshasını atlar -> gönderi TAMAMEN KAYBOLUR. Kullanıcı teşhisi: "hem gönderi hem RT, RT'ye girince
+                // gönderiye girmiyor" (ör. id 2136210417555025938, 2136369283814875200 — SNOW aralık-içi ama her
+                // seferinde atlandı). FIX: author===handle & isRT ise own-post'a ÇEVİR (isRT=false -> dateMs=SNOW=gerçek
+                // gönderi tarihi, tip=paylasim). Başkasının RT'si (author≠handle) DOKUNULMAZ. [[otomatik-profil-raporu]]
+                if (isRT && author && author === handle) { isRT = false; }
                 var _snow = SNOW(id);
                 // Non-RT (own) post/yorum kronolojik -> akış konumunu güncelle. RT'nin ETKİN tarihi = akış konumu.
                 // [RT TARİH SAĞLAMLIK 2026-12-26] _akisMs yalnız GERİYE (geçmişe) aksın. X bazen sırası bozuk
