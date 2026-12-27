@@ -3482,6 +3482,37 @@
     }
     // /all (Tümü) akışında mıyız? (tarama hasatı burada çalışır)
     function xGxAllSayfasiMi() { return /^https?:\/\/(?:x|twitter)\.com\/[^/?#]+\/all\b/i.test(location.href); }
+    // [DAR SEKME TARAMA 27 Ara 2026] Seçilen tür(ler)e göre EN UYGUN X profil sekmesi. Tek tür -> o türün kendi
+    // sekmesi (daha az kaydırma, daha hızlı); 2-3 tür -> /all (üst-küme, tek tarama birkaç sekme gezmekten iyi).
+    // Hasat/etiketleme/onay-filtresi AYNEN kalır: / sekmesine karışan RT'ler onay filtresinde elenir.
+    function xGxHedefSekmeYolu(tipler) {
+        var t = tipler || {};
+        var sayi = (t.paylasim ? 1 : 0) + (t.rt ? 1 : 0) + (t.yorum ? 1 : 0);
+        if (sayi === 1) {
+            if (t.paylasim) return '';                 // yalnız Gönderi -> profil ANA sayfa (/<handle>)
+            if (t.rt) return '/reposts';               // yalnız RT
+            if (t.yorum) return '/with_replies';       // yalnız Yorum
+        }
+        return '/all';                                 // 2-3 tür (ve emniyet için 0) -> Tümü
+    }
+    function xGxHedefSekme(handle, tipler) { return 'https://x.com/' + handle + xGxHedefSekmeYolu(tipler); }
+    function xGxHedefSekmeAd(tipler) {
+        var y = xGxHedefSekmeYolu(tipler);
+        return y === '' ? 'Gönderiler' : y === '/reposts' ? 'RT' : y === '/with_replies' ? 'Yorum' : 'Tümü';
+    }
+    // Mevcut konum, bu türler için BEKLENEN profil sekmesi mi? (handle-özel; alt-sekme son-ekini karşılaştırır)
+    function xGxMevcutAltSekme(handle) {
+        try {
+            var re = new RegExp('^\\/' + String(handle).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\/(all|with_replies|reposts|media|highlights|superfollows|affiliates))?\\/?$', 'i');
+            var m = location.pathname.match(re);
+            if (!m) return null;                       // /status/... veya farklı profil/sayfa -> timeline değil
+            return m[1] ? ('/' + m[1].toLowerCase()) : '';
+        } catch (e) { return null; }
+    }
+    function xGxTaramaSayfasiMi(handle, tipler) {
+        var cur = xGxMevcutAltSekme(handle);
+        return cur !== null && cur === xGxHedefSekmeYolu(tipler);
+    }
     function xGxProfilStilEkle() {
         if (document.getElementById('x-gx-profil-rapor-style')) return;
         const s = document.createElement('style');
@@ -7478,16 +7509,17 @@
             try { xTweetButonPollerBaslat(); } catch (e) {}
         } catch (e) {}
     }
-    // [#1/#4] /all'a yönlendirmeden sonra beklemedeki taramayı sürdür (widget /all'da yüklenince).
+    // [#1/#4] Hedef sekmeye yönlendirmeden sonra beklemedeki taramayı sürdür (widget o sekmede yüklenince).
     function xProfilBeklemedekiTaramaKontrol() {
         try {
-            if (!xGxAllSayfasiMi()) return;
             chrome.storage.local.get(['x_gx_pending_scan'], function (r) {
                 var p = r && r.x_gx_pending_scan;
                 if (!p || !p.handle) return;
                 var h = xGxProfilHandle();
                 if (!h || h.toLowerCase() !== String(p.handle).toLowerCase()) return;
                 if (Date.now() - (p.ts || 0) > 120000) { try { chrome.storage.local.remove('x_gx_pending_scan'); } catch (e) {} return; }
+                // [DAR SEKME] Pending kaydın seçtiği türlere göre BEKLENEN sekmeye vardık mı? (değilse bekle; sekme yüklenince yine çağrılır)
+                if (!xGxTaramaSayfasiMi(p.handle, (p.secim && p.secim.tipler) || { paylasim: true, rt: true, yorum: true })) return;
                 try {
                     chrome.storage.local.remove('x_gx_pending_scan', function () {
                         // timeline yüklensin diye kısa bekle, sonra tarama akışını başlat
@@ -7637,15 +7669,18 @@
     function xProfilTaramaBaslat(handle, secim) {
         xProfilPopupKapat();
         printLog('[GX Profil Rapor] TARAMA @' + handle + ' mod=' + secim.mod);
-        if (xGxAllSayfasiMi()) { xProfilTaramaCalistir(handle, secim); return; }
-        // /all'da değiliz (profil kökü/alt-sekme) -> işaretle + /all'a GİT; widget /all'da
-        // yeniden yüklenince beklemedeki taramayı sürdürür (xProfilBeklemedekiTaramaKontrol).
-        xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> Tümü (/all) sayfasına gidiliyor…</div>', false, true);
+        // [DAR SEKME] Seçilen türe göre hedef sekme: tek tür -> o türün sekmesi, 2-3 -> /all.
+        var _tip = secim.tipler || { paylasim: true, rt: true, yorum: true };
+        if (xGxTaramaSayfasiMi(handle, _tip)) { xProfilTaramaCalistir(handle, secim); return; }
+        // Doğru sekmede değiliz (profil kökü/başka alt-sekme) -> işaretle + hedef sekmeye GİT;
+        // widget orada yeniden yüklenince beklemedeki taramayı sürdürür (xProfilBeklemedekiTaramaKontrol).
+        var _hedefUrl = xGxHedefSekme(handle, _tip);
+        xProfilMesajGoster(handle, '<div class="x-gx-spin"><span class="d"></span> ' + xGxHedefSekmeAd(_tip) + ' sekmesine gidiliyor…</div>', false, true);
         try {
             chrome.storage.local.set({ x_gx_pending_scan: { handle: handle, secim: secim, ts: Date.now() } }, function () {
-                try { location.href = 'https://x.com/' + handle + '/all'; } catch (e) {}
+                try { location.href = _hedefUrl; } catch (e) {}
             });
-        } catch (e) { try { location.href = 'https://x.com/' + handle + '/all'; } catch (_) {} }
+        } catch (e) { try { location.href = _hedefUrl; } catch (_) {} }
     }
     // Faz 4b: HASAT -> URL listesi -> panelin KANITLANMIŞ "Başlat" akışına besle
     // (startAutomation: /api/auto/start [unify açıkken havuzu TEMİZLEMEZ=veri-kaybı-güvenli] +
