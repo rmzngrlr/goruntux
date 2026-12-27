@@ -3617,10 +3617,10 @@
             @keyframes xgxsp{ to{ transform:rotate(360deg); } }
             /* ===== CANLI TARAMA (ata eklenti gibi: bulgu sayısı + geçen süre) ===== */
             #x-gx-card .x-gx-tara-live{ margin:4px 0 2px; }
-            #x-gx-card .x-gx-tara-stats{ display:flex; gap:10px; margin-top:12px; }
-            #x-gx-card .x-gx-tara-stat{ flex:1 1 0; background:#111622; border:1px solid rgba(255,255,255,.1); border-radius:11px; padding:11px 12px; text-align:center; }
-            #x-gx-card .x-gx-tara-stat span{ display:block; color:#8b98a5; font-size:11.5px; font-weight:700; margin-bottom:4px; }
-            #x-gx-card .x-gx-tara-stat b{ font-size:22px; font-weight:800; color:#1d9bf0; font-variant-numeric:tabular-nums; }
+            #x-gx-card .x-gx-tara-stats{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+            #x-gx-card .x-gx-tara-stat{ flex:1 1 72px; min-width:72px; background:#111622; border:1px solid rgba(255,255,255,.1); border-radius:11px; padding:10px 8px; text-align:center; }
+            #x-gx-card .x-gx-tara-stat span{ display:block; color:#8b98a5; font-size:11px; font-weight:700; margin-bottom:4px; white-space:nowrap; }
+            #x-gx-card .x-gx-tara-stat b{ font-size:20px; font-weight:800; color:#1d9bf0; font-variant-numeric:tabular-nums; }
             /* ===== KEŞFET GELİŞMİŞ ARAMA (akordiyon; profil popup temasıyla aynı kart) ===== */
             .x-gx-ara-logo{ width:28px; height:28px; border-radius:50%; background:#00ba7c; color:#fff; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }
             #x-gx-card .x-gx-akor{ border-top:1px solid rgba(255,255,255,.07); }
@@ -7516,14 +7516,19 @@
             card.innerHTML = bas + (durum.html || '');
             return;
         }
-        if (durum.mod === 'tara') {   // [CANLI TARAMA — ata eklenti gibi] canlı bulgu sayısı + geçen süre + durdur butonu
+        if (durum.mod === 'tara') {   // [CANLI TARAMA — ata eklenti gibi] canlı TÜR-TÜR bulgu + geçen süre + durdur butonu
+            var _tp = durum.tipler || { paylasim: true, rt: true, yorum: true };
+            var _adlar = { paylasim: 'Gönderi', rt: 'RT', yorum: 'Yorum' };
+            var _statlar = '';
+            ['paylasim', 'rt', 'yorum'].forEach(function (k) {   // yalnız BAŞTA seçilen türler için kutu
+                if (_tp[k] === false) return;
+                _statlar += '<div class="x-gx-tara-stat"><span>' + _adlar[k] + '</span><b id="x-gx-tara-' + k + '">' + ((durum.say && durum.say[k]) || 0) + '</b></div>';
+            });
+            _statlar += '<div class="x-gx-tara-stat"><span>Geçen süre</span><b id="x-gx-tara-sure">' + (durum.sure || '00:00') + '</b></div>';
             card.innerHTML = bas
                 + '<div class="x-gx-tara-live">'
                 +   '<div class="x-gx-spin"><span class="d"></span> ' + (durum.msg || 'Aşağı doğru taranıyor…') + '</div>'
-                +   '<div class="x-gx-tara-stats">'
-                +     '<div class="x-gx-tara-stat"><span>Bulunan içerik</span><b id="x-gx-tara-adet">' + (durum.adet || 0) + '</b></div>'
-                +     '<div class="x-gx-tara-stat"><span>Geçen süre</span><b id="x-gx-tara-sure">' + (durum.sure || '00:00') + '</b></div>'
-                +   '</div>'
+                +   '<div class="x-gx-tara-stats">' + _statlar + '</div>'
                 + '</div>'
                 + '<div class="x-gx-act"><button class="x-gx-ghost" id="x-gx-tara-dur">Taramayı durdur ve bitir</button></div>'
                 + '<p class="x-gx-note">Ölçülü hızda taranıyor (X hız sınırına takılmamak için). Durdurursan o ana kadar bulunanlarla devam edebilirsin.</p>';
@@ -7575,11 +7580,15 @@
             card.innerHTML = bas
                 + `<div class="x-gx-info">Panelde açık rapor bulundu${durum.ad ? ': <b>' + xGxKac(durum.ad) + '</b>' : ''}.<br>`
                 + `En son içerik: <b>${tar || '—'}</b>.<br>Bu profilin <b>o tarihten bugüne</b> yeni içerikleri, raporun sonuna eklenecek.</div>`
+                + xGxTurSecHtml(durum.tipler)
                 + `<div class="x-gx-act"><button class="x-gx-ghost" id="x-gx-iptal">Vazgeç</button>`
                 + `<button class="x-gx-primary" id="x-gx-basla">Devam et ve tara</button></div>`
                 + `<p class="x-gx-note">Tarama ölçülü hızda yapılır (X hız sınırına takılmamak için). İstediğin an durdurabilirsin.</p>`;
             card.querySelector('#x-gx-iptal').onclick = xProfilPopupKapat;
-            card.querySelector('#x-gx-basla').onclick = function () { xProfilTaramaBaslat(handle, { mod: 'devam', sonTarihISO: durum.sonTarihISO }); };
+            card.querySelector('#x-gx-basla').onclick = function () {
+                var tipler = xGxTurSecOku(card); if (!tipler) return;   // hiç tür seçilmedi -> uyar, bekle
+                xProfilTaramaBaslat(handle, { mod: 'devam', sonTarihISO: durum.sonTarihISO, tipler: tipler });
+            };
             return;
         }
         // takvim (fresh) — varsayılan: bitiş ŞİMDİ (tarih+saat), başlangıç 1 yıl öncesi 00:00
@@ -7593,6 +7602,7 @@
             + `<div class="x-gx-info">Baştan rapor: taranacak <b>tarih+saat aralığını</b> seç. Seçilen aralık <b>eskiden yeniye</b> raporlanır (önce profil kartı).</div>`
             + `<div class="x-gx-row"><div style="flex:1"><label>Başlangıç</label><input type="datetime-local" id="x-gx-bas" max="${simdiDT}" value="${basDT}"></div>`
             + `<div style="flex:1"><label>Bitiş</label><input type="datetime-local" id="x-gx-bit" max="${simdiDT}" value="${simdiDT}"></div></div>`
+            + xGxTurSecHtml(durum.tipler)
             + `<div class="x-gx-act"><button class="x-gx-ghost" id="x-gx-iptal">Vazgeç</button>`
             + `<button class="x-gx-primary" id="x-gx-basla">Taramayı başlat</button></div>`
             + panelNot;
@@ -7601,8 +7611,27 @@
             var bas = card.querySelector('#x-gx-bas').value, bit = card.querySelector('#x-gx-bit').value;
             if (!bas || !bit) { alert('Lütfen başlangıç ve bitiş tarihlerini seç.'); return; }
             if (bas > bit) { alert('Başlangıç tarihi bitişten sonra olamaz.'); return; }
-            xProfilTaramaBaslat(handle, { mod: 'takvim', baslangicISO: bas, bitisISO: bit });
+            var tipler = xGxTurSecOku(card); if (!tipler) return;   // hiç tür seçilmedi -> uyar, bekle
+            xProfilTaramaBaslat(handle, { mod: 'takvim', baslangicISO: bas, bitisISO: bit, tipler: tipler });
         };
+    }
+    // [TÜR SEÇİMİ — BAŞTA] Kullanıcı taramadan ÖNCE hangi türleri (Gönderi/RT/Yorum) istediğini seçer.
+    // Takvim + devam ekranlarına eklenir; secim.tipler = {paylasim,rt,yorum} olarak taşınır (canlı sayım + onay ön-işareti).
+    // Başta ayrı class (.x-gx-tipcb-bas) kullanılır -> onay ekranının .x-gx-tipcb'leriyle karışmaz.
+    function xGxTurSecHtml(tipler) {
+        var t = tipler || { paylasim: true, rt: true, yorum: true };
+        var liste = [{ k: 'paylasim', ad: 'Gönderi' }, { k: 'rt', ad: 'RT' }, { k: 'yorum', ad: 'Yorum' }];
+        return '<div class="x-gx-tiplbl">Hangi türler taransın?</div>'
+            + '<div class="x-gx-tipsecler">' + liste.map(function (x) {
+                return '<label class="x-gx-tipsec"><input type="checkbox" class="x-gx-tipcb-bas" value="' + x.k + '"' + (t[x.k] === false ? '' : ' checked') + '><span>' + x.ad + '</span></label>';
+            }).join('') + '</div>'
+            + '<div class="x-gx-tipwarn" id="x-gx-tipwarn-bas" style="display:none">En az bir tür seç.</div>';
+    }
+    function xGxTurSecOku(card) {
+        var t = { paylasim: false, rt: false, yorum: false };
+        try { (card || document).querySelectorAll('.x-gx-tipcb-bas:checked').forEach(function (cb) { t[cb.value] = true; }); } catch (e) {}
+        if (!t.paylasim && !t.rt && !t.yorum) { try { var w = (card || document).querySelector('#x-gx-tipwarn-bas'); if (w) w.style.display = ''; } catch (e) {} return null; }
+        return t;
     }
     // FAZ 4 YER TUTUCU: /all tarama motoru burada bağlanacak. Şimdilik seçilen modu/parametreleri gösterir.
     function xProfilTaramaBaslat(handle, secim) {
@@ -7628,15 +7657,16 @@
             window.__xGxTaraIptal = false;   // [CANLI TARAMA] önceki iptal bayrağını temizle (yoksa yeni tarama anında iptal olur)
             var _taraBas = Date.now();
             var _mmss = function (ms) { var s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-            // [CANLI TARAMA KARTI — ata eklenti gibi] bulgu sayısı + geçen süre + durdur butonu (statik spinner yerine)
-            if (!document.getElementById('x-gx-card')) xProfilPopupAc(handle, { mod: 'tara', adet: 0, sure: '00:00' });
-            else xProfilPopupGuncelle(handle, { mod: 'tara', adet: 0, sure: '00:00' });
+            // [CANLI TARAMA KARTI — ata eklenti gibi] TÜR-TÜR bulgu + geçen süre + durdur butonu (statik spinner yerine)
+            var _tipler = secim.tipler || { paylasim: true, rt: true, yorum: true };   // başta seçilen türler (yoksa hepsi)
+            if (!document.getElementById('x-gx-card')) xProfilPopupAc(handle, { mod: 'tara', tipler: _tipler, sure: '00:00' });
+            else xProfilPopupGuncelle(handle, { mod: 'tara', tipler: _tipler, sure: '00:00' });
             _taraTmr = setInterval(function () { try { var el = document.getElementById('x-gx-tara-sure'); if (el) el.textContent = _mmss(Date.now() - _taraBas); } catch (e) {} }, 1000);
             printLog('[GX Hasat] başladı @' + handle + ' mod=' + secim.mod);
             var sonuc = await xProfilHasat(handle, secim, {
                 maxTur: 600, bekle: 650,   // [SONUNA KADAR] tavan 600: gerçek-dip dedektörü (scrollY) asıl durdurucu; bu yalnız güvenlik backstop'u
                 iptalKontrol: function () { return !!window.__xGxTaraIptal; },   // 'Taramayı durdur' butonu -> hasat döngüsü break -> bulunanlarla onay
-                ilerleme: function (n) { try { var el = document.getElementById('x-gx-tara-adet'); if (el) el.textContent = n; } catch (e) {} }   // canlı bulgu sayısı
+                ilerleme: function (say) { try { ['paylasim', 'rt', 'yorum'].forEach(function (k) { var el = document.getElementById('x-gx-tara-' + k); if (el) el.textContent = (say && say[k]) || 0; }); } catch (e) {} }   // canlı TÜR-TÜR bulgu sayısı
             });
             if (_taraTmr) { clearInterval(_taraTmr); _taraTmr = null; }
             var urls = ['https://x.com/' + handle];   // profil kartı (profile_header) ilk
@@ -7656,9 +7686,13 @@
         var ilk = sonuc.ogeler[0], son = sonuc.ogeler[sonuc.ogeler.length - 1];
         var aralik = ilk ? (xGxTarihTR(new Date(ilk.dateMs).toISOString()) + ' → ' + xGxTarihTR(new Date(son.dateMs).toISOString())) : '';
         // TÜR SEÇİMİ (kullanıcı isteği): yalnız istenen türleri (Paylaşım/RT/Yorum) rapora al.
+        // [BAŞTA SEÇİM TAŞINIR] Checkbox'lar, kullanıcının taramadan ÖNCE seçtiği türlere (secim.tipler) göre ÖN-İŞARETLİ gelir;
+        // son anda yine değiştirilebilir. secim.tipler yoksa (eski bekleyen tarama) hepsi işaretli.
+        var _bas = secim && secim.tipler;
         var tipler = [{ k: 'paylasim', ad: 'Paylaşım' }, { k: 'rt', ad: 'RT' }, { k: 'yorum', ad: 'Yorum' }];
         var secHtml = tipler.filter(function (t) { return (tipSay[t.k] || 0) > 0; }).map(function (t) {
-            return '<label class="x-gx-tipsec"><input type="checkbox" class="x-gx-tipcb" value="' + t.k + '" checked><span>' + t.ad + '</span><b>' + (tipSay[t.k] || 0) + '</b></label>';
+            var _isaret = (!_bas || _bas[t.k]) ? ' checked' : '';
+            return '<label class="x-gx-tipsec"><input type="checkbox" class="x-gx-tipcb" value="' + t.k + '"' + _isaret + '><span>' + t.ad + '</span><b>' + (tipSay[t.k] || 0) + '</b></label>';
         }).join('');
         var html = '<div class="x-gx-info"><b>' + sonuc.ogeler.length + ' içerik</b> bulundu'
             + (aralik ? ' <span style="color:#536471">(' + aralik + ')</span>' : '') + '</div>'
@@ -8094,17 +8128,18 @@
                 }
                 if (durduk) break;
             }
-            // [CANLI BULGU SAYISI] Her tur, o ana kadar bulunan+aralık-içi öğeleri say -> tarama kartına bildir
-            // (ata eklenti "Uyan Tweet" gibi). Final filtreyle (aşağıdaki arr.filter) AYNI karar -> canlı sayı == final.
+            // [CANLI BULGU SAYISI — TÜR-TÜR] Her tur, o ana kadar bulunan+aralık-içi öğeleri TÜRE GÖRE say -> karta bildir
+            // (ata "Uyan Tweet" gibi, ama tür ayrımlı). Final filtreyle (aşağıdaki arr.filter) AYNI karar -> canlı == final.
             if (opts.ilerleme) {
-                var _cs = 0;
+                var _say = { paylasim: 0, rt: 0, yorum: 0, toplam: 0 };
                 for (var _ck in bulunan) {
                     var _ci = bulunan[_ck];
                     if (secim.mod === 'takvim') { if (_ci.dateMs > bitMs) continue; if (basMs && _ci.dateMs < basMs) continue; }
                     else if (secim.mod === 'devam' && sinirMs) { if (_ci.dateMs && _ci.dateMs <= sinirMs) continue; }
-                    _cs++;
+                    if (_say[_ci.tip] !== undefined) _say[_ci.tip]++;
+                    _say.toplam++;
                 }
-                try { opts.ilerleme(_cs); } catch (e) {}
+                try { opts.ilerleme(_say); } catch (e) {}
             }
             if (durduk) break;
             // [DERİN SCROLL FIX — kardeş xProfilTiklaYakala ile EŞİT] X timeline VİRTUALİZE eder -> aşağı kayınca
