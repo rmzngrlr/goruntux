@@ -13,7 +13,24 @@
   // [MP4 ÇIKTI] Kayıt/render mime: mp4/avc1 tercih, yoksa webm. Uzantı dataUrl'in kapsayıcı tipinden türetilir.
   function vxEnIyiMime(){ var t=["video/mp4;codecs=avc1.640028","video/mp4;codecs=avc1.42E01E","video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"]; try{ for(var i=0;i<t.length;i++){ if(window.MediaRecorder && MediaRecorder.isTypeSupported(t[i])) return t[i]; } }catch(e){} return "video/webm"; }
   function vxExt(durl){ return /^data:video\/mp4/i.test(durl||"") ? ".mp4" : ".webm"; }
-  function indir(v){ try{ var a=document.createElement("a"); a.href=v.dataUrl; a.download=(v.name||"video")+vxExt(v.dataUrl); document.body.appendChild(a); a.click(); a.remove(); }catch(e){} }
+  // [KLASÖR] İndirmeyi EKLENTİYE yönlendir -> "GörüntüX - Videolar/VideoX Videoları/" alt-klasörü (sayfa-içi <a download>
+  // slash'ı siler, alt-klasör YAPAMAZ). Eklenti ~2.5sn ack vermezse (bridge/eklenti yok) eski <a download>'a düş
+  // (İndirilenler kökü). reqId eşleştirme -> ÇİFT-İNDİRME YOK (ack timer'ı iptal eder; çoklu-seçim her biri ayrı reqId).
+  var _vxIndSeq=0, _vxIndBek={};
+  function _vxIndAnchor(v){ try{ var a=document.createElement("a"); a.href=v.dataUrl; a.download=(v.name||"video")+vxExt(v.dataUrl); document.body.appendChild(a); a.click(); a.remove(); }catch(e){} }
+  function indir(v){
+    try{
+      var rid=(++_vxIndSeq);
+      _vxIndBek[rid]={ v:v, timer:setTimeout(function(){ if(_vxIndBek[rid]){ delete _vxIndBek[rid]; _vxIndAnchor(v); } }, 2500) };
+      window.postMessage({ type:"GX_VIDEOX_INDIR", reqId:rid, dataUrl:v.dataUrl, name:(v.name||"video") }, "*");
+    }catch(e){ _vxIndAnchor(v); }
+  }
+  try{ window.addEventListener("message", function(ev){
+    if(ev.source!==window || !ev.data || ev.data.type!=="GX_VIDEOX_INDIR_SONUC") return;
+    var b=_vxIndBek[ev.data.reqId]; if(!b) return; delete _vxIndBek[ev.data.reqId];
+    try{ clearTimeout(b.timer); }catch(e){}
+    if(!ev.data.ok) _vxIndAnchor(b.v);   // eklenti indiremedi -> köke düş (yine de dosya insin)
+  }); }catch(e){}
   function stil(){ if(document.getElementById("vx-stil")) return; var s=document.createElement("style"); s.id="vx-stil"; s.textContent=[
     // [VIDEOX GALERİ] Videolarım = Raporlarım ile BİREBİR aynı x-gal-* galeri (kart/seç/indir/sil/inline-rename +
     // alt seçim-çubuğu sınıfları HTML_TEMPLATE'ten gelir). Yalnız .x-gal-page İÇİNE video posteri + oynat + süre.

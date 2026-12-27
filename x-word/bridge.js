@@ -152,6 +152,20 @@ window.addEventListener("message", (event) => {
     try { chrome.runtime.sendMessage({ action: "videomatikBaslat", links: (event.data.links || []) }, () => { void chrome.runtime.lastError; }); } catch (e) {}
     return;
   }
+  // [VIDEOX INDIR] VideoX panelindeki videoyu alt-klasöre indir: data-URL'yi SW'ye ilet (chrome.downloads ->
+  // "GörüntüX - Videolar/VideoX Videoları/"), sonucu reqId ile panele geri yolla (panel ack gelmezse <a download>'a düşer).
+  if (event.data && event.data.type === "GX_VIDEOX_INDIR" && document.querySelector('meta[name="x-video-panel"]')) {
+    var _vxReq = event.data.reqId;
+    try {
+      chrome.runtime.sendMessage({ action: "videoxIndir", dataUrl: event.data.dataUrl, name: event.data.name || "" }, function (resp) {
+        void chrome.runtime.lastError;
+        try { window.postMessage({ type: "GX_VIDEOX_INDIR_SONUC", reqId: _vxReq, ok: !!(resp && resp.status === "success"), mesaj: (resp && resp.message) || "" }, "*"); } catch (e) {}
+      });
+    } catch (e) {
+      try { window.postMessage({ type: "GX_VIDEOX_INDIR_SONUC", reqId: _vxReq, ok: false, mesaj: "eklenti hatasi" }, "*"); } catch (e2) {}
+    }
+    return;
+  }
   // [CY TEMİZ KAYIT] Canlı Yayın sayfası (meta[name=cy-kayit]) kayıt düğmesi -> SW'ye ilet (serverless klip).
   // Yalnız CY işaretli sayfada relay edilir; rastgele site eklentiyi tetikleyemesin.
   if (event.data && (event.data.type === "CY_REC_START" || event.data.type === "CY_REC_STOP" || event.data.type === "CY_CLIP_CUT") && document.querySelector('meta[name="cy-kayit"]')) {

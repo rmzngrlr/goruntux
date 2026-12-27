@@ -1524,6 +1524,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep message channel open (async izin + indirme)
   }
 
+  // [VIDEOX INDIR] VideoX panelindeki videoyu ALT-KLASÖRE indir. <a download> slash'ı siler -> alt-klasör
+  // yapamaz; o yüzden data-URL'yi chrome.downloads ile "GörüntüX - Videolar/VideoX Videoları/"e indiriyoruz
+  // (X video + CY ile aynı kök). dataUrl = data:video/mp4|webm;base64,... ; uzantı mime'dan türer.
+  if (message.action === "videoxIndir") {
+    _gxIzin("videox", function (ok) {   // [AUTH] VideoX izni (indirme de buna bağlı)
+    if (!ok) { try { sendResponse({ status: "error", message: "VideoX yetkiniz yok." }); } catch (e) {} return; }
+    var _vxUrl = (message.dataUrl || "") + "";
+    if (!/^data:video\//i.test(_vxUrl)) { try { sendResponse({ status: "error", message: "gecersiz video verisi" }); } catch (e) {} return; }
+    var _vxExt = /^data:video\/mp4/i.test(_vxUrl) ? ".mp4" : ".webm";   // [MP4 ÇIKTI] kapsayıcı tipinden uzantı
+    var _vxAd = ((message.name || "VideoX") + "").replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 120) || "VideoX";
+    _vxAd = _vxAd.replace(/\.(mp4|webm)$/i, "");   // çift uzantı olmasın
+    if (!chrome.downloads || !chrome.downloads.download) { try { sendResponse({ status: "error", message: "downloads izni yok (reload gerekli)" }); } catch (e) {} return; }
+    try {
+      chrome.downloads.download({ url: _vxUrl, filename: "GörüntüX - Videolar/VideoX Videoları/" + _vxAd + _vxExt, saveAs: false }, function (id) {
+        var err = chrome.runtime.lastError;
+        if (err || id == null) { try { sendResponse({ status: "error", message: (err && err.message) || "indirme baslatilamadi" }); } catch (e) {} }
+        else { try { sendResponse({ status: "success", downloadId: id }); } catch (e) {} }
+      });
+    } catch (e) {
+      try { sendResponse({ status: "error", message: (e && (e.message || String(e))) || "indirme hatasi" }); } catch (e2) {}
+    }
+    }); // _gxIzin videox
+    return true; // async izin + indirme
+  }
+
   // [X VIDEO COZ] Tweet DETAY hard-load'unda TweetDetail GraphQL kancamizdan ONCE (prefetch/SSR) gelir ->
   // map bos kalir, buton cikmaz. Cozum: AUTH GEREKTIRMEYEN public embed ucu (cdn.syndication.twimg.com/
   // tweet-result) ile tweet id'den en yuksek bitrate mp4'u coz. Yalniz UST-SEVIYE mediaDetails (ANA tweet;
@@ -1924,7 +1949,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     var _cySeg = message.seg || 1;
     var _cyFinal = (message.final !== false);   // eski mesaj (final yok) -> true say -> sonek yok
     var _cyCok = !(_cySeg === 1 && _cyFinal);
-    var _cyDosya = "Canlı Yayın Kayıtları/" + _cyDosyaAdi(message.ad || _cyR3.ad) + (_cyCok ? ("-" + _cySeg) : "") + _cyUzanti;
+    var _cyDosya = "GörüntüX - Videolar/Canlı Yayın Videoları/" + _cyDosyaAdi(message.ad || _cyR3.ad) + (_cyCok ? ("-" + _cySeg) : "") + _cyUzanti;   // [KLASÖR] ana "GörüntüX - Videolar" altında CY alt-klasörü (X video + VideoX ile aynı kök)
     if (!chrome.downloads || !chrome.downloads.download) {
       _cyDurumYolla(_cyTid3, message.recId, "error", "Eklenti indirme izni yok (güncelleme gerekli).");
       if (_cyFinal) delete _cyRec[message.recId];
