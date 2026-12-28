@@ -548,6 +548,22 @@
         .progress-bar-fill.x-fmt-bitti::after { display: none; }
         @keyframes xFmtShine { 0% { transform: translateX(-120%); } 100% { transform: translateX(360%); } }
 
+        /* [RM-STAT] Rapor'matik ilerleme — profil tarama kartı dili (bayrak x_rm_panel_stat; .rm-stat.rm-run ile görünür) */
+        .rm-stat-wrap { display: none; }
+        #progress-area.rm-stat.rm-run .rm-stat-wrap { display: block; }
+        #progress-area.rm-stat .progress-label,
+        #progress-area.rm-stat .progress-bar-bg { display: none !important; }
+        #progress-area.rm-stat.rm-run #automation-timer { display: none; }   /* süre stat kutusunda; tamamlanınca (rm-run yok) banner geri gelir */
+        .rm-stat-wrap .rm-spin { display: flex; align-items: center; gap: 10px; color: var(--text-secondary, #8899a6); font-size: 14px; padding: 2px 0; }
+        .rm-stat-wrap .rm-spin .d { width: 16px; height: 16px; flex: none; border: 2px solid var(--border-color, rgba(255,255,255,.15)); border-top-color: var(--accent-color, #1d9bf0); border-radius: 50%; animation: rmStatSp .8s linear infinite; }
+        @keyframes rmStatSp { to { transform: rotate(360deg); } }
+        .rm-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .rm-stat-box { flex: 1 1 72px; min-width: 72px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-color, rgba(255,255,255,.1)); border-radius: 11px; padding: 10px 8px; text-align: center; }
+        .rm-stat-box span { display: block; color: var(--text-secondary, #8899a6); font-size: 11px; font-weight: 700; margin-bottom: 4px; white-space: nowrap; }
+        .rm-stat-box b { font-size: 20px; font-weight: 800; color: var(--accent-color, #1d9bf0); font-variant-numeric: tabular-nums; }
+        .rm-line { height: 4px; background: rgba(255,255,255,0.08); border-radius: 3px; margin-top: 12px; overflow: hidden; }
+        .rm-line-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #1d9bf0, #00ba7c); border-radius: 3px; transition: width .3s ease; }
+
         /* Clipboard preview and items list */
         .preview-box {
             background: rgba(0, 186, 124, 0.04);
@@ -1984,6 +2000,16 @@
                     </div>
 
                     <div class="progress-container" id="progress-area" style="display: none;">
+                        <!-- [RM-STAT] profil tarama kartı dili canlı görünüm (bayrak x_rm_panel_stat; .rm-stat.rm-run ile görünür). Klasik DOM aşağıda AYNEN durur. -->
+                        <div class="rm-stat-wrap">
+                            <div class="rm-spin"><span class="d"></span><span id="rm-stat-msg">Gönderiler alınıyor…</span></div>
+                            <div class="rm-stats">
+                                <div class="rm-stat-box"><span>Alınan</span><b id="rm-stat-alinan">0</b></div>
+                                <div class="rm-stat-box"><span>Toplam</span><b id="rm-stat-toplam">0</b></div>
+                                <div class="rm-stat-box"><span>Geçen süre</span><b id="rm-stat-sure">00:00</b></div>
+                            </div>
+                            <div class="rm-line"><div class="rm-line-fill" id="rm-stat-fill"></div></div>
+                        </div>
                         <div class="progress-label" id="progress-label-container">
                             <span id="progress-text">İlerleme: 0 / 0 tweet</span>
                             <span id="progress-percent">0%</span>
@@ -7547,6 +7573,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (timerEl) {
                 timerEl.innerText = "⏱ " + minutes + ":" + seconds;
             }
+            var _rs = document.getElementById('rm-stat-sure'); if (_rs) _rs.innerText = minutes + ":" + seconds;   // [RM-STAT] süre aynası
         }
 
         // Eklentinin arka plan servis worker'ını uyandırıp hemen iş yoklaması yaptırır.
@@ -8250,6 +8277,13 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 const barContainer = document.getElementById('progress-bar-container');
                 const timerEl = document.getElementById('automation-timer');
 
+                // [RM-STAT] Profil tarama kartı dili (bayrak x_rm_panel_stat, vars. açık). Klasik DOM AYNEN yazılır;
+                // yalnız .rm-stat sınıfı CSS ile klasik etiket/barı gizleyip stat kutularını gösterir. '0' -> birebir eski.
+                if (progressArea) {
+                    if (!progressArea.__rmInit) { progressArea.__rmInit = 1; try { if (localStorage.getItem('x_rm_panel_stat') !== '0') progressArea.classList.add('rm-stat'); } catch (e) {} }
+                    progressArea.classList.toggle('rm-run', data.status === 'running');
+                }
+
                 // [KUYRUK OTO-SIFIRLA] running->completed geçişini yakala (başarılı linkleri kuyruktan at).
                 var _oncekiTaramaDurum = window.__sonTaramaStatus; window.__sonTaramaStatus = data.status;
 
@@ -8286,6 +8320,12 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     document.getElementById('progress-text').innerText = "İlerleme: " + current + " / " + total + " tweet tamamlandı";
                     document.getElementById('progress-percent').innerText = percent + "%";
                     document.getElementById('progress-fill').style.width = percent + "%";
+                    // [RM-STAT] stat kutularına ayna (null-korumalı -> bayrak kapalıyken/öge yoksa zararsız)
+                    try {
+                        var _ra = document.getElementById('rm-stat-alinan'); if (_ra) _ra.innerText = current;
+                        var _rt = document.getElementById('rm-stat-toplam'); if (_rt) _rt.innerText = total;
+                        var _rf = document.getElementById('rm-stat-fill'); if (_rf) _rf.style.width = percent + "%";
+                    } catch (e) {}
                 } else if (data.status === 'completed') {
                     // [KUYRUK OTO-SIFIRLA] tarama YENİ bittiyse (running->completed): havuza GİREN linkleri kuyruktan sil, başarısızları bırak.
                     if (_oncekiTaramaDurum === 'running') { try { xTaranankuyrukTemizle(data.manuel_list); } catch (e) {} }
