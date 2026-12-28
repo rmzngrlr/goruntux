@@ -7635,9 +7635,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 if (b) { b.max = _ptDT(now); b.value = _ptDT(bugun); }   // başlangıç = bugünün 00:00'ı
                 if (t) { t.max = _ptDT(now); t.value = _ptDT(now); }       // bitiş = o anki saat
                 var uy = document.getElementById('pt-uyari'); if (uy) { uy.style.display = 'none'; uy.textContent = ''; }
+                var hu = document.getElementById('pt-handle-uyari'); if (hu) { hu.style.display = 'none'; hu.textContent = ''; }
                 ov.style.display = 'flex';
                 var hi = document.getElementById('pt-handle');
-                if (hi) { setTimeout(function () { try { hi.focus(); } catch (e) {} }, 30); }
+                if (hi) { hi.value = ''; setTimeout(function () { try { hi.focus(); } catch (e) {} }, 30); }   // her açılışta TEMİZ; açık X sekmesi varsa altta doldurulur, yoksa boş kalır
                 xPtHandleSor(false);   // alan boşsa açık X profilinden doldur
             } catch (e) {}
         }
@@ -7660,6 +7661,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var ov = document.getElementById('pt-spotlight');
                 if (ov) ov.addEventListener('mousedown', function (e) { if (e.target === ov) xPtSpotKapat(); });
             } catch (e) {}
+            // Kullanıcı yazmaya başlayınca handle uyarısını gizle.
+            try { var _hi = document.getElementById('pt-handle'); if (_hi) _hi.addEventListener('input', function () { var hu = document.getElementById('pt-handle-uyari'); if (hu) hu.style.display = 'none'; }); } catch (e) {}
             // Eklentiden gelen handle yanıtı -> force ise ÜZERİNE yaz, değilse alan BOŞSA doldur (yazılanı ezme).
             try {
                 window.addEventListener('message', function (ev) {
@@ -7667,9 +7670,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     var d = ev.data;
                     if (!d || d.type !== 'GX_PROFIL_HANDLE_YANIT') return;
                     var hi = document.getElementById('pt-handle'); if (!hi) return;
+                    var hu = document.getElementById('pt-handle-uyari');
                     var force = !!window.__ptHandleForce; window.__ptHandleForce = false;
-                    if (d.handle && (force || !hi.value)) { hi.value = String(d.handle); try { hi.focus(); } catch (e) {} }
-                    else if (!d.handle && force) { var uy = document.getElementById('pt-uyari'); if (uy) { uy.textContent = 'Açık bir X profil sekmesi bulunamadı.'; uy.style.display = 'block'; } }
+                    if (d.handle && (force || !hi.value)) { hi.value = String(d.handle); if (hu) hu.style.display = 'none'; try { hi.focus(); } catch (e) {} }
+                    else if (!d.handle && force) { if (hu) { hu.textContent = 'Açık X profil sekmesi yok'; hu.style.display = 'inline'; } }
                 });
             } catch (e) {}
         })();
@@ -9741,7 +9745,10 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             <p class="pt-spot-sub">Kullanıcı adı ve tarih–saat aralığı girip tür(ler)i seçin; eklenti o profili tarayıp gönderileri <b>açık rapora</b> ekler. (X'te o hesapta oturumunuz açık olmalı.)</p>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 <div>
-                    <label for="pt-handle" class="pt-lbl">Kullanıcı adı</label>
+                    <div style="display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:5px;">
+                        <label for="pt-handle" class="pt-lbl" style="margin-bottom:0;">Kullanıcı adı</label>
+                        <span id="pt-handle-uyari" style="display:none; color:var(--danger-color, #f4212e); font-size:11.5px; font-weight:600; text-align:right;"></span>
+                    </div>
                     <div class="pt-handle-wrap">
                         <span class="pt-at" id="pt-at" title="O anki X penceresindeki profili bul" onclick="xPtHandleSor(true)">@</span>
                         <input id="pt-handle" class="pt-handle-inp" type="text" autocomplete="off" spellcheck="false" placeholder="kullaniciadi">
