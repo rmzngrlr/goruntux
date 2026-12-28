@@ -2191,6 +2191,9 @@ def pool_data():
             # v3.75: RT'li tweet grubu icin. Tarayici .docx ureticisi (LOCAL_DOCX_JS gruplama
             # dongusu) bunu link'ten turetilen sahibe TERCIH eder -> RT yapanin altinda gruplar.
             "group_override": item.get("group_override", "") or "",
+            # [SADECE-LINK HAVUZ] icerik tarihi + tur -> parcaKur link parcasina gecirir (satir-ici tarih/rozet).
+            "ts": int(item.get("ts", 0) or 0),
+            "tip": item.get("tip", "") or "",
             "image_b64": img_b64,
             "image_mime": img_mime
         })
@@ -2265,6 +2268,14 @@ def manual_add():
         # bunu link'ten turetilen sahibe TERCIH eder.
         if group_override:
             item["group_override"] = group_override
+        # [SADECE-LINK HAVUZ] Link raporu ogesi icerik tarihi (ts=ms epoch) + tur (tip) tasir -> editor/PDF/Word
+        # satir-ici tarih+rozet dekorasyonu + "Saate gore" siralama bunlari okur. Bellek-ici dict; opsiyonel.
+        _ts = data.get("ts")
+        if isinstance(_ts, (int, float)) and _ts > 0:
+            item["ts"] = int(_ts)
+        _tip = (data.get("tip") or "").strip()
+        if _tip:
+            item["tip"] = _tip
         # FIX-POS (havuz birlesmesi): editor "+" bir bolumu ARALARA ekleyebilsin diye istege bagli
         # konumlu ekleme. after_index 0-tabanli gecerli bir konumsa oraya sokulur, degilse sona eklenir
         # (widget/panel eski davranis: after_index gondermez -> append). Mevcut pozisyonlar korunur.
@@ -2326,6 +2337,15 @@ def manual_bulk():
             go = (raw.get("group_override") or "").strip()
             if go:
                 item["group_override"] = go
+            # [SADECE-LINK HAVUZ] ogeler ts (icerik tarihi, ms) + tip (tur) tasiyabilir -> link raporu satir-ici
+            # tarih/rozet + "Saate gore" siralama. bulk zaten local (image=None); link raporunda IndexedDB'de
+            # gorsel yok -> panel bos gorsel kutusu uretmez (XLocalImages.hasImage false).
+            _rts = raw.get("ts")
+            if isinstance(_rts, (int, float)) and _rts > 0:
+                item["ts"] = int(_rts)
+            _rtip = (raw.get("tip") or "").strip()
+            if _rtip:
+                item["tip"] = _rtip
             pool.append(item)
             results.append("added")
             added += 1
