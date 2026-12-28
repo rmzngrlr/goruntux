@@ -524,11 +524,15 @@
         if(opts.l_italic) rPr+='<w:i/>';
         if(opts.l_underline) rPr+='<w:u w:val="single"/>';
         if(opts.l_strike) rPr+='<w:strike/>';
-        // [SAATE GÖRE] satır-içi önek: gri tarih run + renkli tür run (ikisi de link DEĞİL), sonra hyperlink
-        var _preXml='';
-        if(prefix){ _preXml+='<w:r><w:rPr><w:color w:val="667788"/><w:sz w:val="'+lSz+'"/><w:szCs w:val="'+lSz+'"/><w:rFonts w:ascii="'+xmlEsc(opts.l_font)+'" w:hAnsi="'+xmlEsc(opts.l_font)+'"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(prefix+'   ')+'</w:t></w:r>'; }
-        if(rzLbl){ _preXml+='<w:r><w:rPr><w:b/><w:color w:val="'+_lsRzHexWord(rzTip)+'"/><w:sz w:val="'+lSz+'"/><w:szCs w:val="'+lSz+'"/><w:rFonts w:ascii="'+xmlEsc(opts.l_font)+'" w:hAnsi="'+xmlEsc(opts.l_font)+'"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(rzLbl+'   ')+'</w:t></w:r>'; }
-        inner=_preXml+'<w:hyperlink r:id="'+rid+'"><w:r><w:rPr>'+rPr+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(url)+'</w:t></w:r></w:hyperlink>';
+        var _hyper='<w:hyperlink r:id="'+rid+'"><w:r><w:rPr>'+rPr+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(url)+'</w:t></w:r></w:hyperlink>';
+        if(prefix||rzLbl){
+          // [SAATE GÖRE] SÜTUN hizası = sekme durakları: [gri tarih] \t [renkli tür] \t [link] -> TÜM linkler aynı x'te
+          pPr+='<w:tabs><w:tab w:val="left" w:pos="2340"/><w:tab w:val="left" w:pos="3600"/></w:tabs>';
+          var _szf='<w:sz w:val="'+lSz+'"/><w:szCs w:val="'+lSz+'"/><w:rFonts w:ascii="'+xmlEsc(opts.l_font)+'" w:hAnsi="'+xmlEsc(opts.l_font)+'"/>';
+          var _dR=prefix?('<w:r><w:rPr><w:color w:val="667788"/>'+_szf+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(prefix)+'</w:t></w:r>'):'';
+          var _tR=rzLbl?('<w:r><w:rPr><w:b/><w:color w:val="'+_lsRzHexWord(rzTip)+'"/>'+_szf+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(rzLbl)+'</w:t></w:r>'):'';
+          inner=_dR+'<w:r><w:tab/></w:r>'+_tR+'<w:r><w:tab/></w:r>'+_hyper;
+        } else { inner=_hyper; }
       }
       return '<w:p><w:pPr>'+pPr+'</w:pPr>'+inner+'</w:p>';
     }
