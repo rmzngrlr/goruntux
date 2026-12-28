@@ -3192,7 +3192,10 @@ def teshis_log_ekle():
 @app.route('/api/teshis/data', methods=['POST'])
 def teshis_data():
     # [YALNIZ ADMIN] _auth_gate admin kapisi korur; ayri TESHIS_SIFRE yok.
-    return jsonify({"ok": True, "logs": _teshis_log[-400:], "app_build": UYGULAMA_SURUMU, "now": time.time()})
+    # [DB-MOD] Aktif kullanici deposu: GX_MERKEZI_DB bayragi -> MySQL (merkezi/panel+CY ortak) mi, yerel SQLite mi.
+    #   Flip (panel merkezi-DB gecisi) yapildiysa db_merkezi=true gorunur; sadece-admin teshis sayfasinda gosterilir.
+    return jsonify({"ok": True, "logs": _teshis_log[-400:], "app_build": UYGULAMA_SURUMU, "now": time.time(),
+                    "db_merkezi": bool(GX_MERKEZI_DB), "db_ad": (GX_MYSQL_DB if GX_MERKEZI_DB else "SQLite (yerel)")})
 
 @app.route('/api/teshis/clear', methods=['POST'])
 def teshis_clear():

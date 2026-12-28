@@ -49,6 +49,8 @@
   <button class="sec" id="havbtn">Havuz</button>
   <button class="sec" id="tembtn">Temizle</button>
   <span id="durum">bekleniyor...</span>
+  <!-- [DB-MOD] Aktif kullanici deposu rozeti: MySQL(merkezi)=flip yapildi / SQLite(yerel)=yapilmadi -->
+  <span id="dbmod" style="margin-left:auto;font-size:12px;padding:2px 8px;border-radius:6px;background:#22304a;color:#9fb2cc;white-space:nowrap;">DB: …</span>
  </header>
  <div class="ozet" id="ozet"></div>
  <div id="raporlar"></div>
@@ -115,7 +117,8 @@ async function kopyala(){
   var eski=btn.textContent; btn.textContent='Kopyalandı ✓'; btn.classList.add('kopya-ok'); setTimeout(function(){ btn.textContent=eski; btn.classList.remove('kopya-ok'); },1400);
 }
 function indir(){ try{ var txt=metinUret(); var b=new Blob([txt],{type:'text/plain'}); var u=URL.createObjectURL(b); var a=document.createElement('a'); a.href=u; a.download='goruntux-teshis-'+Date.now()+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },1500); }catch(e){} }
-async function tur(){ var d=await veri(); if(d&&d.ok){ sonVeri=d; renderLog(d.logs); $('durum').textContent=(d.logs?d.logs.length:0)+' satır — '+new Date().toLocaleTimeString('tr-TR'); } else if(d&&!d.ok){ if(_poll) clearInterval(_poll); $('durum').textContent='oturum/yetki sona erdi — sayfayı yenileyin'; } }
+function dbModGoster(d){ try{ var b=$('dbmod'); if(!b) return; if(d && d.db_merkezi){ b.textContent='DB: MySQL (merkezi: '+(d.db_ad||'')+')'; b.style.background='#13351f'; b.style.color='#54e39b'; b.title='Panel+Canlı Yayın ile ortak merkezi kullanıcı deposu (flip YAPILDI).'; } else { b.textContent='DB: SQLite (yerel)'; b.style.background='#3a2e12'; b.style.color='#f0c14b'; b.title='GörüntüX kendi yerel SQLite deposunu kullanıyor (merkezi-DB flip YAPILMADI).'; } }catch(e){} }
+async function tur(){ var d=await veri(); if(d&&d.ok){ sonVeri=d; renderLog(d.logs); dbModGoster(d); $('durum').textContent=(d.logs?d.logs.length:0)+' satır — '+new Date().toLocaleTimeString('tr-TR'); } else if(d&&!d.ok){ if(_poll) clearInterval(_poll); $('durum').textContent='oturum/yetki sona erdi — sayfayı yenileyin'; } }
 async function basla(){ await depolama(); sonMetas=await idbMetas(); ozetCiz(); await tur(); if(_poll) clearInterval(_poll); _poll=setInterval(tur,1500); }
 // [HAVUZ TEŞHİS] Bu tarayıcının havuz öğelerini göster (webshot gruplama + link teşhisi).
 // client_id localStorage'tan (panel ile aynı origin) -> /api/status manuel_list. AYNI sayfadan
