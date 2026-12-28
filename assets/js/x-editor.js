@@ -2161,7 +2161,8 @@ body:not(.light-theme) #editorModal .ed-link-wrap>.ed-link-ac:hover{background:#
 /* [SAATE GÖRE SATIR] gri tarih + renkli tür rozeti + link, tek satırda (mockup). Dar ekranda sarar. */
 #editorModal .ed-link-satir{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 #editorModal .ed-link-satir>.ed-link-wrap{flex:1 1 220px;min-width:180px;}
-#editorModal .ed-ls-tarih{color:#667788;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:138px;}
+#editorModal .ed-ls-tarih{color:#667788;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;flex:none;min-width:138px;}
+#editorModal .ed-ls-rozet-k{display:inline-flex;align-items:center;flex:none;min-width:90px;}   /* [HİZA] rozet hücresi SABİT genişlik -> rozet değişken olsa da linkler aynı x'te */
 #editorModal .ed-ls-rozet{font-size:12px;font-weight:600;line-height:1;padding:3px 10px;border-radius:999px;white-space:nowrap;}
 #editorModal .ed-ls-gonderi{background:#e8f0fe;color:#1a56c4;}
 #editorModal .ed-ls-yorum{background:#fdf1d8;color:#8a6212;}
@@ -8056,7 +8057,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
           var _lw='<div class="ed-link-wrap"><div class="ed-link ed-link-edit" contenteditable="true" data-i="'+i+'" data-p="'+k+'" spellcheck="false" style="'+cl+'">'+esc(shown)+'</div><button class="ed-link-ac" type="button" data-i="'+i+'" data-p="'+k+'" title="Linki yeni sekmede aç" aria-label="Linki yeni sekmede aç"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4h5v5"/><path d="M16 4l-7 7"/><path d="M14 11.5V15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 4 15V8a1.5 1.5 0 0 1 1.5-1.5H9"/></svg></button></div>';   // [LİNK AÇ] buton linkin HEMEN YANINDA (satır-içi, uzunluğa göre)
           if(p.satir){   // [SAATE GÖRE] satır-içi: gri tarih + renkli tür rozeti + link (mockup düzeni); tarih/tür p.ts/p.tip'ten
             var _lsT=(p.ts?xLinkTarihFmt(p.ts):''), _lsR=_lsRozet(p.tip);
-            var _lsPre=(_lsT?('<span class="ed-ls-tarih">'+esc(_lsT)+'</span>'):'')+(_lsR?('<span class="ed-ls-rozet '+_lsR.cls+'">'+esc(_lsR.lbl)+'</span>'):'');
+            // tarih + rozet hücrelerini DAİMA bas (boş olsa da) -> sabit genişlik -> TÜM linkler aynı x'te hizalanır
+            var _lsPre='<span class="ed-ls-tarih">'+esc(_lsT)+'</span>'
+                     +'<span class="ed-ls-rozet-k">'+(_lsR?('<span class="ed-ls-rozet '+_lsR.cls+'">'+esc(_lsR.lbl)+'</span>'):'')+'</span>';
             h.push('<div class="ed-link-satir">'+_lsPre+_lw+'</div>');
           } else { h.push(_lw); } }
         h.push('</div>');
