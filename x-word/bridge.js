@@ -228,6 +228,16 @@ window.addEventListener("message", (event) => {
     } catch(e) {}
   }
 
+  // [PROFİL MENÜ] Rapor'matik'teki "Bir profili baştan tara" formu -> SW x_gx_pending_scan kurar +
+  // doğru X alt-sekmesini açar; eklenti o sayfaya yüklenince mevcut resume (xProfilBeklemedekiTaramaKontrol) sürdürür.
+  if (event.data && event.data.type === "GX_PROFIL_MENU_TARA" && event.data.handle) {
+    try {
+      chrome.runtime.sendMessage({ action: "profilMenuTara", handle: event.data.handle, secim: event.data.secim || {} }, () => {
+        if (chrome.runtime.lastError) { /* ignore */ }
+      });
+    } catch(e) {}
+  }
+
   // Faz #1-A: yerel goruntu bayragini eklentiye bildir (widget bu bayraga gore goruntuyu
   // sunucuya gondermeyip panele iletir).
   if (event.data && event.data.type === "GX_SET_LOCAL_IMAGES") {

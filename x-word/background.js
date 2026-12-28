@@ -1359,6 +1359,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // kanalı açık tut: worker processServerJob çalışana kadar canlı kalsın
   }
 
+  // [PROFİL MENÜ] Panelden "Bir profili baştan tara": x_gx_pending_scan kur + doğru X alt-sekmesini aç.
+  // Eklenti o sayfaya yüklenince mevcut xProfilBeklemedekiTaramaKontrol taramayı sürdürür (yeni tarama kodu yok).
+  if (message.action === "profilMenuTara") {
+    const handle = (message.handle || "").toString().trim().replace(/^@+/, "");
+    const secim = message.secim || {};
+    if (!handle || !/^[A-Za-z0-9_]{1,15}$/.test(handle)) { try { sendResponse({ ok: false, sebep: "handle" }); } catch (e) {} return false; }
+    // Hedef sekme = türe göre (widget xGxHedefSekmeYolu ile AYNI): tek tür -> o sekme, 2-3/0 -> /all.
+    const t = secim.tipler || {};
+    const sayi = (t.paylasim ? 1 : 0) + (t.rt ? 1 : 0) + (t.yorum ? 1 : 0);
+    let yol = "/all";
+    if (sayi === 1) { yol = t.paylasim ? "" : (t.rt ? "/reposts" : "/with_replies"); }
+    const url = "https://x.com/" + handle + yol;
+    try {
+      chrome.storage.local.set({ x_gx_pending_scan: { handle: handle, secim: secim, ts: Date.now() } }, () => {
+        void chrome.runtime.lastError;
+        try { chrome.tabs.create({ url: url, active: true }, () => { void chrome.runtime.lastError; }); } catch (e) {}
+        try { sendResponse({ ok: true }); } catch (e) {}
+      });
+    } catch (e) { try { sendResponse({ ok: false, sebep: "storage" }); } catch (_) {} }
+    return true; // async: storage.set callback'inden sonra yanıtla
+  }
+
   // SILINDI (v3.62) — ucu de widget.js'te SIFIR cagriya sahipti (grep ile dogrulandi):
   //   navigateTab : URL dogrulamasi olmayan zorla sekme yonlendirme. Canli bir gonderen
   //                 eklenirse dogrudan "keyfi yonlendirme" primitifi olurdu.
