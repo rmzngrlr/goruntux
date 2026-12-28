@@ -194,21 +194,44 @@
   function xGxRaporDurumHesapla(handle) {
     return new Promise(function (resolve) {
       var ad = ""; try { ad = window.__xActiveReportName || ""; } catch (e) {}
+      handle = (handle || "").toLowerCase();
+      var hRe = handle ? new RegExp("(?:/|^)" + handle + "/status/(\\d{5,25})", "i") : null;
+      var rtRe = handle ? new RegExp("^rt:" + handle + ":(\\d{5,25})", "i") : null;
+      var snow = function (id) { try { return Number((BigInt(id) >> BigInt(22)) + BigInt(1288834974657)); } catch (e) { return 0; } };
+      var enYeniMs = 0, handleGordu = false;
+      // [DEVAM — SADECE-LİNK FIX] Rapor ADI "(@handle)" içeriyorsa bu handle'ın raporu say (sadece-link raporunda
+      // RT linkleri FARKLI yazarı gösterir -> url'den handle anlaşılmayabilir; ad gate'i bunu yakalar).
+      try { if (handle && ad && new RegExp("@" + handle + "(?![\\w])", "i").test(ad)) handleGordu = true; } catch (e) {}
+      // 1) AÇIK RAPORUN MANUEL KÜMELERİ (sadece-link raporu DAHİL — CLIENT/IndexedDB; /api/status sunucu havuzunda YOKTUR).
+      // Her link parçası url + ts (dateMs) taşır -> en yeni içerik tarihi (devam sınırı) buradan; ts yoksa url id -> Snowflake.
+      try {
+        var mc = window.__xManualClusters || [];
+        for (var ci = 0; ci < mc.length; ci++) {
+          var pr = (mc[ci] && mc[ci].item && mc[ci].item.parcalar) || [];
+          for (var pi = 0; pi < pr.length; pi++) {
+            var p = pr[pi]; if (!p || p.tur !== 'link') continue;
+            var u = (p.url != null ? ('' + p.url) : ''); if (!u) continue;
+            if (hRe && hRe.test(u)) handleGordu = true;   // bu handle'ın kendi gönderi/yorum linki
+            var ms = (p.ts || 0); if (!ms) { var m0 = u.match(/\/status\/(\d{5,25})/); if (m0) ms = snow(m0[1]); }
+            if (ms > enYeniMs) enYeniMs = ms;
+          }
+        }
+      } catch (e) {}
+      // 2) SUNUCU HAVUZU (capture/yakalama raporları — eski yol, korunur).
       var cid = ""; try { cid = localStorage.getItem("x_client_id") || ""; } catch (e) {}
-      if (!cid) { resolve({ dolu: false, ad: ad }); return; }
+      var bitir = function () { resolve({ dolu: (handleGordu && enYeniMs > 0), ad: ad, sonTarihISO: enYeniMs ? new Date(enYeniMs).toISOString() : "" }); };
+      if (!cid) { bitir(); return; }
       fetch("/api/status?client_id=" + encodeURIComponent(cid)).then(function (r) { return r.json(); }).then(function (j) {
         var list = (j && j.manuel_list) || [];
-        var enYeniMs = 0;
-        var hRe = handle ? new RegExp("(?:/|^)" + handle + "/status/(\\d{5,25})", "i") : null;
-        var rtRe = handle ? new RegExp("^rt:" + handle + ":(\\d{5,25})", "i") : null;
         for (var i = 0; i < list.length; i++) {
           var link = (list[i] && list[i].link) || "";
           var m = (hRe && link.match(hRe)) || (rtRe && link.match(rtRe));
           if (!m) continue;
-          try { var ms = Number((BigInt(m[1]) >> BigInt(22)) + BigInt(1288834974657)); if (ms > enYeniMs) enYeniMs = ms; } catch (e) {}
+          handleGordu = true;
+          var ms2 = snow(m[1]); if (ms2 > enYeniMs) enYeniMs = ms2;
         }
-        resolve({ dolu: enYeniMs > 0, ad: ad, sonTarihISO: enYeniMs ? new Date(enYeniMs).toISOString() : "" });
-      }).catch(function () { resolve({ dolu: false, ad: ad }); });
+        bitir();
+      }).catch(bitir);
     });
   }
 
