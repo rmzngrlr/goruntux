@@ -2149,7 +2149,11 @@ def get_status():
                 "link": item["link"] or "",
                 "has_image": bool(item["image"]),
                 "is_profile": bool(item.get("is_profile", False)),
-                "group": pool_group_key(item)
+                "group": pool_group_key(item),
+                # [SADECE-LINK HAVUZ] devam sorgusu (xGxRaporDurumHesapla) havuzdan en-yeni icerik tarihini bulsun:
+                # lr ogesi RT'de farkli yazar linki tasir (handle url'den anlasilmaz) -> ts dogrudan tarih verir.
+                "ts": int(item.get("ts", 0) or 0),
+                "lr": bool(item.get("lr", False))
             }
             for i, item in enumerate(pool)
         ]
@@ -2194,6 +2198,7 @@ def pool_data():
             # [SADECE-LINK HAVUZ] icerik tarihi + tur -> parcaKur link parcasina gecirir (satir-ici tarih/rozet).
             "ts": int(item.get("ts", 0) or 0),
             "tip": item.get("tip", "") or "",
+            "lr": bool(item.get("lr", False)),   # link-raporu ogesi -> editor/docx per-oge cizmez; bolum kartlari turetilir
             "image_b64": img_b64,
             "image_mime": img_mime
         })
@@ -2276,6 +2281,10 @@ def manual_add():
         _tip = (data.get("tip") or "").strip()
         if _tip:
             item["tip"] = _tip
+        # [SADECE-LINK HAVUZ] lr=link-raporu ogesi: RAPORUN ASIL KAYNAGI ama editor/docx per-oge KART cizmez
+        # (bolum kartlari __xManualClusters'tan havuzdan turetilir; local-docx lr ogelerini gruplamadan duser).
+        if data.get("lr"):
+            item["lr"] = True
         # FIX-POS (havuz birlesmesi): editor "+" bir bolumu ARALARA ekleyebilsin diye istege bagli
         # konumlu ekleme. after_index 0-tabanli gecerli bir konumsa oraya sokulur, degilse sona eklenir
         # (widget/panel eski davranis: after_index gondermez -> append). Mevcut pozisyonlar korunur.
@@ -2346,6 +2355,8 @@ def manual_bulk():
             _rtip = (raw.get("tip") or "").strip()
             if _rtip:
                 item["tip"] = _rtip
+            if raw.get("lr"):
+                item["lr"] = True
             pool.append(item)
             results.append("added")
             added += 1

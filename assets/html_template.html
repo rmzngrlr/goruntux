@@ -3690,6 +3690,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 if (it.h1_override != null) { o.h1_override = it.h1_override; }
                 if (it.h1_ov) { o.h1_ov = it.h1_ov; }
                 if (it.h2_ov) { o.h2_ov = it.h2_ov; }
+                // [SADECE-LINK HAVUZ] lr/ts/tip KORUNMALI: havuz link raporunun ASIL KAYNAĞI bu öğelerdir;
+                // kaybolursa reopen'da xLinkRaporPoolMu false -> bölüm kartları türetilemez (veri kaybı).
+                if (it.lr) { o.lr = true; }
+                if (it.ts) { o.ts = it.ts; }
+                if (it.tip) { o.tip = it.tip; }
                 return o;
             });
             var _pdfs = {};   // [PDF MOTORU] oto-kayitta orijinal PDF baytlarini koru (yalniz hala referanslananlar)
@@ -3871,7 +3876,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             if (!snap) return [];
             try { _paylasSavedAd = (snap.rec && (snap.rec.name || (snap.rec.filename || '').replace(/\.docx$/i, ''))) || ''; } catch (e) {}   // [KAYITLI RAPOR] dosya adı için rapor adı
             var _savOv = window.__xEditorOverlay, _savMc = window.__xManualClusters;
-            try { window.__xEditorOverlay = snap.overlay; window.__xManualClusters = (snap.rec.manualClusters || []); return (await XE.buildBirimler(snap.items, snap.stil)) || []; }
+            try { window.__xEditorOverlay = snap.overlay; window.__xManualClusters = (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(snap.items)) ? window.xLinkRaporPoolHidre(snap.items, (snap.rec && snap.rec.name) || '') : (snap.rec.manualClusters || []); return (await XE.buildBirimler(snap.items, snap.stil)) || []; }
             finally { window.__xEditorOverlay = _savOv; window.__xManualClusters = _savMc; }
         }
         function _paylasBirimListe() {
@@ -4689,7 +4694,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         _ov.byLink[k] = { parcalar: it.parcalar || null, h2: (it.h2_override != null ? it.h2_override : null), h2sil: (it.h2_sil ? 1 : 0), grup: (it.group_override != null ? it.group_override : null), h1over: (it.h1_override != null ? it.h1_override : null), h1ov: (it.h1_ov || null), h2ov: (it.h2_ov || null) };
                     }
                 }
-                window.__xEditorOverlay = _ov; window.__xManualClusters = (rec.manualClusters || []);
+                window.__xEditorOverlay = _ov; window.__xManualClusters = (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(items)) ? window.xLinkRaporPoolHidre(items, rec.name || '') : (rec.manualClusters || []);
                 var stil = rec.editorStyle || XE.toStyleOpts();
                 var B = await XE.buildBirimler(items, stil);
                 XE.belge = { stil: stil, birimler: B };
@@ -4721,7 +4726,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             var _savBelge = XE.belge, _savOv = window.__xEditorOverlay, _savMc = window.__xManualClusters, _savAc = window.__xEdAcCalisiyor, _savFiltre = window.__xPaylasFiltre;
             try {
                 window.__xEdAcCalisiyor = true;
-                window.__xEditorOverlay = snap.overlay; window.__xManualClusters = (snap.rec.manualClusters || []);
+                window.__xEditorOverlay = snap.overlay; window.__xManualClusters = (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(snap.items)) ? window.xLinkRaporPoolHidre(snap.items, (snap.rec && snap.rec.name) || '') : (snap.rec.manualClusters || []);
                 var B = await XE.buildBirimler(snap.items, snap.stil);
                 XE.belge = { stil: snap.stil, birimler: B };
                 window.__xPaylasFiltre = secSet || null;
@@ -4851,7 +4856,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
             }
             window.__xEditorOverlay = _ov;
             window.__xReportPdfs = rec.pdfs || {};   // [PDF MOTORU] reload/yeniden-baglanmada orijinal PDF baytlarini da geri yukle
-            window.__xManualClusters = (rec.manualClusters || []);
+            window.__xManualClusters = (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(items)) ? window.xLinkRaporPoolHidre(items, rec.name || '') : (rec.manualClusters || []);
             try { if (window.XEditor) { window.XEditor.belge = { stil: {}, birimler: [] }; } } catch (e) {}
             if (rec.editorStyle) { try { xApplyStyleOpts(rec.editorStyle); } catch (e) {} }
             // [MANUEL HAVUZ] Overlay re-hidre edildi -> havuz bir sonraki poll'da YENİDEN çizilsin ki manuel
@@ -4953,6 +4958,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var body = { title: it.title || '', link: it.link || '', local: true };
                 if (it.is_profile) { body.is_profile = true; }
                 if (it.group_override) { body.group_override = it.group_override; }
+                if (it.lr) { body.lr = true; }   // [SADECE-LINK HAVUZ] lr/ts/tip re-push edilsin -> suppression + devam + satır-içi
+                if (it.ts) { body.ts = it.ts; }
+                if (it.tip) { body.tip = it.tip; }
                 try { await fetch('/api/manual/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) {}
             }
             return true;
@@ -6772,6 +6780,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     var b = { title: it.title || '', link: it.link || '' };
                     if (it.is_profile) { b.is_profile = true; }
                     if (it.group_override) { b.group_override = it.group_override; }
+                    // [SADECE-LINK HAVUZ] lr/ts/tip havuza geri yazılsın -> pool_data döndürür -> suppression (lr)
+                    // + devam sorgusu (ts) + satır-içi tarih/rozet (ts/tip) çalışır.
+                    if (it.lr) { b.lr = true; }
+                    if (it.ts) { b.ts = it.ts; }
+                    if (it.tip) { b.tip = it.tip; }
                     return b;
                 });
                 if (_bulkItems.length) {
@@ -6790,7 +6803,9 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 }
                 window.__xEditorOverlay = _ov2;
                 window.__xReportPdfs = rec.pdfs || {};   // [PDF MOTORU] orijinal PDF baytlari (gercek/secilebilir PDF ciktisi + editorde yeniden-render)
-                window.__xManualClusters = (rec.manualClusters || []);   // #2: manuel blokları geri yükle
+                // [SADECE-LINK HAVUZ] Havuz-tabanlı link raporu (tüm rec.items lr) -> bölüm kartlarını HAVUZDAN TÜRET
+                // (tek kaynak: pool lr öğeleri); aksi halde eski manualCluster bloklarını geri yükle.
+                window.__xManualClusters = (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(rec.items)) ? window.xLinkRaporPoolHidre(rec.items, rec.name || '') : (rec.manualClusters || []);   // #2: manuel blokları geri yükle
                 try { if (window.XEditor) { window.XEditor.belge = { stil: {}, birimler: [] }; } } catch (e) {}   // bayat belge temizle; sonraki Önizle havuzdan + overlay'den kurar
                 if (rec.editorStyle) { xApplyStyleOpts(rec.editorStyle); }
                 // 4) Faz 2: açılan rapor AKTİF olur (oto-kayıt bundan sonra buna yazar). Faz 3: URL /<slug>
@@ -6823,9 +6838,12 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // (Önizle=editör) görünmez; manuel-only rapor (ör. sadece-link tek-bölüm) için de editörü oto-aç.
                 // İçerik sayımı manuel küme parçalarını da sayar -> manuel-only rapor "boş" değil "N içerik".
                 var _poolBos = !(rec.items && rec.items.length);
-                var _mcParcaN = 0; try { (rec.manualClusters || []).forEach(function (mc) { var _p = (mc && mc.item && mc.item.parcalar) || []; _mcParcaN += _p.length; }); } catch (e) {}
-                var _icerikN = (rec.items ? rec.items.length : 0) + _mcParcaN;
-                if (opts.editorBosAc && _poolBos) { try { if (window.XEditor && window.XEditor.ac) { window.XEditor.ac({ fresh: true }); } } catch (e) {} }
+                // [SADECE-LINK HAVUZ] Havuz link raporu: pool DOLU ama render bölüm kartları (lr öğeleri suppress) ->
+                // _poolBos=false olsa da editörü oto-aç (aksi halde Önizle=editör link raporunda görünmez kalırdı).
+                var _poolLinkRapor = !!(window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(rec.items));
+                var _mcParcaN = 0; try { (window.__xManualClusters || rec.manualClusters || []).forEach(function (mc) { var _p = (mc && mc.item && mc.item.parcalar) || []; _mcParcaN += _p.length; }); } catch (e) {}
+                var _icerikN = (_poolLinkRapor ? 0 : (rec.items ? rec.items.length : 0)) + _mcParcaN;
+                if (opts.editorBosAc && (_poolBos || _poolLinkRapor)) { try { if (window.XEditor && window.XEditor.ac) { window.XEditor.ac({ fresh: true }); } } catch (e) {} }
                 showToast('Rapor açıldı: ' + (rec.name || '') + (_icerikN ? ' — ' + _icerikN + ' içerik' : ' — boş (düzenlemeye başla)'), 'success');
             } catch (err) {
                 console.error('Rapor açma hatası:', err);
@@ -6867,6 +6885,13 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     var rec = await window.XSavedReports.get(ids[i]);
                     if (!rec || !rec.items || !rec.items.length) { continue; }
                     raporSay++;
+                    // [SADECE-LINK HAVUZ] Havuz link raporu (tüm items lr): birleşik rapor KARIŞIK olur -> lr öğeleri
+                    // suppress edilir ama türetme yapılmaz. İçerik kaybolmasın: lr öğelerini havuza BASMA, bunun
+                    // yerine TÜRETİLMİŞ bölüm kümelerini manuel bloklara kat (birleşik raporda section-card olarak çizilir).
+                    if (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(rec.items)) {
+                        try { _mcAll = _mcAll.concat(window.xLinkRaporPoolHidre(rec.items, rec.name || '')); } catch (e) {}
+                        continue;
+                    }
                     if (rec.manualClusters && rec.manualClusters.length) { _mcAll = _mcAll.concat(rec.manualClusters); }
                     var imgs = rec.images || {};
                     // Bu raporun ögelerini TEK TOPLU istekle ekle (dedup:true -> önceki raporlardan geleni atlar).

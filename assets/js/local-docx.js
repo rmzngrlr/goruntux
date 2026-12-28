@@ -137,6 +137,12 @@
       } catch(e){}
     }
 
+    // [SADECE-LINK HAVUZ] lr:true havuz ögeleri RAPORUN ASIL KAYNAĞIDIR ama per-öge KART/blok olarak ÇİZİLMEZ:
+    // bölüm kartları __xManualClusters'tan (havuzdan türetilmiş; xLinkRaporKumeKur) gelir. Burada gruplamadan
+    // DÜŞÜR ki çift çizim olmasın. Legacy manualCluster raporları lr taşımaz -> etkilenmez. __birimler
+    // sağlandığında (editör/docx) grup zaten 963'te eziliyor -> bu filtre yalnız planGetir/ham-havuz yolunu etkiler.
+    try { items = (items || []).filter(function(it){ return !(it && it.lr); }); } catch(e){}
+
     // [bitişik-dizi gruplama]: Manuel bölüm VARSA (belge-oluşturucu modu) otomatik hesap gruplaması
     // ARDIŞIK diziye iner -> aynı hesabın havuzda yan yana içerikleri birleşir, araya manuel/başka
     // hesap girince grup O NOKTADA bölünür (A1, manuel, A2 mümkün). ELLE taşıma (group_override) ve

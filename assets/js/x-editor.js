@@ -223,13 +223,20 @@
       if (!cid) { bitir(); return; }
       fetch("/api/status?client_id=" + encodeURIComponent(cid)).then(function (r) { return r.json(); }).then(function (j) {
         var list = (j && j.manuel_list) || [];
+        // [SADECE-LINK HAVUZ] lr öğeleri AÇIK link raporunun içeriği (havuz açılışta bu rapora set edildi); ts
+        // DOĞRUDAN içerik tarihi (RT'de farklı yazar -> link handle içermez, Snowflake yetmez). Havuz TEK KAYNAK
+        // emniyet ağı (kümeler yüklenmese de): en-yeni lr ts'yi biriktir, döngü SONUNDA (handleGordu kesinleşince,
+        // sıra-bağımsız) uygula -> yalnız bu rapor BU handle'ınsa (ad-gate line 204 VEYA own-post hRe) sayılır.
+        var lrEnYeni = 0;
         for (var i = 0; i < list.length; i++) {
           var link = (list[i] && list[i].link) || "";
+          if (list[i] && list[i].lr) { if (hRe && hRe.test(link)) handleGordu = true; var mt = (list[i].ts || 0); if (mt > lrEnYeni) lrEnYeni = mt; continue; }
           var m = (hRe && link.match(hRe)) || (rtRe && link.match(rtRe));
           if (!m) continue;
           handleGordu = true;
           var ms2 = snow(m[1]); if (ms2 > enYeniMs) enYeniMs = ms2;
         }
+        if (handleGordu && lrEnYeni > enYeniMs) enYeniMs = lrEnYeni;
         bitir();
       }).catch(bitir);
     });
@@ -322,6 +329,47 @@
     if(!clusters.length) ekleKart('', linkParca(items));
     return clusters;
   };
+  // [SADECE-LINK HAVUZ] Havuz-tabanlı link raporu dedektörü: havuz öğeleri (rec.items / /api/pool/data items)
+  // HEPSİ lr:true ise bu bir havuz link raporudur -> bölüm kartları havuzdan TÜRETİLİR (xLinkRaporKumeKur),
+  // ham lr öğeleri local-docx'te gruplamadan düşer (çift çizim yok). Legacy (manualClusters) raporlar lr taşımaz.
+  window.xLinkRaporPoolMu = function (items) {
+    try {
+      items = items || [];
+      if (!items.length) return false;
+      for (var i = 0; i < items.length; i++) { if (!(items[i] && items[i].lr)) return false; }
+      return true;
+    } catch (e) { return false; }
+  };
+  // Havuz lr öğelerinden (tek kaynak) bölüm kümelerini (manualClusters) TÜRET. baslik = rapor adı (mavi h2).
+  // mod localStorage x_profil_linksir ('tur'|'saat'). __xManualClusters bununla kurulur -> editör/PDF/Word render.
+  window.xLinkRaporPoolHidre = function (items, baslik) {
+    try {
+      var objs = (items || []).filter(function (it) { return it && it.lr; }).map(function (it) { return { url: (it.link || ''), tip: (it.tip || ''), dateMs: (it.ts || 0) }; });
+      var mod = 'tur'; try { mod = (localStorage.getItem('x_profil_linksir') === 'saat' ? 'saat' : 'tur'); } catch (e) {}
+      return window.xLinkRaporKumeKur(objs, baslik || '', mod);
+    } catch (e) { return []; }
+  };
+  // [SADECE-LINK HAVUZ] Linkleri havuza yazmak için bulk payload'ı kur (lr+ts+tip+group_override). mod'a göre
+  // group_override: 'tur' + >=2 tür + tipgrup bayrağı -> 'gxtip:<tip>' (bölüm başlıkları); 'saat' -> '' (düz/kronolojik).
+  window.xLinkRaporHavuzOgeleri = function (items, mod) {
+    mod = (mod === 'saat') ? 'saat' : 'tur';
+    items = (items || []).filter(function (x) { return x && (x.url || x.link); });
+    var _ms = function (o) { return (o && (o.dateMs != null ? o.dateMs : o.ts)) || 0; };
+    var tipOn = true; try { tipOn = (localStorage.getItem('x_profil_tipgrup') !== '0'); } catch (e) {}
+    var tipSet = {}; items.forEach(function (o) { if (o.tip) tipSet[o.tip] = 1; });
+    var grupla = (mod === 'tur' && tipOn && Object.keys(tipSet).length >= 2);
+    var TIPSIRA = ['paylasim', 'rt', 'yorum'];
+    // Türe: tür sırasına göre (bölümler düzgün); Saate: eski->yeni (kronolojik) — havuz sırası = görünür sıra.
+    var sirali = items.slice();
+    if (mod === 'saat') { sirali.sort(function (a, b) { return _ms(a) - _ms(b); }); }
+    else if (grupla) { sirali.sort(function (a, b) { var da = TIPSIRA.indexOf(a.tip), db = TIPSIRA.indexOf(b.tip); if (da < 0) da = 9; if (db < 0) db = 9; return (da - db) || (_ms(a) - _ms(b)); }); }
+    else { sirali.sort(function (a, b) { return _ms(a) - _ms(b); }); }
+    return sirali.map(function (o) {
+      var b = { title: '', link: (o.url || o.link), lr: true, ts: _ms(o), tip: (o.tip || '') };
+      if (grupla && o.tip) b.group_override = 'gxtip:' + o.tip;
+      return b;
+    });
+  };
   try {
     window.addEventListener("message", function (ev) {
       if (ev.source !== window) return;
@@ -340,8 +388,18 @@
         // [TÜRE/SAATE TAKAS] Küme kurma TEK KAYNAK = window.xLinkRaporKumeKur (yukarıda; hem oluşturma hem toggle kullanır).
         // Varsayılan 'tur' (tür bölümleri; eski davranış). Her link parçası url+tip+ts taşır -> sonradan saate göre takaslanabilir.
         var _mod = 'tur'; try { _mod = (localStorage.getItem('x_profil_linksir') === 'saat' ? 'saat' : 'tur'); } catch (e) {}
-        var _clusters = window.xLinkRaporKumeKur(_items, baslik, _mod);
-        var rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
+        // [SADECE-LINK HAVUZ] Bayrak x_linkrapor_havuz (vars. '1'=havuz/tek-kaynak). ON: linkler havuz lr öğesi
+        // olarak saklanır (rec.items), bölüm kartları açılışta havuzdan TÜRETİLİR (openSavedReport 6793). OFF:
+        // eski manualCluster yolu (rollback; bit-aynı). Mevcut eski raporlar HER iki durumda manualCluster'dan açılır.
+        var _havuz = true; try { _havuz = (localStorage.getItem('x_linkrapor_havuz') !== '0'); } catch (e) {}
+        var rec;
+        if (_havuz) {
+          var _poolOg = window.xLinkRaporHavuzOgeleri(_items, _mod);
+          rec = { name: baslik, items: _poolOg, images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [] };
+        } else {
+          var _clusters = window.xLinkRaporKumeKur(_items, baslik, _mod);
+          rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
+        }
         try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
         try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
         window.XSavedReports.save(rec).then(function (meta) {
