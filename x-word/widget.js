@@ -3038,11 +3038,12 @@
                 }
                 
                 const timerEl = document.getElementById('w-progress-timer');
-                if (timerEl) {
+                {
                     const elapsed = Math.floor((Date.now() - startTime) / 1000);
                     const min = String(Math.floor(elapsed / 60)).padStart(2, '0');
                     const sec = String(elapsed % 60).padStart(2, '0');
-                    timerEl.innerText = "⏱ " + min + ":" + sec;
+                    if (timerEl) timerEl.innerText = "⏱ " + min + ":" + sec;
+                    const _rk0 = document.getElementById('rmk-sure'); if (_rk0) _rk0.textContent = min + ":" + sec;   // [RM-KART] süre aynası
                 }
                 
                 if (timerIntervalId) clearInterval(timerIntervalId);
@@ -3054,10 +3055,12 @@
                     if (liveTimerEl) {
                         liveTimerEl.innerText = "⏱ " + min + ":" + sec;
                     }
+                    const _rkLive = document.getElementById('rmk-sure'); if (_rkLive) _rkLive.textContent = min + ":" + sec;   // [RM-KART] süre aynası
                 }, 1000);
             }
 
             function updateWidgetProgress(gorev) {
+                try { xRmKartGuncelle(gorev); } catch (e) {}   // [RM-KART] X sayfası canlı kartı (bayrak x_rm_kart)
                 const box = document.getElementById('w-progress-box');
                 const counter = document.getElementById('w-progress-counter');
                 const fill = document.getElementById('w-progress-bar-fill');
@@ -3093,6 +3096,81 @@
                 if (ring) { const C = 100.53; ring.setAttribute('stroke-dashoffset', String(C * (1 - pct / 100))); }
                 const scanTxt = document.getElementById('w-scan-txt');
                 if (scanTxt) { scanTxt.textContent = `${completed}/${total}`; }
+            }
+
+            // [RM-KART] Rapor'matik çalışırken X sayfasında profil-tarama kartı dilinde CANLI kart.
+            // Profil popover'ından (#x-gx-card) AYRI (#x-gx-rm-card) -> çakışmaz; sabit sağ-alt.
+            // Dock halkası/kutusu AYNEN kalır (profil deseni: kart=belirgin, dock=kalıcı mini).
+            // Bayrak x_rm_kart (localStorage, vars. açık; '0' -> kart yok, yalnız eski dock = bit-aynı).
+            // Gezinme-tabanlı: updateWidgetProgress her poll/sayfada çağrıldığından kart yeniden çizilir.
+            function xRmKartStilEkle() {
+                if (document.getElementById('x-gx-rm-style')) return;
+                var s = document.createElement('style'); s.id = 'x-gx-rm-style';
+                s.textContent = '' +
+                    '#x-gx-rm-card{ position:fixed; right:20px; bottom:20px; z-index:2147483600; width:min(300px,calc(100vw - 24px));' +
+                    ' background:#0e141f; color:#e7e9ea; border-radius:16px; box-shadow:0 12px 40px rgba(0,0,0,.5);' +
+                    ' border:1px solid rgba(255,255,255,.08); padding:16px 18px; box-sizing:border-box;' +
+                    ' font-family:-apple-system,Segoe UI,Roboto,sans-serif; animation:rmkPop .14s ease; }' +
+                    '@keyframes rmkPop{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }' +
+                    '@keyframes rmkSp{ to{ transform:rotate(360deg); } }' +
+                    /* YAKALAMA sürerken kart KESİN gizli (geç oluşsa da) -> ekran görüntüsüne GİRMEZ (profil #x-gx-ov deseni) */
+                    'html.x-gx-capturing #x-gx-rm-card{ display:none !important; }' +
+                    '#x-gx-rm-card h3{ margin:0 0 2px; font-size:17px; font-weight:800; color:#e7e9ea; display:flex; align-items:center; gap:8px; }' +
+                    '#x-gx-rm-card .rmk-sub{ color:#8b98a5; font-size:13px; margin:6px 0 2px; }' +
+                    '#x-gx-rm-card .rmk-stats{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }' +
+                    '#x-gx-rm-card .rmk-stat{ flex:1 1 72px; min-width:72px; background:#111622; border:1px solid rgba(255,255,255,.1); border-radius:11px; padding:10px 8px; text-align:center; }' +
+                    '#x-gx-rm-card .rmk-stat span{ display:block; color:#8b98a5; font-size:11px; font-weight:700; margin-bottom:4px; white-space:nowrap; }' +
+                    '#x-gx-rm-card .rmk-stat b{ font-size:20px; font-weight:800; color:#1d9bf0; font-variant-numeric:tabular-nums; }' +
+                    '#x-gx-rm-card .rmk-line{ height:4px; background:rgba(255,255,255,.1); border-radius:3px; margin-top:12px; overflow:hidden; }' +
+                    '#x-gx-rm-card .rmk-line-fill{ height:100%; width:0%; background:#1d9bf0; border-radius:3px; transition:width .3s ease; }' +
+                    '#x-gx-rm-card .rmk-spin{ display:flex; align-items:center; gap:10px; color:#8b98a5; font-size:13px; padding:12px 0 2px; }' +
+                    '#x-gx-rm-card .rmk-spin .d{ width:15px; height:15px; flex:none; border:2px solid rgba(255,255,255,.2); border-top-color:#1d9bf0; border-radius:50%; animation:rmkSp .8s linear infinite; }' +
+                    '#x-gx-rm-card .rmk-act{ margin-top:14px; }' +
+                    '#x-gx-rm-card .rmk-stop{ width:100%; font-weight:800; font-size:14px; border-radius:9999px; padding:10px 20px; cursor:pointer; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.05); color:#e7e9ea; }' +
+                    '#x-gx-rm-card .rmk-stop:hover{ background:rgba(255,255,255,.1); }';
+                (document.head || document.documentElement).appendChild(s);
+            }
+            function xRmKartGuncelle(gorev) {
+                var kapali = false;
+                try { if (localStorage.getItem('x_rm_kart') === '0') kapali = true; } catch (e) {}
+                var mevcut = document.getElementById('x-gx-rm-card');
+                if (kapali || !gorev || !gorev.aktif) {
+                    if (mevcut) mevcut.remove();
+                    return;
+                }
+                xRmKartStilEkle();
+                var kart = mevcut;
+                if (!kart) {
+                    kart = document.createElement('div'); kart.id = 'x-gx-rm-card';
+                    kart.innerHTML = '' +
+                        '<h3>&#9889; GörüntüX Raporu</h3>' +
+                        '<div class="rmk-sub">Linkler sırayla taranıyor…</div>' +
+                        '<div class="rmk-stats">' +
+                        '<div class="rmk-stat"><span>Alınan</span><b id="rmk-alinan">0</b></div>' +
+                        '<div class="rmk-stat"><span>Kalan</span><b id="rmk-kalan">0</b></div>' +
+                        '<div class="rmk-stat"><span>Geçen süre</span><b id="rmk-sure">00:00</b></div>' +
+                        '</div>' +
+                        '<div class="rmk-line"><div class="rmk-line-fill" id="rmk-fill"></div></div>' +
+                        '<div class="rmk-spin"><span class="d"></span><span id="rmk-msg">Gönderiler alınıyor…</span></div>' +
+                        '<div class="rmk-act"><button type="button" class="rmk-stop">Durdur ve bitir</button></div>';
+                    (document.body || document.documentElement).appendChild(kart);
+                    var stop = kart.querySelector('.rmk-stop');
+                    if (stop) stop.addEventListener('click', function (ev) {
+                        if (ev) ev.stopPropagation();
+                        // Mevcut Rapor'matik iptal yolu (dock cancel) -> yeni iptal mantığı YOK.
+                        try { var c = document.getElementById('w-scan-cancel'); if (c) c.click(); } catch (e2) {}
+                        var m = document.getElementById('rmk-msg'); if (m) m.textContent = 'Durduruluyor…';
+                    });
+                }
+                var completed = (gorev.combinedData) ? gorev.combinedData.length : 0;
+                var total = 0;
+                if (gorev.total_count) { total = gorev.total_count; }
+                else if (gorev.kuyruk) { total = completed + gorev.kuyruk.length; }
+                var kalan = Math.max(0, total - completed);
+                var pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+                var _a = document.getElementById('rmk-alinan'); if (_a) _a.textContent = completed;
+                var _k = document.getElementById('rmk-kalan'); if (_k) _k.textContent = kalan;
+                var _f = document.getElementById('rmk-fill'); if (_f) _f.style.width = pct + '%';
             }
 
             // Live DOM logging helper
@@ -11111,6 +11189,7 @@
                     });
                 }
             } else {
+                try { xRmKartGuncelle(null); } catch (e) {}   // [RM-KART] aktif görev yok -> Rapor'matik kartını kaldır
                 printLog("Aktif görev yok. Tekil tivit kontrolü yapılıyor...");
                 // Idle Mod: tekil tweet sayfasi VEYA profil sayfasi -> "Rapora Ekle" butonu.
                 // X: tekil tweet regex. Non-X: background TEK GEÇİT'tir (widget yalnız onun
