@@ -7864,7 +7864,7 @@
             // [TÜR GRUPLAMA] link'le birlikte TÜR (tip) de taşınır -> 2+ tür varsa panel tür-başlıklı bölümler kurar.
             _linkRapor: function () {
                 var filtreli = _secTipFiltre(); if (!filtreli) return;
-                var ogeler = filtreli.map(function (o) { return { url: o.link, tip: (o.tip || '') }; }).filter(function (x) { return x.url; });
+                var ogeler = filtreli.map(function (o) { return { url: o.link, tip: (o.tip || ''), dateMs: (o.dateMs || 0) }; }).filter(function (x) { return x.url; });   // [TÜRE/SAATE TAKAS] dateMs taşı -> rapor saate göre de sıralanabilsin (bg/bridge items'ı olduğu gibi aktarır)
                 if (!ogeler.length) { xProfilMesajGoster(handle, '<div class="x-gx-info">Aktarılacak link bulunamadı.</div>'); return; }
                 xProfilLinkRaporGonder(handle, ogeler);
             }
