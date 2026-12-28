@@ -507,7 +507,11 @@
         + '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
         + '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
     }
-    function linkXml(url, afterTwips, withBorder, keepN){
+    // [SAATE GÖRE] ts(ms) -> "26 Ara 2026 09:14" (Word öneki); tür etiketi _lsTurWord.
+    function _lsFmtWord(ms){ try{ if(!ms) return ''; var d=new Date(ms); if(isNaN(d.getTime())) return ''; var A=['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara']; var p=function(n){ return (n<10?'0':'')+n; }; return d.getDate()+' '+A[d.getMonth()]+' '+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes()); }catch(e){ return ''; } }
+    function _lsTurWord(tip){ return ({ paylasim:'Gönderi', rt:'RT', yorum:'Yorum' })[tip]||''; }
+    function _lsRzHexWord(tip){ return (tip==='yorum')?'8a6212':(tip==='rt')?'1f7a3d':'1a56c4'; }
+    function linkXml(url, afterTwips, withBorder, keepN, prefix, rzLbl, rzTip){
       // [KEEPNEXT FIX] link içeriğin SON parçası DEĞİLSE (ör. link üstte -> ardından görsel gelir)
       // keepNext -> görsel linkinden kopup sonraki sayfaya kaçmaz (orphan başlık+link boşluğu biter).
       var pPr=((keepN===true)?'<w:keepNext/>':'')+jc(opts.l_align)+'<w:spacing w:after="'+afterTwips+'"'+_satirLineAttr()+'/>';
@@ -520,7 +524,11 @@
         if(opts.l_italic) rPr+='<w:i/>';
         if(opts.l_underline) rPr+='<w:u w:val="single"/>';
         if(opts.l_strike) rPr+='<w:strike/>';
-        inner='<w:hyperlink r:id="'+rid+'"><w:r><w:rPr>'+rPr+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(url)+'</w:t></w:r></w:hyperlink>';
+        // [SAATE GÖRE] satır-içi önek: gri tarih run + renkli tür run (ikisi de link DEĞİL), sonra hyperlink
+        var _preXml='';
+        if(prefix){ _preXml+='<w:r><w:rPr><w:color w:val="667788"/><w:sz w:val="'+lSz+'"/><w:szCs w:val="'+lSz+'"/><w:rFonts w:ascii="'+xmlEsc(opts.l_font)+'" w:hAnsi="'+xmlEsc(opts.l_font)+'"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(prefix+'   ')+'</w:t></w:r>'; }
+        if(rzLbl){ _preXml+='<w:r><w:rPr><w:b/><w:color w:val="'+_lsRzHexWord(rzTip)+'"/><w:sz w:val="'+lSz+'"/><w:szCs w:val="'+lSz+'"/><w:rFonts w:ascii="'+xmlEsc(opts.l_font)+'" w:hAnsi="'+xmlEsc(opts.l_font)+'"/></w:rPr><w:t xml:space="preserve">'+xmlEsc(rzLbl+'   ')+'</w:t></w:r>'; }
+        inner=_preXml+'<w:hyperlink r:id="'+rid+'"><w:r><w:rPr>'+rPr+'</w:rPr><w:t xml:space="preserve">'+xmlEsc(url)+'</w:t></w:r></w:hyperlink>';
       }
       return '<w:p><w:pPr>'+pPr+'</w:pPr>'+inner+'</w:p>';
     }
@@ -1117,7 +1125,7 @@
             else if(_p.tur==='metin'){ var _mh=String(_p.metin||''); var _mtxt=_mh.replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').trim(); if(_mtxt) body.push(textXml(_mh, _KN_FIX ? (_pi!==_lastEmit) : true)); }
             else if(_p.tur==='baslik'){ var _bx=abasXml(String(_p.metin||'')); if(_bx) body.push(_bx); }   // [ARA BAŞLIK] parça-içi başlık -> Word: NORMAL paragraf (Başlık 2 DEĞİL) + metin boyutu + kalın baseline + kullanıcının satır-içi biçimi (italik/renk/altçizgi/vb.) KORUNUR (abasXml)
             else if(_p.tur==='link'){ var _lu=(_p.url!=null && String(_p.url).trim()!=='')?String(_p.url).trim():((yeniLinkBosAcik() && _pi!==_asilL)?'':u.link);
-              if(_lu){ var _bord=(u.cizgi && _pi===_lastEmit); body.push(linkXml(_lu, _bord?360:120, _bord, _KN_FIX ? (_pi!==_lastEmit) : false)); if(_bord) _cizgiKondu=true; } }   // [SAYFALAMA] son değilse (link üstte) link alt-boşluğu 120 = link-altta'daki ortadaki görselin af'ı -> iç boşluk deseni eşit
+              if(_lu){ var _bord=(u.cizgi && _pi===_lastEmit); var _pfxW='', _rzW='', _rzT=''; if(_p.satir){ _pfxW=(_p.ts?_lsFmtWord(_p.ts):''); _rzW=_lsTurWord(_p.tip); _rzT=_p.tip||''; } body.push(linkXml(_lu, _bord?360:120, _bord, _KN_FIX ? (_pi!==_lastEmit) : false, _pfxW, _rzW, _rzT)); if(_bord) _cizgiKondu=true; } }   // [SAYFALAMA/SAATE GÖRE] satir -> tarih+tür öneki (gri tarih + renkli tür run)
           }
           if(u.cizgi && !_cizgiKondu) body.push(grupSonuXml());   // link son değilse: ayrı ayraç (parça sırası serbest)
         } else {

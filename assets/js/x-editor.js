@@ -252,6 +252,13 @@
       return d.getDate()+' '+A[d.getMonth()]+' '+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());
     }catch(e){ return ''; }
   }
+  // [SAATE GÖRE ROZET] tür -> {lbl, cls} (satır-içi renkli rozet; Gönderi mavi, Yorum amber, RT yeşil). Bilinmeyen -> null.
+  function _lsRozet(tip){
+    if(tip==='paylasim') return { lbl:'Gönderi', cls:'ed-ls-gonderi' };
+    if(tip==='rt')       return { lbl:'RT',      cls:'ed-ls-rt' };
+    if(tip==='yorum')    return { lbl:'Yorum',   cls:'ed-ls-yorum' };
+    return null;
+  }
   // items = [{url, tip, dateMs}] (dateMs ms ya da 0). Döner: manualClusters dizisi (afterUid zinciri sırayı korur).
   window.xLinkRaporKumeKur = function(items, baslik, mod){
     mod = (mod==='saat') ? 'saat' : 'tur';
@@ -273,15 +280,11 @@
       clusters.push({ afterUid:prevUid, item:it }); prevUid=u; ilk=false;
     };
     if(mod==='saat'){
+      // SATIR-İÇİ düzen: TEK kart, eski->yeni; her link parçası satir:true + tip + ts taşır -> editör/PDF/Word
+      // "gri tarih + renkli rozet + link" tek satırda çizer (ayrı baslik parçası YOK; xLinkRaporMu yalnız link kabul eder).
       var sirali = items.slice().sort(function(a,b){ return _ms(a)-_ms(b); });   // eski->yeni
-      var u=_mkId(), pr=[];
-      sirali.forEach(function(o){
-        var ts=_ms(o), tl=(TIPTEK[o.tip]||''), fmt=xLinkTarihFmt(ts);
-        var etk = fmt ? (fmt + (tl ? (' · '+tl) : '')) : (tl || '');   // "28 Ara 2026 14:32 · Gönderi" (ts yoksa yalnız tür / boş)
-        if(etk) pr.push({ tur:'baslik', id:_pid(), metin:etk });
-        pr.push({ tur:'link', url:o.url, tip:(o.tip||''), ts:ts });
-      });
-      clusters.push({ afterUid:'', item:{ manual:true, uid:u, link:'', parcalar:pr, h2_override:baslik } });
+      var pr = sirali.map(function(o){ return { tur:'link', url:o.url, tip:(o.tip||''), ts:_ms(o), satir:true }; });
+      clusters.push({ afterUid:'', item:{ manual:true, uid:_mkId(), link:'', parcalar:pr, h2_override:baslik } });
       return clusters;
     }
     // mod==='tur': x_profil_tipgrup bayrağı + >=2 tür -> tür bölümleri; aksi TEK kart düz linkler
@@ -2155,6 +2158,18 @@ body:not(.light-theme) #editorModal .ed-link-wrap>.ed-link-ac:hover{background:#
 #editorModal .ed-link-edit{outline:none;border:1px dashed #d0d7de;border-radius:6px;padding:4px 8px;min-height:18px;background:#fff;cursor:text;}
 #editorModal .ed-link-edit:empty:before{content:"Bağlantı URL'si…";color:#9aa3ad;}
 #editorModal .ed-link-edit:focus{border-color:#1565c0;border-style:solid;background:rgba(21,101,192,0.05);}
+/* [SAATE GÖRE SATIR] gri tarih + renkli tür rozeti + link, tek satırda (mockup). Dar ekranda sarar. */
+#editorModal .ed-link-satir{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+#editorModal .ed-link-satir>.ed-link-wrap{flex:1 1 220px;min-width:180px;}
+#editorModal .ed-ls-tarih{color:#667788;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:138px;}
+#editorModal .ed-ls-rozet{font-size:12px;font-weight:600;line-height:1;padding:3px 10px;border-radius:999px;white-space:nowrap;}
+#editorModal .ed-ls-gonderi{background:#e8f0fe;color:#1a56c4;}
+#editorModal .ed-ls-yorum{background:#fdf1d8;color:#8a6212;}
+#editorModal .ed-ls-rt{background:#e3f6e8;color:#1f7a3d;}
+body:not(.light-theme) #editorModal .ed-ls-tarih{color:#8b98a5;}
+body:not(.light-theme) #editorModal .ed-ls-gonderi{background:rgba(29,120,230,0.20);color:#7db2f5;}
+body:not(.light-theme) #editorModal .ed-ls-yorum{background:rgba(180,130,30,0.22);color:#e0b86a;}
+body:not(.light-theme) #editorModal .ed-ls-rt{background:rgba(40,150,70,0.20);color:#6fd08c;}
 #editorModal .ed-ustswap{margin-left:6px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#334;cursor:pointer;user-select:none;padding:2px 8px;border:1px solid #d0d7de;border-radius:16px;background:#f6f8fa;}
 #editorModal .ed-ustswap input{width:16px;height:16px;cursor:pointer;accent-color:#1DA1F2;}
 #editorModal .ed-line{border:0;border-top:2px solid #d0d7de;margin:2px 0 18px;}
@@ -8038,7 +8053,12 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
           // eklenen boş link asıl linki etkilemez, görünüm takası olmaz); sonradan eklenen ek link boş kalsın.
           var _asilK=_asilLinkIdx(b.item.parcalar);
           var shown=(p.url!=null && p.url!=='') ? p.url : ((yeniLinkBosAcik() && k!==_asilK) ? '' : lk);
-          h.push('<div class="ed-link-wrap"><div class="ed-link ed-link-edit" contenteditable="true" data-i="'+i+'" data-p="'+k+'" spellcheck="false" style="'+cl+'">'+esc(shown)+'</div><button class="ed-link-ac" type="button" data-i="'+i+'" data-p="'+k+'" title="Linki yeni sekmede aç" aria-label="Linki yeni sekmede aç"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4h5v5"/><path d="M16 4l-7 7"/><path d="M14 11.5V15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 4 15V8a1.5 1.5 0 0 1 1.5-1.5H9"/></svg></button></div>'); }   // [LİNK AÇ] buton linkin HEMEN YANINDA (satır-içi, uzunluğa göre)
+          var _lw='<div class="ed-link-wrap"><div class="ed-link ed-link-edit" contenteditable="true" data-i="'+i+'" data-p="'+k+'" spellcheck="false" style="'+cl+'">'+esc(shown)+'</div><button class="ed-link-ac" type="button" data-i="'+i+'" data-p="'+k+'" title="Linki yeni sekmede aç" aria-label="Linki yeni sekmede aç"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4h5v5"/><path d="M16 4l-7 7"/><path d="M14 11.5V15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 4 15V8a1.5 1.5 0 0 1 1.5-1.5H9"/></svg></button></div>';   // [LİNK AÇ] buton linkin HEMEN YANINDA (satır-içi, uzunluğa göre)
+          if(p.satir){   // [SAATE GÖRE] satır-içi: gri tarih + renkli tür rozeti + link (mockup düzeni); tarih/tür p.ts/p.tip'ten
+            var _lsT=(p.ts?xLinkTarihFmt(p.ts):''), _lsR=_lsRozet(p.tip);
+            var _lsPre=(_lsT?('<span class="ed-ls-tarih">'+esc(_lsT)+'</span>'):'')+(_lsR?('<span class="ed-ls-rozet '+_lsR.cls+'">'+esc(_lsR.lbl)+'</span>'):'');
+            h.push('<div class="ed-link-satir">'+_lsPre+_lw+'</div>');
+          } else { h.push(_lw); } }
         h.push('</div>');
         // [TÜR SEÇİCİ KALDIRILDI 13i] Parça başına "Metin/Link" <select>'i kullanıcı isteğiyle KALDIRILDI (hem
         // görsel kalabalık yapıyor hem iOS'ta klavye form-çubuğunu — ^ v ✓ — tetikliyordu). Metin/Link artık
