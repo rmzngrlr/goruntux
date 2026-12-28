@@ -206,6 +206,23 @@ GX_MYSQL_USER = os.environ.get("GX_MYSQL_USER", "root")
 GX_MYSQL_PASSWORD = os.environ.get("GX_MYSQL_PASSWORD", "")
 GX_MYSQL_DB = os.environ.get("GX_MYSQL_DB", "cctv_db")
 
+# [SOĞUK-BAŞLANGIÇ 503] GX_MERKEZI_DB açıkken rebuild sonrası MySQL ısınana dek auth DB bağlantısı
+# (_auth_current -> _auth_session_user -> _auth_db -> _mysql_baglan) kısa süre exception atabilir.
+# ESKİDEN: kapı bunu yakalamıyordu -> Flask 500 HTML döner -> /api/status poll r.json() '<!doctype'
+# görüp "Status polling hatası" basardı. Bu hata SADECE merkezi-DB geçişinden sonra çıktı (yerel SQLite
+# hiç "bağlanamadı" demezdi). Bayrak ON (varsayılan): ısınma hatasında /api/ -> JSON 503 {warming},
+# sayfa -> oto-yenilenen "ısınıyor". OFF ('0') -> eski davranış (exception kaçar, 500). Rollback valfi.
+GX_SOGUK_503 = (os.environ.get("GX_SOGUK_503", "1") == "1")
+_SOGUK_HTML = ("<!doctype html><html lang=\"tr\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    "<meta http-equiv=\"refresh\" content=\"3\"><title>GörüntüX</title>"
+    "<style>html,body{margin:0;height:100%;background:#0e141f;color:#e7e9ea;"
+    "font:15px/1.5 -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center}"
+    ".k{text-align:center;opacity:.92;padding:20px}.k b{display:block;font-size:17px;margin-bottom:8px}"
+    ".k span{opacity:.75;font-size:13px}</style></head><body><div class=\"k\">"
+    "<b>Sunucu başlatılıyor…</b><span>Birkaç saniye içinde hazır olacak; sayfa kendiliğinden yenilenecek.</span>"
+    "</div></body></html>")
+
 _AUTH_LOCK = threading.RLock()
 _AUTH_DB = None
 
@@ -1008,7 +1025,21 @@ def _auth_gate():
                 return jsonify({"error": "yalniz yonetici", "admin_only": True, "loggedIn": True}), 403
             rr = Response(status=302); rr.headers["Location"] = GX_PANEL_URL; return rr
         return None   # admin -> gec (kilit/onay/kvkk admin'de zaten muaf)
-    user = _auth_current()
+    try:
+        user = _auth_current()
+    except Exception as _ac_e:
+        # [SOĞUK-BAŞLANGIÇ] MySQL ısınmadan _auth_current() patlarsa -> eskiden kapıdan kaçıp Flask 500
+        # HTML dönerdi; status poll '<!doctype' görürdü. Bayrak GX_SOGUK_503 (varsayılan ON): /api/ ->
+        # JSON 503 {warming} (poll sessizce tekrar dener), sayfa -> oto-yenilenen "ısınıyor". OFF -> eski 500.
+        if GX_SOGUK_503:
+            try:
+                print(f"[auth] cold-start warming (_auth_current): {_ac_e}", flush=True)
+            except Exception:
+                pass
+            if p.startswith("/api/"):
+                return jsonify({"error": "sunucu isiniyor", "warming": True}), 503
+            return Response(_SOGUK_HTML, status=503, mimetype="text/html", headers={"Retry-After": "3"})
+        raise
     if user:
         # [KILIT] Kilitli hesap girisli kalir ama GX'e GIREMEZ. TEK kilit ekrani PANELDE (A logolu):
         # sayfa istegi -> panel koku (panel.rgmedya.tr/) 302; API istegi -> 403. Kilit her istekte canli okunur.

@@ -7922,8 +7922,20 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
 
         function refreshStatus() {
             fetch('/api/status')
-            .then(res => res.json())
+            .then(function (res) {
+                // [SOĞUK-BAŞLANGIÇ GUARD] (bayrak x_status_json_guard, varsayılan AÇIK): deploy/rebuild
+                // ısınma penceresinde sunucu kısa süre JSON yerine 503/HTML dönebilir -> res.json() patlar
+                // ("Unexpected token '<'"). JSON değilse bu turu SESSİZCE atla; bir sonraki poll toparlar.
+                try {
+                    if (localStorage.getItem('x_status_json_guard') !== '0') {
+                        var _ct = (res.headers && res.headers.get && (res.headers.get('content-type') || '')) || '';
+                        if (!res.ok || _ct.indexOf('application/json') < 0) { return { __skip: true }; }
+                    }
+                } catch (e) {}
+                return res.json();
+            })
             .then(data => {
+                if (data && data.__skip) return;   // [SOĞUK-BAŞLANGIÇ] ısınma turu — sessizce geç
                 // [13]: sunucunun efektif birleşme bayrağı -> unifyOn() bunu okur (localStorage'tan bağımsız).
                 if (data && typeof data.unify_manual !== 'undefined') { window.__xUnifyServer = !!data.unify_manual; }
                 // [SÜRÜM-FARKINDA SOFT F5] Sunucunun CANLI kod sürümü (app.py hash'i). Yüklenişte donmuş
