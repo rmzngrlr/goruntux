@@ -3604,6 +3604,11 @@
             #x-gx-card .x-gx-tipsec input{ width:17px; height:17px; accent-color:#1d9bf0; cursor:pointer; flex:0 0 auto; }
             #x-gx-card .x-gx-tipsec b{ margin-left:auto; color:#5bb3f5; font-weight:800; }
             #x-gx-card .x-gx-tipwarn{ color:#f4212e; font-size:12.5px; font-weight:700; margin-top:4px; }
+            /* [TOGGLE] Tür seçimi aç/kapa butonları (checkbox yerine; panel .pt-tur ile aynı dil) */
+            #x-gx-card .x-gx-turbtnler{ display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 4px; }
+            #x-gx-card .x-gx-turbtn{ padding:7px 16px; border-radius:9999px; border:1px solid rgba(255,255,255,.18); background:transparent; color:#8b98a5; font-size:13.5px; font-weight:700; cursor:pointer; transition:all .15s ease; }
+            #x-gx-card .x-gx-turbtn:hover{ border-color:#1d9bf0; color:#e7e9ea; }
+            #x-gx-card .x-gx-turbtn.aktif{ background:#1d9bf0; border-color:#1d9bf0; color:#fff; }
             #x-gx-card .x-gx-act{ display:flex; flex-direction:column-reverse; gap:9px; margin-top:18px; }
             #x-gx-card .x-gx-act button{ width:100%; }
             #x-gx-card button{ font-weight:800; font-size:14px; border-radius:9999px; padding:10px 20px; cursor:pointer; border:1px solid transparent; }
@@ -7729,6 +7734,7 @@
                 + `<div class="x-gx-act"><button class="x-gx-ghost" id="x-gx-iptal">Vazgeç</button>`
                 + `<button class="x-gx-primary" id="x-gx-basla">Devam et ve tara</button></div>`
                 + `<p class="x-gx-note">Tarama ölçülü hızda yapılır (X hız sınırına takılmamak için). İstediğin an durdurabilirsin.</p>`;
+            xGxTurBtnBagla(card);   // [TOGGLE] tür butonlarının aç/kapasını bağla
             card.querySelector('#x-gx-iptal').onclick = xProfilPopupKapat;
             card.querySelector('#x-gx-basla').onclick = function () {
                 var tipler = xGxTurSecOku(card); if (!tipler) return;   // hiç tür seçilmedi -> uyar, bekle
@@ -7751,6 +7757,7 @@
             + `<div class="x-gx-act"><button class="x-gx-ghost" id="x-gx-iptal">Vazgeç</button>`
             + `<button class="x-gx-primary" id="x-gx-basla">Taramayı başlat</button></div>`
             + panelNot;
+        xGxTurBtnBagla(card);   // [TOGGLE] tür butonlarının aç/kapasını bağla
         card.querySelector('#x-gx-iptal').onclick = xProfilPopupKapat;
         card.querySelector('#x-gx-basla').onclick = function () {
             var bas = card.querySelector('#x-gx-bas').value, bit = card.querySelector('#x-gx-bit').value;
@@ -7766,15 +7773,26 @@
     function xGxTurSecHtml(tipler) {
         var t = tipler || { paylasim: true, rt: true, yorum: true };
         var liste = [{ k: 'paylasim', ad: 'Gönderi' }, { k: 'rt', ad: 'RT' }, { k: 'yorum', ad: 'Yorum' }];
+        // [TOGGLE] checkbox yerine aç/kapa buton (panelle aynı dil); tıklama xGxTurBtnBagla ile bağlanır (X CSP: inline onclick YOK).
         return '<div class="x-gx-tiplbl">Hangi türler taransın?</div>'
-            + '<div class="x-gx-tipsecler">' + liste.map(function (x) {
-                return '<label class="x-gx-tipsec"><input type="checkbox" class="x-gx-tipcb-bas" value="' + x.k + '"' + (t[x.k] === false ? '' : ' checked') + '><span>' + x.ad + '</span></label>';
+            + '<div class="x-gx-turbtnler" id="x-gx-turbtnler-bas">' + liste.map(function (x) {
+                return '<button type="button" class="x-gx-turbtn' + (t[x.k] === false ? '' : ' aktif') + '" data-tur="' + x.k + '">' + x.ad + '</button>';
             }).join('') + '</div>'
             + '<div class="x-gx-tipwarn" id="x-gx-tipwarn-bas" style="display:none">En az bir tür seç.</div>';
     }
+    function xGxTurBtnBagla(card) {
+        try {
+            var kap = (card || document).querySelector('#x-gx-turbtnler-bas');
+            if (!kap || kap.__bagli) return; kap.__bagli = true;
+            kap.addEventListener('click', function (ev) {
+                var b = (ev.target && ev.target.closest) ? ev.target.closest('.x-gx-turbtn') : null;
+                if (b && kap.contains(b)) { b.classList.toggle('aktif'); }
+            });
+        } catch (e) {}
+    }
     function xGxTurSecOku(card) {
         var t = { paylasim: false, rt: false, yorum: false };
-        try { (card || document).querySelectorAll('.x-gx-tipcb-bas:checked').forEach(function (cb) { t[cb.value] = true; }); } catch (e) {}
+        try { (card || document).querySelectorAll('.x-gx-turbtn.aktif').forEach(function (b) { var k = b.getAttribute('data-tur'); if (k) t[k] = true; }); } catch (e) {}
         if (!t.paylasim && !t.rt && !t.yorum) { try { var w = (card || document).querySelector('#x-gx-tipwarn-bas'); if (w) w.style.display = ''; } catch (e) {} return null; }
         return t;
     }

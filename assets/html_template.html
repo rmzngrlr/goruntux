@@ -552,8 +552,9 @@
         .pt-dt { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: rgba(255,255,255,0.03); color: var(--text-primary); font-size: 14px; outline: none; color-scheme: dark; font-family: inherit; }
         body.light-theme .pt-dt { color-scheme: light; background: rgba(0,0,0,0.02); }
         .pt-dt:focus { border-color: var(--accent-color, #1d9bf0); box-shadow: 0 0 0 3px rgba(29,155,240,.12); }
-        .pt-cb { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--text-primary); cursor: pointer; user-select: none; }
-        .pt-cb input { width: 16px; height: 16px; accent-color: var(--accent-color, #1d9bf0); cursor: pointer; }
+        .pt-tur { padding: 7px 16px; border-radius: 9999px; border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); font-size: 13.5px; font-weight: 700; cursor: pointer; transition: all .15s ease; }
+        .pt-tur:hover { border-color: var(--accent-color, #1d9bf0); color: var(--text-primary); }
+        .pt-tur.aktif { background: var(--accent-color, #1d9bf0); border-color: var(--accent-color, #1d9bf0); color: #fff; }
 
         /* Clipboard preview and items list */
         .preview-box {
@@ -1989,10 +1990,10 @@
                             </div>
                             <div>
                                 <label style="display:block; font-size:12.5px; color:var(--text-secondary); margin-bottom:7px;">Rapora alınacak türler</label>
-                                <div style="display:flex; gap:16px; flex-wrap:wrap;">
-                                    <label class="pt-cb"><input type="checkbox" id="pt-t-paylasim" checked> Gönderi</label>
-                                    <label class="pt-cb"><input type="checkbox" id="pt-t-rt" checked> RT</label>
-                                    <label class="pt-cb"><input type="checkbox" id="pt-t-yorum" checked> Yorum</label>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap;" id="pt-turler">
+                                    <button type="button" class="pt-tur aktif" data-tur="paylasim" onclick="xPtTurTogle(this)">Gönderi</button>
+                                    <button type="button" class="pt-tur aktif" data-tur="rt" onclick="xPtTurTogle(this)">RT</button>
+                                    <button type="button" class="pt-tur aktif" data-tur="yorum" onclick="xPtTurTogle(this)">Yorum</button>
                                 </div>
                             </div>
                             <div id="pt-uyari" style="display:none; color:var(--danger-color, #e0245e); font-size:12.5px; font-weight:600;"></div>
@@ -7612,11 +7613,8 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 var h = ((document.getElementById('pt-handle') || {}).value || '').trim().replace(/^@+/, '').replace(/\s+/g, '');
                 var bas = (document.getElementById('pt-bas') || {}).value || '';
                 var bit = (document.getElementById('pt-bit') || {}).value || '';
-                var tipler = {
-                    paylasim: !!(document.getElementById('pt-t-paylasim') || {}).checked,
-                    rt: !!(document.getElementById('pt-t-rt') || {}).checked,
-                    yorum: !!(document.getElementById('pt-t-yorum') || {}).checked
-                };
+                var tipler = { paylasim: false, rt: false, yorum: false };
+                try { document.querySelectorAll('#pt-turler .pt-tur.aktif').forEach(function (b) { var k = b.getAttribute('data-tur'); if (k) tipler[k] = true; }); } catch (e) {}
                 if (!h || !/^[A-Za-z0-9_]{1,15}$/.test(h)) return _hata('Geçerli bir kullanıcı adı girin (örn. mahajansi).');
                 if (!tipler.paylasim && !tipler.rt && !tipler.yorum) return _hata('En az bir içerik türü seçin.');
                 if (!bas || !bit) return _hata('Başlangıç ve bitiş tarih-saatini girin.');
@@ -7627,19 +7625,36 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 if (btn) { btn.disabled = true; var _o = btn.innerHTML; btn.innerHTML = '@' + h + ' için tarama sekmesi açılıyor…'; setTimeout(function () { try { btn.disabled = false; btn.innerHTML = _o; } catch (e) {} }, 4500); }
             } catch (e) { _hata('Beklenmeyen hata. Eklenti kurulu ve güncel mi?'); }
         }
-        // Bayrak (x_rm_profil_menu='0' -> gizle) + makul varsayılan tarih aralığı (son 7 gün -> şimdi).
+        // [PROFİL MENÜ] Tür seçimi editör-vari aç/kapa toggle butonu (checkbox yerine).
+        function xPtTurTogle(btn) { try { btn.classList.toggle('aktif'); } catch (e) {} }
+        // Bayrak (x_rm_profil_menu='0' -> gizle) + varsayılan aralık (bugün 00:00 -> o anki saat) + handle oto-doldur (açık X profil sekmesinden).
         (function () {
             function _dt(d) { var p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+            function _handleSor() { try { window.postMessage({ type: 'GX_PROFIL_HANDLE_SOR' }, '*'); } catch (e) {} }
             function _init() {
                 try {
                     var g = document.getElementById('profil-tara-group');
                     if (localStorage.getItem('x_rm_profil_menu') === '0') { if (g) g.style.display = 'none'; var ay = document.getElementById('pt-ayirici'); if (ay) ay.style.display = 'none'; return; }
-                    var now = new Date(), gec = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+                    var now = new Date(), bugun = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
                     var b = document.getElementById('pt-bas'), t = document.getElementById('pt-bit');
-                    if (b) { b.max = _dt(now); if (!b.value) b.value = _dt(gec); }
-                    if (t) { t.max = _dt(now); if (!t.value) t.value = _dt(now); }
+                    if (b) { b.max = _dt(now); if (!b.value) b.value = _dt(bugun); }   // başlangıç = bugünün 00:00'ı
+                    if (t) { t.max = _dt(now); if (!t.value) t.value = _dt(now); }       // bitiş = o anki saat
+                    // Kullanıcı adı: tarayıcıda açık bir X profil sekmesinden otomatik doldur (eklenti sorar).
+                    var hi = document.getElementById('pt-handle');
+                    if (hi) { hi.addEventListener('focus', function () { if (!hi.value) _handleSor(); }); }
+                    _handleSor();
                 } catch (e) {}
             }
+            // Eklentiden gelen handle yanıtı -> alan BOŞSA doldur (kullanıcının yazdığını ezme).
+            try {
+                window.addEventListener('message', function (ev) {
+                    if (ev.source !== window) return;
+                    var d = ev.data;
+                    if (!d || d.type !== 'GX_PROFIL_HANDLE_YANIT') return;
+                    var hi = document.getElementById('pt-handle');
+                    if (hi && !hi.value && d.handle) { hi.value = String(d.handle); }
+                });
+            } catch (e) {}
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _init); else _init();
         })();
         // Taramayı DOĞRUDAN eklentiye yollar (poll_job beklemeden). Mesaj SW'yi uyandırır ve

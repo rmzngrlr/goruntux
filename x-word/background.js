@@ -1381,6 +1381,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // async: storage.set callback'inden sonra yanıtla
   }
 
+  // [PROFİL MENÜ] Panelin "Bir profili baştan tara" formu için: tarayıcıda açık bir X PROFİL sekmesinin
+  // handle'ını döndür (kullanıcı adını otomatik doldurmak için). Profil olmayan X sayfaları (ana sayfa,
+  // keşfet, /status/, foto, rezerve yollar) atlanır; en son erişilen profil sekmesi tercih edilir.
+  if (message.action === "profilAcikSekmeHandle") {
+    const REZ = ["home","explore","notifications","messages","search","i","settings","compose","hashtag","login","logout","signup","share","intent","tos","privacy","about","download","jobs","developer"];
+    const cikar = (u) => {
+      try {
+        const m = String(u || "").match(/^https?:\/\/(?:x|twitter)\.com\/([^/?#]+)(?:\/(all|with_replies|reposts|media|highlights|superfollows|affiliates))?\/?(?:[?#]|$)/i);
+        if (!m || !m[1]) return "";
+        const h = m[1];
+        if (REZ.indexOf(h.toLowerCase()) !== -1) return "";
+        if (!/^[A-Za-z0-9_]{1,15}$/.test(h)) return "";
+        return h;
+      } catch (e) { return ""; }
+    };
+    try {
+      chrome.tabs.query({ url: ["*://x.com/*", "*://twitter.com/*"] }, (tabs) => {
+        void chrome.runtime.lastError;
+        let best = "", bestT = -1;
+        (tabs || []).forEach((t) => {
+          const h = cikar(t.url);
+          if (!h) return;
+          const la = (typeof t.lastAccessed === "number") ? t.lastAccessed : 0;
+          if (la >= bestT) { bestT = la; best = h; }   // en son erişilen profil sekmesi kazanır
+        });
+        try { sendResponse({ handle: best }); } catch (e) {}
+      });
+    } catch (e) { try { sendResponse({ handle: "" }); } catch (_) {} }
+    return true; // async
+  }
+
   // SILINDI (v3.62) — ucu de widget.js'te SIFIR cagriya sahipti (grep ile dogrulandi):
   //   navigateTab : URL dogrulamasi olmayan zorla sekme yonlendirme. Canli bir gonderen
   //                 eklenirse dogrudan "keyfi yonlendirme" primitifi olurdu.

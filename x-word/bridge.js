@@ -238,6 +238,16 @@ window.addEventListener("message", (event) => {
     } catch(e) {}
   }
 
+  // [PROFİL MENÜ] Panel: tarayıcıda açık bir X PROFİL sekmesinin handle'ını iste -> SW bulup döndürür -> panele geri postla.
+  if (event.data && event.data.type === "GX_PROFIL_HANDLE_SOR") {
+    try {
+      chrome.runtime.sendMessage({ action: "profilAcikSekmeHandle" }, (resp) => {
+        if (chrome.runtime.lastError) { /* ignore */ }
+        try { window.postMessage({ type: "GX_PROFIL_HANDLE_YANIT", handle: (resp && resp.handle) || "" }, "*"); } catch (e) {}
+      });
+    } catch(e) {}
+  }
+
   // Faz #1-A: yerel goruntu bayragini eklentiye bildir (widget bu bayraga gore goruntuyu
   // sunucuya gondermeyip panele iletir).
   if (event.data && event.data.type === "GX_SET_LOCAL_IMAGES") {
