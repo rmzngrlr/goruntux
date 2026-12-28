@@ -3606,7 +3606,7 @@
             #x-gx-card .x-gx-tipwarn{ color:#f4212e; font-size:12.5px; font-weight:700; margin-top:4px; }
             /* [TOGGLE] Tür seçimi aç/kapa butonları (checkbox yerine; panel .pt-tur ile aynı dil) */
             #x-gx-card .x-gx-turbtnler{ display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 4px; }
-            #x-gx-card .x-gx-turbtn{ padding:7px 16px; border-radius:9999px; border:1px solid rgba(255,255,255,.18); background:transparent; color:#8b98a5; font-size:13.5px; font-weight:700; cursor:pointer; transition:all .15s ease; }
+            #x-gx-card .x-gx-turbtn{ padding:7px 14px; border-radius:8px; border:1px solid rgba(255,255,255,.18); background:transparent; color:#8b98a5; font-size:13.5px; font-weight:700; cursor:pointer; transition:all .15s ease; }
             #x-gx-card .x-gx-turbtn:hover{ border-color:#1d9bf0; color:#e7e9ea; }
             #x-gx-card .x-gx-turbtn.aktif{ background:#1d9bf0; border-color:#1d9bf0; color:#fff; }
             #x-gx-card .x-gx-act{ display:flex; flex-direction:column-reverse; gap:9px; margin-top:18px; }

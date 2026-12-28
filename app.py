@@ -520,7 +520,8 @@ def _auth_user_dict(row):
     return {
         "username": row["username"], "is_admin": bool(row["is_admin"]),
         "perms": {"extension": bool(row["p_ext"]), "download": bool(row["p_dl"]), "videox": bool(row["p_vx"]),
-                  "goruntux": bool(_row_val(row, "p_gx", 1))},
+                  "goruntux": bool(_row_val(row, "p_gx", 1)),
+                  "linkrapor": bool(_row_val(row, "p_gx_linkrapor", 0)) or bool(row["is_admin"])},  # [GX LINK RAPORU] panel profil-tarama Spotlight kapisi (admin daima; /me ile ayni mantik)
         # [ERISIM TALEBI] Bekleyen izin talepleri (req_* epoch>0). Panel yazar; GX OKUR -> eklenti izin modali
         # (widget.js) kabul/reddi ANINDA yansitir. Admin -> hepsi False (talep anlamsiz). Panel izin VERINCE req_'i
         # temizler -> kabulde perms.* true + req.* false. Dev SQLite'ta kolon yoksa _row_val 0 doner (sifir risk).
