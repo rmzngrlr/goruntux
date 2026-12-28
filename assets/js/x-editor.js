@@ -392,20 +392,51 @@
         // olarak saklanır (rec.items), bölüm kartları açılışta havuzdan TÜRETİLİR (openSavedReport 6793). OFF:
         // eski manualCluster yolu (rollback; bit-aynı). Mevcut eski raporlar HER iki durumda manualCluster'dan açılır.
         var _havuz = true; try { _havuz = (localStorage.getItem('x_linkrapor_havuz') !== '0'); } catch (e) {}
-        var rec;
-        if (_havuz) {
-          var _poolOg = window.xLinkRaporHavuzOgeleri(_items, _mod);
-          rec = { name: baslik, items: _poolOg, images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [] };
-        } else {
-          var _clusters = window.xLinkRaporKumeKur(_items, baslik, _mod);
-          rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
+
+        // [SADECE-LINK HAVUZ — YENİ RAPOR] Linkleri YENİ rapora yaz (havuz lr öğeleri / eski manualCluster).
+        function _yeniLinkRaporu() {
+          var rec;
+          if (_havuz) {
+            var _poolOg = window.xLinkRaporHavuzOgeleri(_items, _mod);
+            rec = { name: baslik, items: _poolOg, images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [] };
+          } else {
+            var _clusters = window.xLinkRaporKumeKur(_items, baslik, _mod);
+            rec = { name: baslik, items: [], images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: _clusters };
+          }
+          try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
+          try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
+          window.XSavedReports.save(rec).then(function (meta) {
+            try { if (typeof window.renderSavedReports === "function") window.renderSavedReports(); } catch (e) {}
+            try { if (meta && meta.id && typeof window.openSavedReport === "function") window.openSavedReport(meta.id, { editorBosAc: true }); } catch (e) {}   // havuz boş (manuel-only) -> editörü oto-aç
+          }).catch(function () {});
         }
-        try { if (typeof window.xBuildStyleOpts === "function") rec.editorStyle = window.xBuildStyleOpts(); } catch (e) {}
-        try { if (typeof window.generateUUID === "function") rec.id = window.generateUUID(); } catch (e) {}
-        window.XSavedReports.save(rec).then(function (meta) {
-          try { if (typeof window.renderSavedReports === "function") window.renderSavedReports(); } catch (e) {}
-          try { if (meta && meta.id && typeof window.openSavedReport === "function") window.openSavedReport(meta.id, { editorBosAc: true }); } catch (e) {}   // havuz boş (manuel-only) -> editörü oto-aç
-        }).catch(function () {});
+
+        // [SADECE-LINK HAVUZ — DEVAM/EKLE] "Rapor açıkken devamını tara -> sadece link ekle": YENİ rapor OLUŞTURMA,
+        // AÇIK havuz link raporuna EKLE (devam senaryosu). Aktif rapor var (x_active_report_id) VE havuz TAMAMEN lr
+        // (saf link raporu) ise: yeni linkleri havuza yaz (dedup) -> full havuzdan kümeleri yeniden TÜRET -> çiz
+        // (toggle deseni: __xManualClusters + _yenidenPlanla) + oto-kayıt (AKTİF rapora). Güvenli düşüş (aktif rapor
+        // yok / havuz karışık / okunamadı) = yeni rapor (eski davranış).
+        var _aktifId = ''; try { _aktifId = (typeof window.xAktifRaporId === 'function') ? window.xAktifRaporId() : (localStorage.getItem('x_active_report_id') || ''); } catch (e) {}
+        if (!(_havuz && _aktifId)) { _yeniLinkRaporu(); return; }
+        fetch('/api/pool/data').then(function (r) { return r.json(); }).then(function (pd) {
+          var pit = (pd && pd.items) || [];
+          var lrN = 0; for (var pi = 0; pi < pit.length; pi++) { if (pit[pi] && pit[pi].lr) lrN++; }
+          if (!(pit.length && lrN === pit.length)) { _yeniLinkRaporu(); return; }   // saf link raporu değil -> yeni rapor
+          var _poolYeni = window.xLinkRaporHavuzOgeleri(_items, _mod);
+          fetch('/api/manual/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: _poolYeni, local: true, dedup: true }) })
+            .then(function (r) { return r.json(); }).then(function (res) {
+              var _eklendi = (res && typeof res.added === 'number') ? res.added : 0;
+              fetch('/api/pool/data').then(function (r) { return r.json(); }).then(function (pd2) {
+                var _all = ((pd2 && pd2.items) || []).filter(function (it) { return it && it.lr; });
+                var _bas = (typeof window.__xActiveReportName === 'string' && window.__xActiveReportName.trim()) ? window.__xActiveReportName.trim() : baslik;
+                window.__xManualClusters = window.xLinkRaporPoolHidre(_all, _bas);   // full havuzdan (eski+yeni) yeniden türet
+                try { XE._dirty = true; } catch (e) {}
+                try { XE._yenidenPlanla(); } catch (e) {}                            // toggle deseni: items=[] (saf link) + yeni clusters -> çiz
+                try { if (typeof window.xOtoKayitPlanla === 'function') window.xOtoKayitPlanla(); } catch (e) {}   // AKTİF rapora kaydet (havuz commit sonrası -> rec.items tam)
+                try { if (window.showToast) window.showToast((_eklendi ? _eklendi : 'Yeni') + ' link rapora eklendi.', 'success'); } catch (e) {}
+              }).catch(function () { _yeniLinkRaporu(); });
+            }).catch(function () { _yeniLinkRaporu(); });
+        }).catch(function () { _yeniLinkRaporu(); });
       } catch (e) {}
     });
   } catch (e) {}
