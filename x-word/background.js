@@ -1374,7 +1374,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     try {
       chrome.storage.local.set({ x_gx_pending_scan: { handle: handle, secim: secim, ts: Date.now() } }, () => {
         void chrome.runtime.lastError;
-        try { chrome.tabs.create({ url: url, active: true }, () => { void chrome.runtime.lastError; }); } catch (e) {}
+        // [AÇIK SEKME] Diğer Rapor'matik taramaları gibi: açık bir X sekmesi VARSA onu bu profile yönlendir
+        // (en son erişilen tercih edilir), YOKSA yeni X sekmesi aç. Her iki yolda da içerik betiği
+        // x_gx_pending_scan'i yüklenince sürdürür (yeni tarama kodu yok).
+        const _yeniSekme = () => { try { chrome.tabs.create({ url: url, active: true }, () => { void chrome.runtime.lastError; }); } catch (e) {} };
+        try {
+          chrome.tabs.query({ url: ["*://x.com/*", "*://twitter.com/*"] }, (tabs) => {
+            void chrome.runtime.lastError;
+            let hedef = null, enSon = -1;
+            (tabs || []).forEach((tb) => {
+              const la = (typeof tb.lastAccessed === "number") ? tb.lastAccessed : 0;
+              if (la >= enSon) { enSon = la; hedef = tb; }
+            });
+            if (hedef && hedef.id != null) {
+              try {
+                chrome.tabs.update(hedef.id, { url: url, active: true }, () => { void chrome.runtime.lastError; });
+                if (hedef.windowId != null) { try { chrome.windows.update(hedef.windowId, { focused: true }, () => { void chrome.runtime.lastError; }); } catch (e) {} }
+              } catch (e) { _yeniSekme(); }
+            } else { _yeniSekme(); }
+          });
+        } catch (e) { _yeniSekme(); }
         try { sendResponse({ ok: true }); } catch (e) {}
       });
     } catch (e) { try { sendResponse({ ok: false, sebep: "storage" }); } catch (_) {} }
