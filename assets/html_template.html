@@ -6776,17 +6776,26 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 // 3) Ogeleri havuza TEK TOPLU istekle geri yaz (sira AYNEN korunur; local:true -> gorsel
                 //    sunucuya gitmez). Eskiden oge-oge ayri fetch (444 bolum = 444 ardisik HTTP) + .catch'siz
                 //    -> biri dusunce TUM yukleme patliyordu ("yüklemedi"). Artik 1 istek + hata yakalama.
-                var _bulkItems = rec.items.map(function (it) {
-                    var b = { title: it.title || '', link: it.link || '' };
-                    if (it.is_profile) { b.is_profile = true; }
-                    if (it.group_override) { b.group_override = it.group_override; }
-                    // [SADECE-LINK HAVUZ] lr/ts/tip havuza geri yazılsın -> pool_data döndürür -> suppression (lr)
-                    // + devam sorgusu (ts) + satır-içi tarih/rozet (ts/tip) çalışır.
-                    if (it.lr) { b.lr = true; }
-                    if (it.ts) { b.ts = it.ts; }
-                    if (it.tip) { b.tip = it.tip; }
-                    return b;
-                });
+                var _bulkItems;
+                // [SADECE-LINK HAVUZ — TEK HESAP BLOĞU] Havuz link raporu (tüm items lr): havuza yazarken NORMALİZE et
+                // -> tüm link öğeleri group_override=@handle (tek hesap bloğu) + profil kartı (blok başlığı "Ad (@handle)").
+                // Böylece RT linkleri RT'lenen yazar başlığına (Ak Parti/@worldwarwatch) DÜŞMEZ. Eski raporlar da burada
+                // öz-iyileşir (sonraki oto-kayıt normalize halini rec.items'a yazar). Aksi halde normal havuz yazımı.
+                if (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(rec.items) && window.xLinkRaporHavuzNormalize) {
+                    _bulkItems = window.xLinkRaporHavuzNormalize(rec.items, rec.name || '');
+                } else {
+                    _bulkItems = rec.items.map(function (it) {
+                        var b = { title: it.title || '', link: it.link || '' };
+                        if (it.is_profile) { b.is_profile = true; }
+                        if (it.group_override) { b.group_override = it.group_override; }
+                        // [SADECE-LINK HAVUZ] lr/ts/tip havuza geri yazılsın -> pool_data döndürür -> suppression (lr)
+                        // + devam sorgusu (ts) + satır-içi tarih/rozet (ts/tip) çalışır.
+                        if (it.lr) { b.lr = true; }
+                        if (it.ts) { b.ts = it.ts; }
+                        if (it.tip) { b.tip = it.tip; }
+                        return b;
+                    });
+                }
                 if (_bulkItems.length) {
                     var _bres = null, _bnetHata = null;
                     try { _bres = await fetch('/api/manual/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: _bulkItems, local: true }) }).then(function (r) { return r.json(); }); }

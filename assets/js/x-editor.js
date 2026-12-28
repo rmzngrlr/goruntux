@@ -344,13 +344,13 @@
   // mod localStorage x_profil_linksir ('tur'|'saat'). __xManualClusters bununla kurulur -> editör/PDF/Word render.
   window.xLinkRaporPoolHidre = function (items, baslik) {
     try {
-      var objs = (items || []).filter(function (it) { return it && it.lr; }).map(function (it) { return { url: (it.link || ''), tip: (it.tip || ''), dateMs: (it.ts || 0) }; });
+      var objs = (items || []).filter(function (it) { return it && it.lr && !it.is_profile; }).map(function (it) { return { url: (it.link || ''), tip: (it.tip || ''), dateMs: (it.ts || 0) }; });   // profil kartı ATLANIR (rapora link olarak girmez)
       var mod = 'tur'; try { mod = (localStorage.getItem('x_profil_linksir') === 'saat' ? 'saat' : 'tur'); } catch (e) {}
       return window.xLinkRaporKumeKur(objs, baslik || '', mod);
     } catch (e) { return []; }
   };
-  // [SADECE-LINK HAVUZ] Linkleri havuza yazmak için bulk payload'ı kur (lr+ts+tip+group_override). mod'a göre
-  // group_override: 'tur' + >=2 tür + tipgrup bayrağı -> 'gxtip:<tip>' (bölüm başlıkları); 'saat' -> '' (düz/kronolojik).
+  // [SADECE-LINK HAVUZ] {url,tip,dateMs} -> SIRALI havuz lr öğeleri (title='',link,lr,ts,tip). Türe: tür sırası;
+  // Saate: kronolojik. group_override + profil kartı YOK -> onları xLinkRaporHavuzNormalize ekler (tek hesap bloğu).
   window.xLinkRaporHavuzOgeleri = function (items, mod) {
     mod = (mod === 'saat') ? 'saat' : 'tur';
     items = (items || []).filter(function (x) { return x && (x.url || x.link); });
@@ -359,16 +359,35 @@
     var tipSet = {}; items.forEach(function (o) { if (o.tip) tipSet[o.tip] = 1; });
     var grupla = (mod === 'tur' && tipOn && Object.keys(tipSet).length >= 2);
     var TIPSIRA = ['paylasim', 'rt', 'yorum'];
-    // Türe: tür sırasına göre (bölümler düzgün); Saate: eski->yeni (kronolojik) — havuz sırası = görünür sıra.
     var sirali = items.slice();
     if (mod === 'saat') { sirali.sort(function (a, b) { return _ms(a) - _ms(b); }); }
     else if (grupla) { sirali.sort(function (a, b) { var da = TIPSIRA.indexOf(a.tip), db = TIPSIRA.indexOf(b.tip); if (da < 0) da = 9; if (db < 0) db = 9; return (da - db) || (_ms(a) - _ms(b)); }); }
     else { sirali.sort(function (a, b) { return _ms(a) - _ms(b); }); }
-    return sirali.map(function (o) {
-      var b = { title: '', link: (o.url || o.link), lr: true, ts: _ms(o), tip: (o.tip || '') };
-      if (grupla && o.tip) b.group_override = 'gxtip:' + o.tip;
-      return b;
-    });
+    return sirali.map(function (o) { return { title: '', link: (o.url || o.link), lr: true, ts: _ms(o), tip: (o.tip || '') }; });
+  };
+  // [SADECE-LINK HAVUZ — TEK HESAP BLOĞU] Havuz görünümü (renderPoolGrouped) öğeleri pool_group_key'e göre gruplar;
+  // link öğesinin group_override'ı YOKSA linkten YAZAR türetilir -> RT linki (RT'lenen yazarın url'si) o yazar
+  // başlığına düşer (Ak Parti / @worldwarwatch). Bu capture profil raporu deseniyle çözülür: TÜM link öğelerine
+  // group_override=@handle ver (hepsi TEK hesap bloğunda toplanır) + bir PROFİL KARTI (is_profile,title="Ad (@handle)")
+  // ekle -> blok başlığı "Ad (@handle)" olur. Rapor render'ı tip'ten çizer (group_override vestigial); profil kartı
+  // lr -> docx'e girmez, xLinkRaporPoolHidre is_profile'ı atlar -> rapora link olarak eklenmez. Eski raporlar da
+  // açılışta normalize edilir (öz-iyileşme). items = havuz lr öğeleri (xLinkRaporHavuzOgeleri çıktısı VEYA rec.items).
+  window.xLinkRaporHavuzNormalize = function (items, reportName) {
+    items = items || [];
+    var handle = '';
+    try { var m = (reportName || '').match(/@([A-Za-z0-9_]+)/); if (m) handle = m[1]; } catch (e) {}
+    if (!handle) { for (var i = 0; i < items.length; i++) { var l = (items[i] && items[i].link) || ''; var mm = l.match(/(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status\//i); if (mm) { handle = mm[1]; break; } } }
+    var grp = handle ? handle.toLowerCase() : '';
+    var out = [];
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j]; if (!it || !it.lr) continue;
+      if (it.is_profile) continue;   // eski/yinelenen profil kartı -> aşağıda TEK tane yeniden kurulur
+      var b = { title: '', link: (it.link || (it.url || '')), lr: true, ts: (it.ts || 0), tip: (it.tip || '') };
+      if (grp) b.group_override = grp;
+      out.push(b);
+    }
+    if (handle) { out.unshift({ title: (reportName || ('@' + handle)), link: 'https://x.com/' + handle, lr: true, is_profile: true, ts: 0, tip: '', group_override: grp }); }
+    return out;
   };
   try {
     window.addEventListener("message", function (ev) {
@@ -397,7 +416,7 @@
         function _yeniLinkRaporu() {
           var rec;
           if (_havuz) {
-            var _poolOg = window.xLinkRaporHavuzOgeleri(_items, _mod);
+            var _poolOg = window.xLinkRaporHavuzNormalize(window.xLinkRaporHavuzOgeleri(_items, _mod), baslik);   // tek hesap bloğu + profil kartı
             rec = { name: baslik, items: _poolOg, images: {}, blob: null, filename: (_h || 'profil') + '.docx', manualClusters: [] };
           } else {
             var _clusters = window.xLinkRaporKumeKur(_items, baslik, _mod);
@@ -422,7 +441,8 @@
           var pit = (pd && pd.items) || [];
           var lrN = 0; for (var pi = 0; pi < pit.length; pi++) { if (pit[pi] && pit[pi].lr) lrN++; }
           if (!(pit.length && lrN === pit.length)) { _yeniLinkRaporu(); return; }   // saf link raporu değil -> yeni rapor
-          var _poolYeni = window.xLinkRaporHavuzOgeleri(_items, _mod);
+          var _basAd = (typeof window.__xActiveReportName === 'string' && window.__xActiveReportName.trim()) ? window.__xActiveReportName.trim() : baslik;
+          var _poolYeni = window.xLinkRaporHavuzNormalize(window.xLinkRaporHavuzOgeleri(_items, _mod), _basAd);   // yeni linkler aynı hesap bloğuna (profil kartı dedup'lanır)
           fetch('/api/manual/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: _poolYeni, local: true, dedup: true }) })
             .then(function (r) { return r.json(); }).then(function (res) {
               var _eklendi = (res && typeof res.added === 'number') ? res.added : 0;
