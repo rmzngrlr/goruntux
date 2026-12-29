@@ -209,7 +209,21 @@
   // raporu: 0 havuz öğesi AMA N link parçası). Yoksa manuel-only rapor itemCount=0 -> kart "0 içerik" görünür
   // ve havuz-boş oto-aç mantığıyla editör açılmazdı. [[profil-sadece-link-raporu]]
   function _icerikSay(o){
-    var n=(o && o.items && o.items.length)||0;
+    var items=(o && o.items) || [];
+    // [ÇİFT-SAYIM FIX] Link-rapor HAVUZU (tüm öğeler lr:true): manualClusters bu items'TAN TÜRETİLİR
+    // (xLinkRaporPoolHidre; yalnız render/editör için). Aktif-rapor oto-kayıt HEM items HEM türetilmiş
+    // manualClusters'ı saklayınca _icerikSay ikisini de sayıp ~2x şişiriyordu (25 link -> 51, 26 -> 56).
+    // ÇÖZÜM (dedup/silme YOK, yalnız sayım): link-havuzunda YALNIZ gerçek link öğelerini say -> profil kartı
+    // (is_profile) bölüm başlığıdır, link değil -> editördeki satır sayısıyla (25/26) eşleşir.
+    // Bayrak x_linkcount_fix='0' -> eski (çift) davranış (rollback).
+    var _fix=true; try{ _fix=(localStorage.getItem('x_linkcount_fix')!=='0'); }catch(e){}
+    try{
+      if(_fix && window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(items)){
+        var c=0; for(var i=0;i<items.length;i++){ var it=items[i]; if(it && it.lr && !it.is_profile) c++; }
+        return c;
+      }
+    }catch(e){}
+    var n=items.length;
     try{ (o && o.manualClusters || []).forEach(function(mc){ var p=(mc && mc.item && mc.item.parcalar)||[]; n+=p.length; }); }catch(e){}
     return n;
   }
