@@ -8354,7 +8354,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     });
     root.querySelectorAll('.ed-metin-sil').forEach(function(el){
       if(el.classList.contains('ed-gorsel-sil')||el.classList.contains('ed-baslik-sil')) return;   // görsel/başlık sil -> ayrı handler
-      el.addEventListener('click', function(){ var bi=+el.getAttribute('data-i'), pk=+el.getAttribute('data-p'); var b=XE.belge.birimler[bi]; if(b&&b.item&&b.item.parcalar){ XE._pushUndo(); b.item.parcalar.splice(pk,1); XE._ovSet(bi); XE._ciz(); } });
+      el.addEventListener('click', function(){ var bi=+el.getAttribute('data-i'), pk=+el.getAttribute('data-p'); var b=XE.belge.birimler[bi]; if(b&&b.item&&b.item.parcalar){ XE._pushUndo(); try{ window.__xEdSilimTs=Date.now(); }catch(_){}   /* [KASITLI SİL] -> saveReport ⟲yedek atla sinyali */ b.item.parcalar.splice(pk,1); XE._ovSet(bi); XE._ciz(); } });
     });
     root.querySelectorAll('.ed-link-ac').forEach(function(el){   // [LİNK AÇ] köşe "Aç" butonu -> aynı satırdaki .ed-link-edit URL'sini yeni sekmede aç (düzenleme bozulmaz)
       el.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); var pr=el.closest('.ed-parca'); var le=pr?pr.querySelector('.ed-link-edit'):null; _edLinkAc(le?(le.textContent||''):''); });
@@ -8693,6 +8693,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
   XE._sil = async function(i){
     var B=XE.belge.birimler||[]; if(i<0||i>=B.length) return;
     XE._pushUndo();
+    try{ window.__xEdSilimTs=Date.now(); }catch(_){}   // [KASITLI SİL] -> saveReport ⟲yedek atla sinyali
     var it=B[i].item;
     XE._dirty=true;   // E1: silme de değişikliktir
     // [VERİ KAYBI FİX] Bu SON bölümse silmek raporu BOŞALTIR. XE._sil, deleteManualItem'ın remaining===0

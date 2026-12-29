@@ -276,10 +276,16 @@
       // + [HWM] Kademeli erime de yakalanir: HWM (tum-zamanlar max) - marj altina dususte de yedekle. ENGELLEMEZ.
       var _hwm = Math.max(_hwmOku(id), _eskiSay, _yeniSay);
       var _hwmMarj = Math.max(3, Math.round(_hwm*0.05));   // %5/en az 3: ilk anlamli erime adimini (ESKI max ezilmeden) yakala; tek-tek kucuk sil yedek uretmez
-      var _eromi = (_hasId && existing && _hwmYedekAcik() && _hwm>=20 && _yeniSay>0 && _yeniSay < _hwm - _hwmMarj);
-      var _buyukDusus = (_hasId && existing && _eskiSay>=20 && _yeniSay<_eskiSay*0.8);
+      // [KASITLI SİL] Kullanıcı editörden link/bölüm SİLDİYSE (son ~20sn; window.__xEdSilimTs) bu düşüş BİLEREK
+      // -> ⟲yedek klonu ÜRETME. Yedek yalnız BEKLENMEDİK ani düşüş içindir (deploy/hidrasyon/bayat). HWM yine de
+      // current'a İNER (gelecekte yanlış yedek olmasın, yeni baz). Sinyal yoksa (arka-plan/sessiz düşüş) koruma AYNEN.
+      // Bayrak x_kasitli_sil='0' -> kapalı (eski davranış). [[profil-sadece-link-raporu]]
+      var _kasitli=false; try{ _kasitli = (localStorage.getItem('x_kasitli_sil')!=='0') && !!(window.__xEdSilimTs && (_now()-window.__xEdSilimTs)<20000); }catch(e){}
+      var _eromi = (_hasId && existing && _hwmYedekAcik() && _hwm>=20 && _yeniSay>0 && _yeniSay < _hwm - _hwmMarj && !_kasitli);
+      var _buyukDusus = (_hasId && existing && _eskiSay>=20 && _yeniSay<_eskiSay*0.8 && !_kasitli);
       var _yedekP = (_buyukDusus || _eromi) ? _yedekle(id, _eskiSay, _yeniSay) : Promise.resolve();
-      try{ _hwmYaz(id, _eromi ? _yeniSay : Math.max(_hwm, _yeniSay)); }catch(e){}   // erime yedegi alindi -> current'a indir (decay+spam-engel); yoksa HWM yukari tutulur
+      var _hwmIndir = _eromi || (_kasitli && _yeniSay>0 && _yeniSay < _hwm);   // yedek/erime VEYA kasıtlı silme -> baz current'a insin
+      try{ _hwmYaz(id, _hwmIndir ? _yeniSay : Math.max(_hwm, _yeniSay)); }catch(e){}   // decay+spam-engel; yoksa HWM yukari tutulur
       return _yedekP.then(function(){
       // Faz 3: slug (URL /<slug>). Ad değişmediyse mevcut slug korunur; benzersizleştir (başka rapor aynı slug'ı kullanıyorsa -2,-3...).
       return _uniqueSlug(_slugify(_ad||'rapor'), id).then(function(_slug){
@@ -595,6 +601,39 @@
       });
     });
   }
+  // [RECOUNT MIGRATION] Tek-seferlik: çift-sayım fix'i (_icerikSay link-havuzu düzeltmesi) ESKİ kayıtlı raporların
+  // stale (şişik) itemCount'unu düzeltmez (meta'da donuk). Bu geçiş TÜM raporların itemCount'unu yeniden hesaplayıp
+  // META'ya DOĞRUDAN yazar (saveReport DEĞİL -> ⟲yedek TETİKLENMEZ) + şişik HWM'i düzeltilmiş sayıya İNDİRİR ->
+  // açılışta yanlış yedek de olmaz. Bir kez çalışır (bayrak x_recount_migr_v1). xLinkRaporPoolMu yüklü değilse
+  // bayrak koymadan çıkar (sonraki açılış tekrar dener). [[profil-sadece-link-raporu]]
+  function _recountMigr(){
+    try{ if(localStorage.getItem('x_recount_migr_v1')==='1') return; }catch(e){ return; }
+    if(!_db) return;
+    if(typeof window.xLinkRaporPoolMu!=='function') return;   // sayım yardımcısı henüz yok -> sonraki açılışta dener
+    list().then(function(metas){
+      var _degisen=0, _chain=Promise.resolve();
+      (metas||[]).forEach(function(m){
+        _chain=_chain.then(function(){
+          return get(m.id).then(function(d){
+            if(!d) return;
+            var yeni=_icerikSay(d);
+            try{ if(_hwmOku(m.id) > yeni) _hwmYaz(m.id, yeni); }catch(e){}   // şişik HWM'i indir (ASLA yükseltme)
+            if(yeni === (m.itemCount||0)) return;   // sayı zaten doğru -> meta'ya dokunma
+            _degisen++;
+            return new Promise(function(rz){
+              try{ var tx=_tx(META,'readwrite'); tx.objectStore(META).put(Object.assign({}, m, {itemCount:yeni})); tx.oncomplete=function(){rz();}; tx.onerror=function(){rz();}; tx.onabort=function(){rz();}; }
+              catch(e){ rz(); }
+            });
+          }).catch(function(){});
+        });
+      });
+      return _chain.then(function(){
+        try{ localStorage.setItem('x_recount_migr_v1','1'); }catch(e){}
+        try{ if(window.xTeshisLog) window.xTeshisLog('[RECOUNT] tek-seferlik itemCount yeniden-sayim bitti ('+_degisen+' rapor duzeltildi)'); }catch(e){}
+        if(_degisen>0){ try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(e){} }
+      });
+    }).catch(function(){});
+  }
   window.XSavedReports={
     whenReady:function(){ return _readyPromise||Promise.resolve(); },
     save:saveReport, list:list, get:get, getBlob:getBlob,
@@ -606,5 +645,5 @@
     folderSetParent:folderSetParent,   // [İÇ-İÇE] klasör taşıma (ağaç)
     folderGetBySlug:folderGetBySlug   // [KLASÖR URL]
   };
-  _readyPromise = openDb().then(function(db){ _db=db; try{ window.dispatchEvent(new CustomEvent('x-saved-reports-ready')); }catch(e){} });
+  _readyPromise = openDb().then(function(db){ _db=db; try{ window.dispatchEvent(new CustomEvent('x-saved-reports-ready')); }catch(e){} try{ setTimeout(_recountMigr, 1200); }catch(e){} });   // [RECOUNT] ilk render + x-editor.js (xLinkRaporPoolMu) yüklendikten sonra tek-seferlik düzelt
 })();
