@@ -161,6 +161,12 @@
     // (ek serileştirme yok).
     var _PINSEN='\u0002pin';
     var _pinBasOn=true; try{ _pinBasOn=(localStorage.getItem('x_pin_basliksiz')!=='0'); }catch(e){}
+    // [CAPTURE TÜR GRUP] Görsel/ekran-görüntülü profil raporunda eklentinin yazdığı group_override='gxtip:<tip>'
+    // tür gruplarını (RT/Gönderiler/Yorumlar + Başlık 1) UYGULA/UYGULAMA. Kullanıcı kararı (30 Ara): capture'da
+    // KAPALI -> öğeler KENDİ HESABINDA gruplanır (tür ayrımı+H1 YOK). Link-only raporu AYRI yoldan
+    // (xLinkRaporKumeKur, x_profil_tipgrup -> __birimler) gruplanır -> ETKİLENMEZ (gxtip kullanmaz; @handle grup).
+    // Bayrak x_capture_tipgrup='1' -> aç (eski tür-gruplu davranış).
+    var _captureTipOn=false; try{ _captureTipOn=(localStorage.getItem('x_capture_tipgrup')==='1'); }catch(e){}
     if(_pinBasOn && !_hasManual){ for(var _ps=0;_ps<items.length;_ps++){ if(items[_ps] && String(items[_ps].group_override||'')===_PINSEN){ _hasManual=true; break; } } }
     var groups={}, order=[], idx, _prevAutoUser=null, _runFirst='';
     // [WEBSHOT TEK-LİNK] __linkGizle'i her planda SIFIRLA (yalnız webshot grubunun son-olmayan üyesinde true olacak).
@@ -177,6 +183,7 @@
       // @kullanici gonderir). Word TARAYICIDA uretildigi icin Baslik 2 gruplamasini belirleyen
       // yer BURASI; yalniz Python'u degistirmek yetmez (FB/TT/YT yorumlarindaki uyari).
       var _goSrc=(item.group_override||'')+''; if(_goSrc===_PINSEN) _goSrc='';   // [RAFTAN BAŞLIKSIZ] bayrak kapalıyken sentinel'i yok say (öğe kendi hesabında normal gruplanır)
+      if(!_captureTipOn && _goSrc.trim().toLowerCase().indexOf('gxtip:')===0) _goSrc='';   // [CAPTURE TÜR GRUP KAPALI] gxtip:<tip> yok say -> öğe KENDİ HESABINDA gruplanır (tür ayrımı+H1 yok); link raporu @handle kullanır, etkilenmez
       var _go = _goSrc.trim().replace(/^@+/, '').toLowerCase();
       // #2: YERLI küme anahtarı (group_override YOK sayılarak) -> başlık türetmesi, kümeye elle
       // TAŞINAN yabancı öğenin başlığını kullanmasın (sadece yerli üyeler başlığı belirler).
