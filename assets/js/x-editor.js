@@ -8354,7 +8354,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     });
     root.querySelectorAll('.ed-metin-sil').forEach(function(el){
       if(el.classList.contains('ed-gorsel-sil')||el.classList.contains('ed-baslik-sil')) return;   // görsel/başlık sil -> ayrı handler
-      el.addEventListener('click', function(){ var bi=+el.getAttribute('data-i'), pk=+el.getAttribute('data-p'); var b=XE.belge.birimler[bi]; if(b&&b.item&&b.item.parcalar){ XE._pushUndo(); try{ window.__xEdSilimTs=Date.now(); }catch(_){}   /* [KASITLI SİL] -> saveReport ⟲yedek atla sinyali */ var _spl=function(){ b.item.parcalar.splice(pk,1); XE._ovSet(bi); XE._ciz(); }; var _p=b.item.parcalar[pk]; var _u=(_p && _p.tur==='link') ? (_p.url||'') : ''; if(_u && XE._poolLinkSil){ XE._poolLinkSil(_u, _spl); } else { _spl(); } } });   // [LINK-HAVUZ SİL] link parçası ise önce HAVUZDAN sil (kalıcı); değilse eski yerel splice
+      el.addEventListener('click', function(){ var bi=+el.getAttribute('data-i'), pk=+el.getAttribute('data-p'); var b=XE.belge.birimler[bi]; if(b&&b.item&&b.item.parcalar){ XE._pushUndo(); try{ window.__xEdSilimTs=Date.now(); }catch(_){}   /* [KASITLI SİL] -> saveReport ⟲yedek atla sinyali */ var _p=b.item.parcalar[pk]; var _u=(_p && _p.tur==='link') ? (_p.url||'') : ''; b.item.parcalar.splice(pk,1); XE._ovSet(bi); XE._ciz();   /* ANINDA görsel kaldır (tek-tık) */ if(_u && XE._poolLinkSilBg){ XE._poolLinkSilBg(_u); }   /* link-havuz ise ARKA PLANDA havuzdan da sil (kalıcı) */ } });
     });
     root.querySelectorAll('.ed-link-ac').forEach(function(el){   // [LİNK AÇ] köşe "Aç" butonu -> aynı satırdaki .ed-link-edit URL'sini yeni sekmede aç (düzenleme bozulmaz)
       el.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); var pr=el.closest('.ed-parca'); var le=pr?pr.querySelector('.ed-link-edit'):null; _edLinkAc(le?(le.textContent||''):''); });
@@ -8690,33 +8690,28 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
   };
   try{ window.__xEdTepsiyeTasi = XE._tepsiyeTasi; }catch(_){}
   try{ window.__xEdTepsiyeTasiCoklu = XE._tepsiyeTasiCoklu; }catch(_){}
-  // [LINK-HAVUZ TEK PARÇA SİL] Link-havuz raporunda (tüm havuz öğeleri lr) tek bir link parçasının "−" ile silinmesi
-  // YALNIZ türetilmiş kümeden çıkarıyordu; TEK KAYNAK server havuzu (/api/pool/data) dokunulmadığı için reopen'da
-  // havuzdan yeniden türetilip link GERİ GELİYORDU (kullanıcı: "siliyorum, açıp kapatınca yine aynı linkler"). FIX:
-  // url -> havuz 1-tabanlı index eşle, /api/manual/delete ile HAVUZDAN sil, taze havuzdan yeniden türet (XE._sil pool
-  // deseni) + oto-kayıt. Havuz-dışı/normal rapor (poolMu false) -> fallback = eski yerel splice. Bayrak
-  // x_poollink_sil='0' -> kapalı (eski davranış). [[profil-sadece-link-raporu]]
-  XE._poolLinkSil = async function(url, fallback){
+  // [LINK-HAVUZ SİL — ARKA PLAN] Link-havuz raporunda (tüm havuz öğeleri lr) TEK KAYNAK = server havuzu
+  // (/api/pool/data); kümeler havuzdan TÜRETİLİR. Parça/bölüm silme YALNIZ türetilmiş kopyayı kaldırınca reopen'da
+  // havuzdan yeniden türetilip link GERİ GELİYORDU. FIX: görsel kaldırma ANINDA (çağıran yerel splice yapar; tek-tık,
+  // responsive) + ARKA PLANDA url(ler) -> havuz 1-tabanlı index -> /api/manual/delete -> xOtoKayitPlanla (kalıcı).
+  // ⚠XE.ac YOK -> flaş/çift-tık yok. Havuz-dışı/normal rapor (poolMu false) -> havuza DOKUNMA (yerel splice zaten
+  // overlay'le kalıcı). Çoklu index: pool.pop(idx-1) kaydırmasın diye YÜKSEKTEN DÜŞÜĞE sil. Bayrak
+  // x_poollink_sil='0' -> havuz silme kapalı (yalnız yerel). [[profil-sadece-link-raporu]]
+  XE._poolLinklerSilBg = async function(urls){
     var _acik=true; try{ _acik=(localStorage.getItem('x_poollink_sil')!=='0'); }catch(e){}
-    if(!_acik || !url){ if(fallback) fallback(); return false; }
-    var _hit=null;
+    if(!_acik || !urls || !urls.length) return;
     try{
       var r=await fetch('/api/pool/data'); var d=await r.json(); var items=(d && d.items)||[];
-      if(window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(items)){   // yalnız SAF link-havuz raporu (hepsi lr) -> yanlış öğe silme
-        for(var i=0;i<items.length;i++){ if((items[i].link||'')===url){ _hit=items[i]; break; } }
-      }
+      if(!(window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(items))) return;   // yalnız SAF link-havuz raporu -> yanlış öğe silme
+      var set={}; urls.forEach(function(u){ if(u) set[u]=1; });
+      var idxs=[]; items.forEach(function(x){ if(set[(x.link||'')] && x.index!=null) idxs.push(x.index); });
+      idxs.sort(function(a,b){ return b-a; });   // ⚠YÜKSEKTEN DÜŞÜĞE: pool.pop(idx-1) sonrası alt indexler kaymasın
+      for(var i=0;i<idxs.length;i++){ try{ await fetch('/api/manual/delete/'+idxs[i], { method:'POST' }); }catch(e){} }
+      urls.forEach(function(u){ try{ if(window.XLocalImages && window.XLocalImages.remove) window.XLocalImages.remove(u); }catch(e){} });
+      try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(e){}   // havuz güncel -> AKTİF rapora kalıcılaştır
     }catch(e){}
-    if(!(_hit && _hit.index!=null)){ if(fallback) fallback(); return false; }   // pool-backed değil -> eski davranış
-    _busy=true;   // uçuştayken geri/ileri reddedilsin (XE._sil deseni)
-    try{
-      try{ await fetch('/api/manual/delete/'+_hit.index, { method:'POST' }); }catch(e){}
-      try{ if(window.XLocalImages && window.XLocalImages.remove) window.XLocalImages.remove(url); }catch(e){}
-      XE._dirty=true;
-      await XE.ac({});   // taze (küçülmüş) havuzdan yeniden türet -> silinen link kaybolur
-      try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(e){}   // AKTİF rapora kalıcılaştır
-    } finally { _busy=false; }
-    return true;
   };
+  XE._poolLinkSilBg = function(url){ if(url) XE._poolLinklerSilBg([url]); };   // tek link kısayolu
   XE._sil = async function(i){
     var B=XE.belge.birimler||[]; if(i<0||i>=B.length) return;
     XE._pushUndo();
@@ -8732,6 +8727,8 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
     if(it && it.manual){   // #2: manuel blok -> __xManualClusters'tan çıkar
       var mc=manuelStore(); for(var m=0;m<mc.length;m++){ if(mc[m].item.uid===it.uid){ mc.splice(m,1); break; } }
       _bosaltOnay();
+      // [LINK-HAVUZ] bölüm kartının link parçalarını HAVUZDAN da sil (yoksa reopen'da türetilip GERİ GELİR; tek-link sil ile aynı mekanizma)
+      try{ var _lu=[]; (it.parcalar||[]).forEach(function(p){ if(p && p.tur==='link' && p.url) _lu.push(p.url); }); if(_lu.length && XE._poolLinklerSilBg) XE._poolLinklerSilBg(_lu); }catch(e){}
       XE._yenidenPlanla(); return;
     }
     var idx=(it && it.index);
