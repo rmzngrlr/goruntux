@@ -927,6 +927,14 @@ function _ayniOrigin(url, origin) {
   try { const a = new URL(url), b = new URL(origin); return a.protocol === b.protocol && a.host === b.host; }
   catch (e) { return false; }
 }
+// [PANEL YOLU] Panel COK yolda sunulur (/, /<slug>, /r/<slug>, /<klasor>/<rapor>...). AMA ayni host'ta
+// panel OLMAYAN yardimci/admin sayfalari da var (/teshis, /ayarlar, /gizlilik, /videox, /login). Panel
+// tespiti yalniz host'a/origin'e bakip bunlari "panel" SANMASIN -> eski goToPanel /teshis sekmesini
+// (ayni host) ONE ALIYORDU. Bu yollari panel-disi say -> /teshis acikken bile gercek panele gidilir.
+var _GX_PANEL_DISI_YOL = /^\/(teshis|ayarlar|gizlilik|videox|login)(?:[\/?#]|$)/i;
+function _gxPanelOlmayanYol(url) {
+  try { return _GX_PANEL_DISI_YOL.test(new URL(url).pathname); } catch (e) { return false; }
+}
 // tabId yasiyor VE origin'i gxOrigin ile ayni mi? -> cb(gecerliMi, tab).
 function _panelGecerli(tabId, gxOrigin, cb) {
   if (!tabId) { try { cb(false); } catch (e) {} return; }
@@ -945,7 +953,8 @@ function openPanelBackground(origin) {
   chrome.tabs.query({}, (tabs) => {
     // Mevcut GX sekmesini ORIGIN ile bul. Eski ':3011' dev-portu kontrolu uretimde HIC eslesmiyordu
     // -> her tiklamada/teslimde yeni sekme aciliyordu. Origin karsilastirmasi hem dev hem prod calisir.
-    const varOlan = tabs.find(t => _ayniOrigin(t.url || "", panelUrl));
+    // [TESHIS CAKISMASI FIX] /teshis vb. panel-disi sayfalar AYNI origin -> "panel zaten var" SANILMASIN.
+    const varOlan = tabs.find(t => _ayniOrigin(t.url || "", panelUrl) && !_gxPanelOlmayanYol(t.url || ""));
     if (varOlan) return;   // panel zaten var/yukleniyor
     chrome.tabs.create({ url: panelUrl, active: false }, () => { if (chrome.runtime.lastError) {} });
   });
@@ -1810,31 +1819,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const targetOrigin = message.origin || "https://goruntux.rgmedya.tr";
     let targetHost = "";
     try { targetHost = new URL(targetOrigin).hostname; } catch (e) {}
-    chrome.tabs.query({}, (tabs) => {
-      try {
-        // v4.43: BASLIK eslesmesi KALDIRILDI. Sunucu droplet'inin ADI "goruntux" oldugu icin
-        // DigitalOcean yonetim sayfasinin (cloud.digitalocean.com) basligi da "goruntux" iceriyor ->
-        // widget onu PANEL saniyordu. Panel DAIMA sunucu host'unda (server_origin) -> YALNIZ host
-        // eslesmesi kesin ve dogru. (Panel yoksa asagida yeni sekme hedef origin'de acilir.)
-        let panelTab = tabs.find(t => {
-          if (!t.url) return false;
-          let tabHost = "";
-          try { tabHost = new URL(t.url).hostname; } catch (e) {}
-          return targetHost && tabHost && targetHost === tabHost;
-        });
-        if (panelTab) {
-          chrome.tabs.update(panelTab.id, { active: true }, () => {
-            if (panelTab.windowId != null) chrome.windows.update(panelTab.windowId, { focused: true }, () => { if (chrome.runtime.lastError) {} });
-          });
-        } else {
-          chrome.tabs.create({ url: targetOrigin, active: true }, (newTab) => {
-            if (chrome.runtime.lastError || !newTab) return;
-            if (newTab.windowId != null) chrome.windows.update(newTab.windowId, { focused: true }, () => { if (chrome.runtime.lastError) {} });
-          });
+    const _gtpHostEslesir = (t) => {
+      if (!t || !t.url) return false;
+      let h = ""; try { h = new URL(t.url).hostname; } catch (e) {}
+      return !!(targetHost && h && targetHost === h);
+    };
+    const _gtpOdakla = (panelTab) => {
+      chrome.tabs.update(panelTab.id, { active: true }, () => {
+        if (panelTab.windowId != null) chrome.windows.update(panelTab.windowId, { focused: true }, () => { if (chrome.runtime.lastError) {} });
+      });
+    };
+    chrome.storage.local.get(['panel_tab_id'], (st) => {
+      const pid = (st && st.panel_tab_id != null) ? st.panel_tab_id : null;
+      chrome.tabs.query({}, (tabs) => {
+        try {
+          // [TESHIS CAKISMASI FIX] Panel tespiti ONCE kayitli panel_tab_id (GERCEK panel; bridge.js
+          // meta[name=x-rapor-panel] ile isaretli -> /teshis ASLA kaydolmaz). Yoksa host-eslesmesi AMA
+          // panel-disi yollari (/teshis, /ayarlar, /gizlilik, /videox, /login) HARIC -> ayni host'taki
+          // /teshis sekmesi ONE ALINMAZ.
+          // v4.43: BASLIK eslesmesi KALDIRILMISTI (DigitalOcean 'goruntux' basligi); host + panel_tab_id dogru.
+          let panelTab = (pid != null) ? tabs.find(t => t.id === pid && _gtpHostEslesir(t)) : null;
+          if (!panelTab) panelTab = tabs.find(t => _gtpHostEslesir(t) && !_gxPanelOlmayanYol(t.url));
+          if (panelTab) {
+            _gtpOdakla(panelTab);
+          } else {
+            chrome.tabs.create({ url: targetOrigin, active: true }, (newTab) => {
+              if (chrome.runtime.lastError || !newTab) return;
+              if (newTab.windowId != null) chrome.windows.update(newTab.windowId, { focused: true }, () => { if (chrome.runtime.lastError) {} });
+            });
+          }
+        } catch (err) {
+          logToServer(`[goToPanel] ${err.message || err}`);
         }
-      } catch (err) {
-        logToServer(`[goToPanel] ${err.message || err}`);
-      }
+      });
     });
     sendResponse({ status: "success" });
     return false;
