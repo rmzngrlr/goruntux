@@ -392,7 +392,7 @@ def is_generic_title(t):
     if not t:
         return True
     return t.strip().lower() in _GENERIC_TITLES
-def pool_group_key(item):
+def pool_group_key(item, strip_gxtip=True):
     # manual_generate ile AYNI gruplama anahtarı: profil kartı ve tweetler aynı hesapta
     # birleşsin diye. X için kullanıcı adı, Instagram için başlık; ikisi de yoksa None (standalone).
     # v3.75: group_override EN YUKSEK oncelik. RT'li tweet "Rapora Ekle" ile eklendiginde
@@ -400,6 +400,18 @@ def pool_group_key(item):
     # tweet SAHIBI yerine RT yapan kullanilir (kullanici karari). Yalnizca X reposttan gelir,
     # bare handle -> X ad uzayi (fb:/tt:/yt: onekleriyle cakismaz).
     _go = (item.get("group_override") or "").strip().lstrip("@").lower()
+    # [CAPTURE TUR GRUPLAMA KAPALI] group_override 'gxtip:<tip>' (profil taramasinin tur anahtari) ise onu
+    # grup anahtari OLARAK KULLANMA -> profil karti + gonderi + RT tek hesap grubunda toplansin. Gercek hesabi
+    # cikar: RT linki 'rt:<handle>:<secId>' -> <handle>; gonderi ise asagidaki link turetmesine (x.com/<hesap>)
+    # birak. strip_gxtip=False (GX_CAPTURE_TIPGRUP=1) -> eski davranis: gxtip:<tip> aynen grup anahtari olur.
+    if _go.startswith("gxtip:"):
+        if strip_gxtip:
+            _rtm = re.match(r'^rt:([^:]+):', (item.get("link", "") or ""), re.IGNORECASE)
+            if _rtm:
+                return _rtm.group(1).lower()
+            _go = ""   # gonderi: linkten (x.com/<hesap>/status) turet
+        else:
+            return _go
     if _go:
         return _go
     link = item.get("link", "") or ""

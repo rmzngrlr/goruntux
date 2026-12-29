@@ -197,6 +197,23 @@ GX_PANEL_LOGIN_URL = os.environ.get("GX_PANEL_LOGIN_URL", "https://panel.rgmedya
 # (panel.rgmedya.tr/) acilinca orada gate A-logolu kilit/onay ekranini gosterir. GX kendi kilit/onay sayfasini GOSTERMEZ.
 GX_PANEL_URL = os.environ.get("GX_PANEL_URL", "https://panel.rgmedya.tr/")
 
+# [CAPTURE TUR GRUPLAMA] Gorsel/ekran-goruntulu profil raporunda eklenti her ogeyi tur anahtariyla
+# (group_override='gxtip:<tip>') etiketler -> profil karti + gonderi + RT AYRI gruplara bolunur, hepsi
+# ayni hesap basligina cozulur ("MAH Ajansi" 3 kere). Kullanici karari (30 Ara): capture'da KAPALI ->
+# tur anahtarini YOK SAY, hesabi linkten turet (gonderi x.com/<hesap>, RT 'rt:<hesap>:') -> TEK hesap grubu.
+# Link-only raporu AYRI yoldan (tip alani + xLinkRaporKumeKur) gruplanir -> ETKILENMEZ (gxtip kullanmaz).
+# BAYRAK GX_CAPTURE_TIPGRUP=1 -> eski tur-gruplu davranis (gxtip gecer). Varsayilan '0' = strip.
+GX_CAPTURE_TIPGRUP = (os.environ.get("GX_CAPTURE_TIPGRUP", "0") == "1")
+
+def _capture_go_out(item):
+    """Capture tur-gruplamasi KAPALIYKEN (GX_CAPTURE_TIPGRUP!=1): /api/pool/data doner group_override'i
+    'gxtip:<tip>' ise GERCEK hesap anahtariyla degistir (local-docx ham group_override okur -> profil karti +
+    gonderi + RT TEK hesap grubunda toplansin). GX_CAPTURE_TIPGRUP=1 -> aynen (eski tur-gruplu davranis)."""
+    go = (item.get("group_override", "") or "")
+    if (not GX_CAPTURE_TIPGRUP) and go.strip().lower().startswith("gxtip:"):
+        return pool_group_key(item, strip_gxtip=True) or ""
+    return go
+
 # [FAZ 5c] MERKEZI DB (MySQL xserver/cctv_db = panel+Canli Yayin ile ayni kullanici deposu).
 # BAYRAK GX_MERKEZI_DB=1 OLMADIKCA KAPALI -> mevcut yerel SQLite davranisi BIREBIR korunur (sifir risk).
 GX_MERKEZI_DB = (os.environ.get("GX_MERKEZI_DB", "0") == "1")
@@ -2181,7 +2198,7 @@ def get_status():
                 "link": item["link"] or "",
                 "has_image": bool(item["image"]),
                 "is_profile": bool(item.get("is_profile", False)),
-                "group": pool_group_key(item),
+                "group": pool_group_key(item, strip_gxtip=not GX_CAPTURE_TIPGRUP),
                 # [SADECE-LINK HAVUZ] devam sorgusu (xGxRaporDurumHesapla) havuzdan en-yeni icerik tarihini bulsun:
                 # lr ogesi RT'de farkli yazar linki tasir (handle url'den anlasilmaz) -> ts dogrudan tarih verir.
                 "ts": int(item.get("ts", 0) or 0),
@@ -2226,7 +2243,7 @@ def pool_data():
             "is_profile": bool(item.get("is_profile", False)),
             # v3.75: RT'li tweet grubu icin. Tarayici .docx ureticisi (LOCAL_DOCX_JS gruplama
             # dongusu) bunu link'ten turetilen sahibe TERCIH eder -> RT yapanin altinda gruplar.
-            "group_override": item.get("group_override", "") or "",
+            "group_override": _capture_go_out(item),
             # [SADECE-LINK HAVUZ] icerik tarihi + tur -> parcaKur link parcasina gecirir (satir-ici tarih/rozet).
             "ts": int(item.get("ts", 0) or 0),
             "tip": item.get("tip", "") or "",
