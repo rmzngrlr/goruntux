@@ -8276,9 +8276,11 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                             // DOĞRUDAN _xHavuzuTepsiyeTasi çağır -> anında rafa taşı (eskiden ~5sn gecikme = oto-kayıt debounce + awaits).
                             window.lastManuelListJson = currentListJson;
                             if (!window.__xRafaTasiyor) { window.__xRafaTasiyor = true; try { Promise.resolve(_xHavuzuTepsiyeTasi()).catch(function () {}).then(function () { window.__xRafaTasiyor = false; }); } catch (e) { window.__xRafaTasiyor = false; } }
-                        } else if (window.lastManuelListJson !== currentListJson || window.__xPoolDirty) {
+                        } else if (container && (window.lastManuelListJson !== currentListJson || window.__xPoolDirty)) {
                             // [EŞLEŞME] Editör overlay'i değiştiğinde (başlık/link/görsel) sunucu listesi AYNI kalır;
                             // yine de havuzu yeniden çiz ki editör düzenlemeleri havuz görünümüne yansısın.
+                            // [NULL GUARD] container null olabilir (editör-restore / tam render öncesi) -> manualListSec/titleEl
+                            // gibi guard; lastManuelListJson'ı erken yazma ki container gelince yeniden çizilsin.
                             window.lastManuelListJson = currentListJson;
                             window.__xPoolDirty = false;
                             renderPoolGrouped(container, data.manuel_list);
@@ -8322,7 +8324,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                         window.__xBosPollSayac = 0;
                         window.__xHavuzDolu = false;   // [HAVUZ/SEKME] havuz boş -> sekme değişince de gizli kalsın
                         if (manualListSec) manualListSec.style.display = 'none';
-                        container.innerHTML = '';
+                        if (container) container.innerHTML = '';   // [NULL GUARD] container null olabilir (editör-restore/tam render öncesi) -> aksi halde refreshStatus'un KALANI (canlı editör/kilit) atlanırdı
                         window.lastManuelListJson = null;
                         window.__xPoolDirty = false;
                         if (_vardiMi) { try { xOtoKayitPlanla(); } catch (e) {} }
