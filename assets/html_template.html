@@ -7657,12 +7657,19 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     } catch (_) {}
                 }, true);
             } catch (e) {}
+            // Karartıya (modal DIŞINA) tık -> kapat. Overlay bu script'ten SONRA DOM'a geldiği için
+            // doğrudan değil, document DELEGASYONU ile bağlanır (yoksa dinleyici hiç eklenmez).
             try {
-                var ov = document.getElementById('pt-spotlight');
-                if (ov) ov.addEventListener('mousedown', function (e) { if (e.target === ov) xPtSpotKapat(); });
+                document.addEventListener('mousedown', function (e) {
+                    if (e.target && e.target.id === 'pt-spotlight') xPtSpotKapat();
+                });
             } catch (e) {}
-            // Kullanıcı yazmaya başlayınca handle uyarısını gizle.
-            try { var _hi = document.getElementById('pt-handle'); if (_hi) _hi.addEventListener('input', function () { var hu = document.getElementById('pt-handle-uyari'); if (hu) hu.style.display = 'none'; }); } catch (e) {}
+            // Kullanıcı yazmaya başlayınca handle uyarısını gizle (aynı sebeple delegasyon).
+            try {
+                document.addEventListener('input', function (e) {
+                    if (e.target && e.target.id === 'pt-handle') { var hu = document.getElementById('pt-handle-uyari'); if (hu) hu.style.display = 'none'; }
+                });
+            } catch (e) {}
             // Eklentiden gelen handle yanıtı -> force ise ÜZERİNE yaz, değilse alan BOŞSA doldur (yazılanı ezme).
             try {
                 window.addEventListener('message', function (ev) {
