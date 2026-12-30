@@ -6840,6 +6840,17 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 }
                 window.__xEditorOverlay = _ov2;
                 window.__xReportPdfs = rec.pdfs || {};   // [PDF MOTORU] orijinal PDF baytlari (gercek/secilebilir PDF ciktisi + editorde yeniden-render)
+                // [AÇILIŞTA TÜRE GÖRE] Link raporu HER editör açılışında "Türe göre" başlasın (kullanıcı kararı):
+                // en son global seçilen mod (Saate göre) AÇILIŞI etkilemesin. Açık raporda Türe/Saate toggle yine
+                // çalışır; kapatıp yeniden açınca yine 'tur'. Yalnız link-havuz raporu (xLinkRaporPoolMu -> capture
+                // etkilenmez). F5/overlay restore BU yoldan geçmez -> toggle'ı korur. Bayrak x_linkrapor_acilis_tur
+                // ('1'=aç türe-göre; '0'=eski: global modu miras al).
+                try {
+                    if (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(rec.items)) {
+                        var _acTur = '1'; try { _acTur = (localStorage.getItem('x_linkrapor_acilis_tur') || '1'); } catch (e) {}
+                        if (_acTur !== '0') { try { localStorage.setItem('x_profil_linksir', 'tur'); } catch (e) {} }
+                    }
+                } catch (e) {}
                 // [SADECE-LINK HAVUZ] Havuz-tabanlı link raporu (tüm rec.items lr) -> bölüm kartlarını HAVUZDAN TÜRET
                 // (tek kaynak: pool lr öğeleri); aksi halde eski manualCluster bloklarını geri yükle.
                 window.__xManualClusters = (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(rec.items)) ? window.xLinkRaporPoolHidre(rec.items, rec.name || '') : (rec.manualClusters || []);   // #2: manuel blokları geri yükle
