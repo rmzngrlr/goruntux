@@ -1658,6 +1658,8 @@ body:not(.light-theme) .ed-ekle-menu button:hover{background:#13463b;color:#5fd3
 #editorModal .ed-kume-gutter{flex:none;width:26px;display:inline-flex;justify-content:center;}
 #editorModal .ed-h2-sar{flex:1;min-width:0;display:flex;align-items:center;padding-right:160px;}   /* sağ-üst küme ([▲ no ▼] + ✕ Sil) yer */
 #editorModal .ed-h2{display:inline-block;outline:none;border:1px dashed transparent;border-radius:6px;padding:2px 6px 2px 11px;margin:0;min-width:120px;flex:0 0 auto;max-width:100%;box-shadow:inset 3px 0 0 #1DA1F2;}
+/* [SIÇRAMA SIFIR] Başlıksız kartta başlık-satırı yüksekliğini tutan GÖRÜNMEZ yer-tutucu: visibility:hidden -> yer tutar ama hiç görünmez (ne &nbsp; ne mavi çubuk); tıklanamaz/seçilemez. */
+#editorModal .ed-h2.ed-h2-spacer{visibility:hidden;pointer-events:none;user-select:none;}
 #editorModal .ed-h2:empty:before{content:"Başlık";color:#9aa3ad;font-weight:normal;}
 #editorModal .ed-h2:hover{border-color:#c0c7cf;}
 #editorModal .ed-h2:focus{border-color:#1DA1F2;background:rgba(29,161,242,0.08);}
@@ -2346,7 +2348,7 @@ body:not(.light-theme) #editorModal .ed-ck-img{background:#17212e;border-color:r
    Başlık/kalem/manuel-tutamaç olunca araya .ed-h2-row/.ed-kltut girer -> komşu-seçici TETİKLENMEZ (o hâller zaten temiz).
    YALNIZ .ed-kart-ust'ü DOĞRUDAN .ed-pz izlediğinde (başlıksız+kalemsiz+non-manuel) üst bandı rezerve et.
    ⚠#editorModal ile KAPSAMALI: rakip "#editorModal .ed-pz" (1,1,0) özgüllüğü yoksa margin:-1px üstünü kazanır. */
-#editorModal .ed-kart-ust+.ed-pz{margin-top:28px;}
+#editorModal .ed-kart-ust+.ed-pz{margin-top:28px;}   /* NOT: artık yalnız FALLBACK — x_ed_bassiz_rezerv='0' iken (yer-tutucu kapalı) devreye girer; varsayılan açıkken satır hep render edildiğinden bu seçici eşleşmez */
 #editorModal .ed-pz-wrap{position:relative;display:inline-flex;}
 #editorModal .ed-pz>.ed-pz-wrap{width:26px;justify-content:center;}   /* "+" sabit 26px sol sütun -> ⠿ ile aynı merkez (hizalı) */
 /* [titreme önleme] display yerine OPACITY: işaret HEP yerinde durur (yerleşim kaymaz) -> mouse gezince
@@ -2969,6 +2971,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
   function linkUstteFlag(){ try{ return localStorage.getItem('x_link_ustte')==='1'; }catch(e){ return false; } }
   function linkUstteSet(v){ try{ localStorage.setItem('x_link_ustte', v?'1':'0'); }catch(e){} }
   function linkUstScrollFix(){ try{ return localStorage.getItem('x_linkust_scroll_fix')!=='0'; }catch(e){ return true; } }   // [SCROLL FIX] varsayılan açık
+  // [BAŞLIKSIZ REZERV] Başlık silinince (b.h2=null) kart, başlık-satırı yüksekliğini GÖRÜNMEZ yer-tutucu ile
+  // korur -> sıçrama yok (açık=varsayılan). '0' -> eski: satır tümüyle kalkar + .ed-kart-ust+.ed-pz 28px fallback'i devreye girer.
+  function _bassizRezervAcik(){ try{ return localStorage.getItem('x_ed_bassiz_rezerv')!=='0'; }catch(e){ return true; } }
   function parcaKur(item){
     if(item.parcalar && item.parcalar.length) return;
     var linkUst=linkUstteFlag();
@@ -8162,6 +8167,13 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
           var _h2j=({left:'flex-start',center:'center',right:'flex-end',both:'flex-start'}[_ha]||'flex-start');
           var _bslSil='<button class="ed-metin-sil ed-baslik-sil" data-i="'+i+'" title="Bu başlığı sil" aria-label="Bu başlığı sil">&minus;</button>';   // [BAŞLIK SİL=KÖŞE] metin/link/görsel ile birebir: başlık satırına gelince KUTUSUNUN sağ-üst köşesinde hover-açılır "−" (boş başlıkta da görünür -> diğer içeriklerle tutarlı); tıklama başlığı boşaltır (başlıksız). Çöp kutusuyla çakışmaz (.ed-h2-box içinde)
           h.push('<div class="ed-h2-row"><span class="ed-kume-gutter">'+_kalemHtml+'</span><div class="ed-h2-sar" style="justify-content:'+_h2j+'"><span class="ed-h2-box"><div class="ed-h2" contenteditable="true" data-i="'+i+'" spellcheck="false" style="'+_hc+'">'+esc(b.h2)+'</div>'+_bslSil+'</span></div></div>'); }
+        else if(_bassizRezervAcik()){
+          // [SIÇRAMA SIFIR] Başlık yokken (b.h2==null) satırı KALDIRMAK yerine, başlık-satırı YÜKSEKLİĞİNİ birebir
+          // rezerve eden GÖRÜNMEZ yer-tutucu render et -> başlığı silince kart yüksekliği DEĞİŞMEZ (sıçrama yok) +
+          // ilk parça sağ-üst kontrollerin altına girmez. Yükseklik aynı başlık fontu (stilCssOv b + b.h2ov) ile eşlenir.
+          // (contenteditable YOK = düzenlenemez; &nbsp; = tam satır-kutusu; visibility:hidden = görünmez ama yer tutar.)
+          var _hcb=stilCssOv(o,'b',b.h2ov);
+          h.push('<div class="ed-h2-row ed-h2-bos"><span class="ed-kume-gutter">'+_kalemHtml+'</span><div class="ed-h2-sar"><span class="ed-h2-box"><div class="ed-h2 ed-h2-spacer" style="'+_hcb+'" aria-hidden="true">&nbsp;</div></span></div></div>'); }
         else if(_kalemHtml){ h.push('<div class="ed-h2-row"><span class="ed-kume-gutter">'+_kalemHtml+'</span></div>'); }
       }
       var pc=(b.item&&b.item.parcalar)||[];
