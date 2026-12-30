@@ -2341,6 +2341,12 @@ body:not(.light-theme) #editorModal .ed-ck-img{background:#17212e;border-color:r
 #editorModal .ed-pe{text-align:left;font-size:12px;font-weight:600;color:#334;background:transparent;border:none;border-radius:6px;padding:7px 10px;cursor:pointer;}
 #editorModal .ed-pe:hover{background:#eef5ff;color:#1565c0;}
 #editorModal .ed-pz{display:flex;justify-content:flex-start;min-height:2px;margin:-1px 0;}   /* öğeler arası boşluğu daralt */
+/* [BAŞLIKSIZ KART ÜST ÇAKIŞMA] Bölüm başlığı YOKKEN ilk ekleme-zonu/parça kartın en üstüne çıkıp sağ-üstteki
+   mutlak-konumlu .ed-kart-ust kontrollerinin (kopyala/sıra/tam-ekran/sil + parçanın köşe "−") ALTINA giriyordu.
+   Başlık/kalem/manuel-tutamaç olunca araya .ed-h2-row/.ed-kltut girer -> komşu-seçici TETİKLENMEZ (o hâller zaten temiz).
+   YALNIZ .ed-kart-ust'ü DOĞRUDAN .ed-pz izlediğinde (başlıksız+kalemsiz+non-manuel) üst bandı rezerve et.
+   ⚠#editorModal ile KAPSAMALI: rakip "#editorModal .ed-pz" (1,1,0) özgüllüğü yoksa margin:-1px üstünü kazanır. */
+#editorModal .ed-kart-ust+.ed-pz{margin-top:28px;}
 #editorModal .ed-pz-wrap{position:relative;display:inline-flex;}
 #editorModal .ed-pz>.ed-pz-wrap{width:26px;justify-content:center;}   /* "+" sabit 26px sol sütun -> ⠿ ile aynı merkez (hizalı) */
 /* [titreme önleme] display yerine OPACITY: işaret HEP yerinde durur (yerleşim kaymaz) -> mouse gezince
