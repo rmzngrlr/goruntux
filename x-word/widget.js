@@ -8028,13 +8028,14 @@
                         var detArt = odakArticle(secId);
                         if (detArt) {
                             var meta = xProfilKartMeta(detArt, handle);
-                            // [X TESTID GÖÇÜ] detay sayfasında RT "yeniden gönderdi" etiketi yok -> RT grubunu
-                            // secInfo'dan kur: profil taramasında RT-eden = profil sahibi (handle). Benzersiz rt: anahtarı.
-                            if (secInfo && secInfo.tip === 'rt' && !meta.groupOverride) {
+                            // [RT AD↔HANDLE — KÖK ÇÖZÜM] ⚠Body-click navigasyonunda detay sayfasında RT banner'ı
+                            // ("MAH Ajansı yeniden gönderdi") KORUNUR -> xProfilKartMeta RT bloğu detayda da çalışıp
+                            // handle'ı DOM'dan türetir ve RT'LENEN yazarı (@worldwarwatch) yanlışlıkla seçebilir.
+                            // Profil taramasında RT-eden DAİMA profil sahibi (handle) olduğundan, DOM türetimine GÜVENME:
+                            // RT öğesinin grup/link/başlığını KOŞULSUZ profil sahibine EZ. ('0' -> eski: yalnız banner yoksa.)
+                            var _rtFix3 = true; try { _rtFix3 = (localStorage.getItem('x_rt_handle_fix') !== '0'); } catch (e) {}
+                            if (secInfo && secInfo.tip === 'rt' && (_rtFix3 || !meta.groupOverride)) {
                                 meta.groupOverride = handle.toLowerCase(); if (secId) meta.link = 'rt:' + handle.toLowerCase() + ':' + secId;
-                                // [RT AD↔HANDLE] Detay sayfasında RT banner'ı yok -> meta.baslik = RT'LENEN yazar (yanlış).
-                                // Profil taramasında RT-eden = profil sahibi -> başlığı profil sahibine çevir.
-                                var _rtFix3 = true; try { _rtFix3 = (localStorage.getItem('x_rt_handle_fix') !== '0'); } catch (e) {}
                                 if (_rtFix3) { meta.baslik = _profAd ? (_profAd + ' (@' + handle + ')') : ('@' + handle); }
                             }
                             detArt.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(260);
