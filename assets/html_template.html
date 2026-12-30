@@ -9089,6 +9089,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 if (window.__xKronNormBusy) return;
                 var _acik = true; try { _acik = (localStorage.getItem('x_kron_norm') !== '0'); } catch (e) {}
                 if (!_acik || !list || !list.length) return;
+                try { if (window.xLinkRaporPoolMu && window.xLinkRaporPoolMu(list)) return; } catch (e) {}   // SAF link-havuz raporu (hepsi lr) -> ASLA dokunma (Türe/Saate kendi düzeni, ts-sort ETME)
                 var hasProf = false, tipSet = {}, lrCount = 0, n = list.length;
                 for (var i = 0; i < n; i++) { var it = list[i]; if (!it) continue; if (it.is_profile) hasProf = true; if (it.tip) tipSet[it.tip] = 1; if (it.lr) lrCount++; }
                 if (!hasProf || Object.keys(tipSet).length < 2 || lrCount === n) return;   // capture profil taraması (2+ tür) değil -> dokunma
