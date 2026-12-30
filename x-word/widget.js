@@ -8160,8 +8160,14 @@
             if (_h) username = '@' + _h;
         }
         if (!accountName && username) {
-            var _uh = username.replace(/^@/, ''), _pls = card.querySelectorAll('a[href="/' + _uh + '"]');
-            for (var _p = 0; _p < _pls.length; _p++) { var _t = (_pls[_p].textContent || '').trim(); if (_t && _t.charAt(0) !== '@') { accountName = _t; break; } }
+            // [BÜYÜK/KÜÇÜK HARF] handle küçük harfe çevrilmiş olabilir (inject) ama DOM href ORİJİNAL kasada
+            // (/WorldWarWatch) -> a[href="/worldwarwatch"] CSS seçicisi EŞLEŞMEZ -> görünen ad boş kalır
+            // ("sadece @worldwarwatch"). Case-DUYARSIZ karşılaştır (küçük-harf handle'lar zaten eşleşiyordu).
+            var _uh = username.replace(/^@/, '').toLowerCase(), _pls = card.querySelectorAll('a[href^="/"]');
+            for (var _p = 0; _p < _pls.length; _p++) {
+                if ((_pls[_p].getAttribute('href') || '').toLowerCase() !== '/' + _uh) continue;
+                var _t = (_pls[_p].textContent || '').trim(); if (_t && _t.charAt(0) !== '@') { accountName = _t; break; }
+            }
         }
         if (username && username.charAt(0) !== '@') username = '@' + username;
         var baslik = (username && accountName && username.replace(/^@+/, '').toLowerCase() !== accountName.toLowerCase()) ? (accountName + ' (' + username + ')') : (accountName || username || ('@' + handle));

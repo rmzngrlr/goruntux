@@ -64,7 +64,9 @@
         // Görünen AD permalink'te YOK (handle≠ad) -> tweet başlığındaki a[href="/<handle>"] metninden (best-effort).
         let authorName = '';
         if (handle) {
-          try { const _al = article.querySelector('a[href="/' + handle + '"]'); if (_al) { const _tx = (_al.textContent || '').trim(); if (_tx && _tx.charAt(0) !== '@') authorName = _tx; } } catch (e) {}
+          // [BÜYÜK/KÜÇÜK HARF] handle küçük harfe çevrildi ama DOM href orijinal kasada (/WorldWarWatch) ->
+          // a[href="/worldwarwatch"] CSS seçicisi EŞLEŞMEZ -> ad boş. Case-DUYARSIZ karşılaştır.
+          try { const _als = article.querySelectorAll('a[href^="/"]'); for (let _ai = 0; _ai < _als.length; _ai++) { if ((_als[_ai].getAttribute('href') || '').toLowerCase() !== '/' + handle) continue; const _tx = (_als[_ai].textContent || '').trim(); if (_tx && _tx.charAt(0) !== '@') { authorName = _tx; break; } } } catch (e) {}
         }
         article.setAttribute('data-gx-author-name', authorName);
 
