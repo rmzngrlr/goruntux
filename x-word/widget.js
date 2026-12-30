@@ -7905,7 +7905,10 @@
         try {
             chrome.runtime.sendMessage({ action: 'gxProfilLinkRaporBaslat', urls: urls, items: ogeler, handle: handle, ad: _ad }, function (res) {
                 if (!res || !res.ok) {
-                    xProfilMesajGoster(handle, '<div class="x-gx-info">GörüntüX paneli açık değil ya da ulaşılamadı. Önce GörüntüX panelini aç, sonra tekrar dene.</div>');
+                    xProfilMesajGoster(handle, '<div class="x-gx-info">GörüntüX paneline ulaşılamadı. Lütfen tekrar dene.</div>');
+                } else if (res.status === 'panel-opening') {
+                    // [PANEL OTO-AC] Panel kapalıydı -> arka planda açılıyor; kaydolunca rapor teslim edilip panel öne gelir (capture gibi).
+                    xProfilMesajGoster(handle, '<div class="x-gx-info">GörüntüX paneli açılıyor — <b>' + urls.length + ' link</b> raporu hazırlanıyor, panele geçiliyor…</div>');
                 } else {
                     xProfilMesajGoster(handle, '<div class="x-gx-info">' + urls.length + ' link <b>sadece-link raporuna</b> aktarıldı — GörüntüX panelinde açıldı.</div>');
                 }

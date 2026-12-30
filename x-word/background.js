@@ -812,6 +812,40 @@ function flushPendingLocalImages(origin) {
   });
 }
 
+// [GX LINK RAPORU] Capture'SIZ sadece-link raporu: panel kapaliyken queue'da (gx_pending_linkrapor) bekler,
+// panel acilip KAYDOLUNCA (registerPanel -> flush) teslim edilir (yerel-gorsel akisinin AYNISI). Teslim olunca
+// panel ONE getirilir (admin raporu hemen gorsun) ve kuyruktan silinir. Bayat (>5 dk) -> birak.
+function flushPendingLinkRapor(origin) {
+  chrome.storage.local.get(['gx_pending_linkrapor', 'panel_tab_id', 'server_origin'], (r) => {
+    const p = r && r.gx_pending_linkrapor;
+    if (!p) return;
+    if (p.ts && (Date.now() - p.ts) > 300000) { chrome.storage.local.remove('gx_pending_linkrapor'); return; }
+    const gxOrigin = origin || r.server_origin;
+    const teslim = (tid) => {
+      try {
+        chrome.tabs.sendMessage(tid, { action: "gxProfilLinkRaporPanel", urls: p.urls || [], items: p.items || [], handle: p.handle || "", ad: p.ad || "" }, () => {
+          const err = chrome.runtime.lastError;
+          if (!err) {
+            chrome.storage.local.remove('gx_pending_linkrapor');   // teslim -> kuyruktan sil
+            try { chrome.tabs.update(tid, { active: true }); } catch (_) {}
+            try { chrome.tabs.get(tid, (t) => { try { if (t && t.windowId != null) chrome.windows.update(t.windowId, { focused: true }); } catch (_) {} }); } catch (_) {}
+          }
+          // err -> kuyrukta kalsin (sonraki register/flush'ta tekrar denenir)
+        });
+      } catch (e) {}
+    };
+    const panelTabId = r.panel_tab_id;
+    if (panelTabId) {
+      _panelGecerli(panelTabId, gxOrigin, (ok) => {
+        if (ok) { teslim(panelTabId); }
+        else { chrome.storage.local.remove('panel_tab_id', () => {}); openPanelBackground(gxOrigin); }   // bayat id -> birak + gercek GX'i ac
+      });
+    } else {
+      openPanelBackground(gxOrigin);   // panel yok -> ac; kaydolunca register flush teslim eder
+    }
+  });
+}
+
 // [RT VİDEO] Panele video teslim (görsel akışının AYNISI). Panel kapalıysa pending_videos'ta bekler,
 // panel arka planda açılır, flush ile teslim edilir (unlimitedStorage -> boyut OK). Teslim sonrası temizlenir.
 function queueVideo(dataUrl, name, origin) {
@@ -2228,22 +2262,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // [GX LINK RAPORU] Capture'SIZ yol: widget bulunan linkleri yollar -> panele ilet (gxProfilLinkRaporPanel);
   // panel profil adiyla YENI "sadece linkler" raporu kurar (XSavedReports, ekran goruntusu/sunucu-is YOK) ve
-  // editorde acar. Tam-tarama (gxProfilTaraBaslat/startAutomation) yolundan AYRI. panel_tab_id gerekir; iletim
-  // basarili olunca panel sekmesi/penceresi ONE getirilir (admin raporu hemen gorsun). Yanit {ok} widget'a doner.
+  // editorde acar. Tam-tarama (gxProfilTaraBaslat/startAutomation) yolundan AYRI. Iletim basarili olunca panel
+  // sekmesi/penceresi ONE getirilir (admin raporu hemen gorsun). Yanit {ok} widget'a doner.
+  // [PANEL OTO-AC] Panel KAPALIYSA (panel_tab_id yok / bayat) HATA verme -> capture gibi: yuku queue'ya al +
+  // paneli ac (openPanelBackground); panel kaydolunca flushPendingLinkRapor teslim eder. Yanit {ok:true,
+  // status:"panel-opening"} -> widget "panel aciliyor, rapor hazirlaniyor" gosterir.
   if (message.action === "gxProfilLinkRaporBaslat") {
-    chrome.storage.local.get(['panel_tab_id'], (res) => {
+    const payload = { urls: message.urls || [], items: message.items || [], handle: message.handle || "", ad: message.ad || "", ts: Date.now() };
+    const _queueAc = (gxOrigin) => {
+      chrome.storage.local.set({ gx_pending_linkrapor: payload }, () => { try { flushPendingLinkRapor(gxOrigin); } catch (_) {} });
+      try { sendResponse({ ok: true, status: "panel-opening" }); } catch (_) {}
+    };
+    chrome.storage.local.get(['panel_tab_id', 'server_origin'], (res) => {
+      const gxOrigin = message.origin || res.server_origin || "https://goruntux.rgmedya.tr";
       const panelTabId = res.panel_tab_id;
-      if (!panelTabId) { try { sendResponse({ ok: false, status: "no-panel" }); } catch (_) {} return; }
+      if (!panelTabId) { _queueAc(gxOrigin); return; }   // panel yok -> queue + ac
       try {
-        chrome.tabs.sendMessage(panelTabId, { action: "gxProfilLinkRaporPanel", urls: message.urls || [], items: message.items || [], handle: message.handle || "", ad: message.ad || "" }, (resp) => {
+        chrome.tabs.sendMessage(panelTabId, { action: "gxProfilLinkRaporPanel", urls: payload.urls, items: payload.items, handle: payload.handle, ad: payload.ad }, (resp) => {
           const err = chrome.runtime.lastError;
           if (!err) {
             try { chrome.tabs.update(panelTabId, { active: true }); } catch (_) {}
             try { chrome.tabs.get(panelTabId, (t) => { try { if (t && t.windowId != null) chrome.windows.update(t.windowId, { focused: true }); } catch (_) {} }); } catch (_) {}
+            try { sendResponse({ ok: true, status: "ok", detail: (resp || {}) }); } catch (_) {}
+          } else {
+            _queueAc(gxOrigin);   // bayat panel_tab_id / panel hazir degil -> queue + ac (register'da teslim)
           }
-          try { sendResponse({ ok: !err, status: err ? "error" : "ok", detail: err ? err.message : (resp || {}) }); } catch (_) {}
         });
-      } catch (e) { try { sendResponse({ ok: false, status: "error", detail: String(e) }); } catch (_) {} }
+      } catch (e) { _queueAc(gxOrigin); }
     });
     return true; // async yanit
   }
@@ -2282,6 +2327,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // simdi teslim et (panel kapaliyken eklenip kuyrukta bekleyenler). Panel sayfasinin
           // bridge.js'i localImage mesajini alip IndexedDB'ye yazar.
           try { flushPendingLocalImages(apiOrigin); } catch (e) {}
+          try { flushPendingLinkRapor(apiOrigin); } catch (e) {}   // [GX LINK RAPORU] panel yeni kaydoldu -> bekleyen sadece-link raporunu teslim et
           // [TIK SECIM / Step 2] Panel yeni acildi -> X'te tiklenen (secili) gonderi linklerini
           // panele senkron et (kuyruk + onizleme). pending_tik_goto varsa Rapormatik sekmesine de gec.
           try {
