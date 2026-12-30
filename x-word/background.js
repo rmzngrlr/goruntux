@@ -1350,6 +1350,25 @@ try { _gxAuthCek(); } catch (e) {}
 try { setInterval(function () { try { _gxAuthCek(); } catch (e) {} }, 60000); } catch (e) {}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === "gxDomSinyal") {
+    // [X-DOM KANARYA] widget.js (X sayfası) pasif sinyal + yapısal imza + kanarya batch'ini buradan
+    // sunucuya iletir (content-script'ten doğrudan fetch CORS'a takılabilir; SW host_permissions ile geçer).
+    // PUBLIC uç /api/teshis/dom-signal (teshisLog gibi, oturumsuz yazma). Best-effort; hata yutulur.
+    try {
+      chrome.storage.local.get({ server_origin: "https://goruntux.rgmedya.tr" }, (res) => {
+        const origin = res.server_origin || "https://goruntux.rgmedya.tr";
+        try {
+          fetch(`${origin}/api/teshis/dom-signal`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(message.payload || {})
+          }).catch(() => {});
+        } catch (e) {}
+      });
+    } catch (e) {}
+    try { sendResponse({ ok: true }); } catch (e) {}
+    return false;
+  }
+
   if (message.action === "gxTalep") {
     // [ERISIM TALEBI] Silik buton (izin yok) tiklaninca icerik-script buradan panele talep yollar. x.com'dan
     // panele DOGRUDAN fetch CORS'a takilir; SW (host_permissions <all_urls>) credentials ile gecer -> SSO cookie

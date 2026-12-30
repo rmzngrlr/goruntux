@@ -8142,6 +8142,110 @@
     // xTweetCell = TAM 1 article saran EN BÜYÜK ata (banner kardeşi İÇERİDE, komşular DIŞARIDA). Ölçümle doğrulandı:
     // gerçek RT banner'ı hücrede yakalanıyor (YENI_lead='MAH Ajansı yenid…'), komşular dışlanıyor -> regresyonsuz.
     function xTweetCell(el) { try { var c = el; while (c && c.parentElement && c.parentElement.querySelectorAll('article').length === 1) c = c.parentElement; return c || el; } catch (e) { return el; } }
+
+    // ================== [X-DOM SAĞLIK / KANARYA] ==================
+    // X DOM/veri-katmanı habersiz değişince eklenti sessizce bozuluyor (Ara 2026'da 19 olay). ERKEN UYARI:
+    // X sayfalarından 3 tür sinyal yolla -> (1) PASİF: gerçek yakalamada boş/çözülemeyen alan (xProfilKartMeta
+    // içinden). (2) KANARYA: temel DOM varsayımlarını dener. (3) YAPISAL İMZA: testid/User-Name/role/href-kasası/
+    // fiber/permalink. background.js 'gxDomSinyal' -> /api/teshis/dom-signal -> /teshis admin paneli.
+    // Bayrak x_gx_dom_izle ('0'=kapalı, geri-dönüş valfi). Hepsi best-effort; hata yutulur, yakalamayı etkilemez.
+    var __gxDomKuyruk = [], __gxDomFlushT = null;
+    function xGxDomAcik() { try { return localStorage.getItem('x_gx_dom_izle') !== '0'; } catch (e) { return true; } }
+    function xGxDomUrlTipi() {
+        try {
+            var p = location.pathname || '';
+            if (/\/status\/\d+/.test(p)) return 'status';
+            if (p === '/home') return 'home';
+            if (/^\/(explore|search)/.test(p)) return 'search';
+            if (/^\/[^/]+(\/(with_replies|media|all|highlights))?\/?$/.test(p)) return 'profile';
+            return 'other';
+        } catch (e) { return 'other'; }
+    }
+    function xGxDomSinyal(kind, detail) {
+        try {
+            if (!xGxDomAcik()) return;
+            __gxDomKuyruk.push({ kind: kind, detail: String(detail || '').slice(0, 200), url: xGxDomUrlTipi() });
+            if (__gxDomKuyruk.length > 80) __gxDomKuyruk.splice(0, __gxDomKuyruk.length - 80);
+            if (__gxDomFlushT) return;
+            __gxDomFlushT = setTimeout(function () { __gxDomFlushT = null; try { xGxDomFlush(false); } catch (e) {} }, 4000);
+        } catch (e) {}
+    }
+    function xGxDomImza() {
+        // Yalnız article VARSA anlamlı imza; yoksa null (sahte 'none/0' imza yollayıp yanlış "değişti" uyarısı yaratmasın).
+        try {
+            var arts = document.querySelectorAll('article');
+            if (!arts.length) return null;
+            var fp = { testid: 0, uname: 0, role: 0, hrefcase: 0, fiber: 'none', fperma: '?' };
+            fp.testid = document.querySelector('[data-testid="tweet"]') ? 1 : 0;
+            fp.uname = document.querySelector('[data-testid="User-Name"]') ? 1 : 0;
+            fp.role = document.querySelector('article [role="group"]') ? 1 : 0;
+            var links = document.querySelectorAll('article a[href^="/"]');
+            for (var j = 0; j < links.length && j < 60; j++) {
+                var h = links[j].getAttribute('href') || '';
+                if (/^\/[^/?#]+$/.test(h) && /[A-Z]/.test(h)) { fp.hrefcase = 1; break; }
+            }
+            fp.fiber = document.documentElement.getAttribute('data-gx-fiber') || 'none';
+            fp.fperma = document.documentElement.getAttribute('data-gx-fperma') || '?';
+            return fp;
+        } catch (e) { return null; }
+    }
+    function xGxDomKanarya() {
+        var url = xGxDomUrlTipi(), fails = [];
+        try {
+            var arts = document.querySelectorAll('article');
+            if (!arts.length) {
+                if (url === 'status' || url === 'profile' || url === 'home') fails.push('article-yok');
+                return { url: url, fails: fails };
+            }
+            var card = null;
+            try { card = xOdakArticle(xTweetId()); } catch (e) {}
+            if (!card) card = arts[0];
+            var sl = card.querySelector('a[href*="/status/"]'), m = null;
+            if (sl) m = (sl.getAttribute('href') || '').match(/^\/([^/]+)\/status\/(\d+)/);
+            var hOk = !!(m && m[1]), idOk = !!(m && m[2]);
+            if (!hOk) fails.push('handle-cozulemiyor');
+            if (!idOk) fails.push('id-cozulemiyor');
+            if (hOk) {
+                var uh = m[1].toLowerCase(), adOk = false, pls = card.querySelectorAll('a[href^="/"]');
+                for (var i = 0; i < pls.length; i++) {
+                    if ((pls[i].getAttribute('href') || '').toLowerCase() !== '/' + uh) continue;
+                    var t = (pls[i].textContent || '').trim();
+                    if (t && t.charAt(0) !== '@') { adOk = true; break; }
+                }
+                if (!adOk) fails.push('gorunen-ad-yok');
+            }
+            var cell = card; try { cell = xTweetCell(card); } catch (e) {}
+            var lead = ((cell.innerText || '').replace(/\s+/g, ' ')).slice(0, 80);
+            if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(lead)) {
+                var rtAd = lead.replace(/\s*(gönderiyi\s+)?(yeniden\s+(yayınladı|gönderdi)|reposted|retweeted).*$/i, '').trim();
+                var rtOk = false;
+                if (rtAd) {
+                    var adN = rtAd.toLowerCase(), ls = cell.querySelectorAll('a[href^="/"]');
+                    for (var k = 0; k < ls.length; k++) {
+                        var hm = (ls[k].getAttribute('href') || '').match(/^\/([^/?#]+)$/);
+                        if (!hm) continue;
+                        var lt = (ls[k].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                        if (lt && (lt === adN || lt.indexOf(adN) === 0 || adN.indexOf(lt) === 0)) { rtOk = true; break; }
+                    }
+                }
+                if (!rtOk) fails.push('rt-reposter-cozulemiyor');
+            }
+            if (document.documentElement.getAttribute('data-gx-fperma') === 'n') fails.push('fiber-permalink-yok');
+        } catch (e) { fails.push('kanarya-hata'); }
+        return { url: url, fails: fails };
+    }
+    function xGxDomFlush(kanaryaDahil) {
+        try {
+            if (!xGxDomAcik()) { __gxDomKuyruk.length = 0; return; }
+            var sigs = __gxDomKuyruk.splice(0, 50);
+            var payload = { signals: sigs };
+            var _fp = xGxDomImza(); if (_fp) payload.fp = _fp;
+            if (kanaryaDahil) { try { payload.canary = xGxDomKanarya(); } catch (e) {} }
+            if (!sigs.length && !kanaryaDahil && !payload.fp) return;
+            chrome.runtime.sendMessage({ action: 'gxDomSinyal', payload: payload }, function () { void chrome.runtime.lastError; });
+        } catch (e) {}
+    }
+
     function xProfilKartMeta(card, handle) {
         var accountName = card.getAttribute('data-gx-author-name') || '', username = card.getAttribute('data-gx-author-username') || '';
         if (!accountName || !username) {
@@ -8192,6 +8296,7 @@
         var sahip = username ? username.replace(/^@/, '') : handle;
         var link = tid ? ('https://x.com/' + sahip + '/status/' + tid) : location.href.split('?')[0];
         var groupOverride = '';
+        var _gxRtBanner = false, _gxRtResolved = false;   // [X-DOM KANARYA] pasif RT sinyali için
         try {
             // [X TESTID GÖÇÜ 2026-12] socialContext testid KALKTI. RT bağlamı artık card'ı saran DIŞ article /
             // LI'nin LEAD metninde ("X yeniden gönderdi/yayınladı"). RT-eden handle = o bölgedeki ilk ÇIPLAK
@@ -8200,6 +8305,7 @@
             var _scTxt = (_scHost.innerText || '');
             var _scLead = _scTxt.replace(/\s+/g, ' ').slice(0, 80);
             if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(_scLead)) {
+                _gxRtBanner = true;
                 var rtAd = _scLead.replace(/\s*(gönderiyi\s+)?(yeniden\s+(yayınladı|gönderdi)|reposted|retweeted).*$/i, '').trim();
                 var _as = _scHost.querySelectorAll('a[href^="/"]');
                 var rez = ["i", "home", "search", "notifications", "messages", "explore", "settings"];
@@ -8238,6 +8344,7 @@
                     if (!rtHandle) rtHandle = handle;
                 }
                 if (rtHandle) {
+                    _gxRtResolved = true;
                     groupOverride = rtHandle.toLowerCase();
                     baslik = rtAd ? (rtAd + ' (@' + rtHandle + ')') : ('@' + rtHandle);
                     if (tid) link = 'rt:' + rtHandle.toLowerCase() + ':' + tid;   // sentetik benzersiz anahtar (çakışma önler)
@@ -8245,6 +8352,16 @@
                     baslik = rtAd;
                     groupOverride = 'rtad:' + _adN;
                 }
+            }
+        } catch (e) {}
+        // [X-DOM KANARYA — PASİF] Gerçek yakalamada boş/çözülemeyen alan = X DOM'u bozulmuş olabilir -> sinyalle.
+        // Sağlıklıyken hepsi dolu -> sinyal YOK. RT başlığı banner'dan geldiği için RT'de accountName boşluğu sorun değil.
+        try {
+            if (xGxDomAcik() && card) {
+                if (!username) xGxDomSinyal('bos-yazar', 'yol=' + (location.pathname || ''));
+                if (!tid) xGxDomSinyal('bos-id', 'yazar=' + (username || handle || ''));
+                if (!_gxRtBanner && !accountName) xGxDomSinyal('bos-ad', 'yazar=' + (username || handle || ''));
+                if (_gxRtBanner && !_gxRtResolved) xGxDomSinyal('rt-fail', 'ad=' + ((typeof rtAd !== 'undefined' ? rtAd : '') || '').slice(0, 40));
             }
         } catch (e) {}
         return { baslik: baslik, link: link, groupOverride: groupOverride };
@@ -11266,6 +11383,17 @@
     // background.js'e "updateTweetViews" / "saveInteractionsToServer" mesajlari gonderiyor,
     // o da app.py'de OLMAYAN /api/tweets/* uclarina POST atiyordu (404, .catch ile yutuluyordu).
     // Tek cagiranlari olu kazima motorunun icindeydi; motorla birlikte gittiler.
+
+    // [X-DOM KANARYA] YALNIZ gerçek X hostunda (xPlatform() goruntux'ta da 'x' döndürür -> hostname'e GÜVEN):
+    // ilk tur ~8s sonra (DOM otursun), sonra her ~3dk bir anlamlı X sayfasındayken kanarya+imza. SPA gezinmesini
+    // periyodik örnekleme kapsar. Pasif sinyaller kendi 4s debounce'uyla ayrıca akar. Bayrak x_gx_dom_izle.
+    try {
+        var _gxHost = location.hostname || '';
+        if (/(^|\.)x\.com$/i.test(_gxHost) || /(^|\.)twitter\.com$/i.test(_gxHost)) {
+            setTimeout(function () { try { if (xGxDomAcik()) xGxDomFlush(true); } catch (e) {} }, 8000);
+            setInterval(function () { try { if (xGxDomAcik() && xGxDomUrlTipi() !== 'other') xGxDomFlush(true); } catch (e) {} }, 180000);
+        }
+    } catch (e) {}
 
     baslat();
 })();

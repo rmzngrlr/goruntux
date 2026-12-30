@@ -55,6 +55,12 @@
         const _hm = plHref.match(/^\/([^\/]+)\/status\/(\d+)/);
         const handle = _hm ? _hm[1].toLowerCase() : '';
         const tweetId = (pl.restId && String(pl.restId)) || (_hm ? _hm[2] : '') || '';
+        // [X-DOM KANARYA] Fiber-maskesi + permalink göstergesi (yalnız MAIN-world'de okunur) -> documentElement attr;
+        // widget.js (isolated) yapısal parmak izine okur. return'DEN ÖNCE: permalink YOK senaryosu da (fperma=n) yakalansın.
+        try {
+          document.documentElement.setAttribute('data-gx-fiber', tweetData.user ? 'ok' : 'mask');
+          document.documentElement.setAttribute('data-gx-fperma', plHref ? 'y' : 'n');
+        } catch (e) {}
         if (!handle && !tweetId) return;   // permalink yok -> DOM'a bırak, tekrar dene (tagged KOYMA)
 
         article.setAttribute('data-gx-tagged', 'true');
