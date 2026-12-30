@@ -8181,35 +8181,49 @@
             var _scLead = _scTxt.replace(/\s+/g, ' ').slice(0, 80);
             if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(_scLead)) {
                 var rtAd = _scLead.replace(/\s*(gönderiyi\s+)?(yeniden\s+(yayınladı|gönderdi)|reposted|retweeted).*$/i, '').trim();
-                var rtHandle = '', _as = _scHost.querySelectorAll('a[href^="/"]');
+                var _as = _scHost.querySelectorAll('a[href^="/"]');
                 var rez = ["i", "home", "search", "notifications", "messages", "explore", "settings"];
-                // [RT AD↔HANDLE AYNI LİNK] Bayrak x_rt_handle_fix (vars.'1'): handle'ı, METNİ RT-eden ADIYLA (rtAd)
-                // eşleşen çıplak profil linkinden al -> ad ve handle DAİMA aynı hesap (RT'lenen yazar sızmaz). Eşleşme
-                // yoksa eski "hücre-başı ilk çıplak link" yedeği; o da yoksa profil sahibi. ('0' -> yalnız eski yedek.)
                 var _rtFix = true; try { _rtFix = (localStorage.getItem('x_rt_handle_fix') !== '0'); } catch (e) {}
                 var _rtNorm = function (s) { return (s || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
-                if (_rtFix && rtAd) {
-                    var _adN = _rtNorm(rtAd);
-                    for (var _z2 = 0; _z2 < _as.length; _z2++) {
-                        if (_as[_z2].closest('article') === card) continue;   // iç tweet linki DEĞİL
-                        var _hm2 = (_as[_z2].getAttribute('href') || '').match(/^\/([^/?#]+)$/);
-                        if (!_hm2 || rez.indexOf(_hm2[1].toLowerCase()) !== -1) continue;
-                        var _lt = _rtNorm(_as[_z2].textContent);
-                        if (_lt && _adN && (_lt === _adN || _lt.indexOf(_adN) === 0 || _adN.indexOf(_lt) === 0)) { rtHandle = _hm2[1]; break; }   // metni ADLA eşleşen link = RT-eden
+                var rtHandle = '', _adN = _rtNorm(rtAd), _hLow = (handle || '').toLowerCase();
+                if (_rtFix) {
+                    // [REPOSTER = ADLA EŞLEŞEN LİNK — KÖK] ⚠CANLI DOM DUMP: current X'te RT banner linki (/<reposter>)
+                    // article'ın İÇİNDE, RT'lenen yazar linkleri de içeride/dışarıda KARIŞIK -> closest('article')
+                    // ayrımı TUTARSIZ (eski "article-dışı linki al" mantığı tam da reposter'ı atlayıp RT'lenen yazarı
+                    // seçiyordu = "@worldwarwatch" sızması). GÜVENİLİR ayraç = METİN: reposter linkinin metni rtAd ile
+                    // BAŞLAR ("MAH Ajansı yeniden gönderdi"); RT'lenen yazar linklerinin metni (@WorldWarWatch, 3W,
+                    // tarih, boş) BAŞLAMAZ. article-konumuna GÜVENME.
+                    if (_adN) {
+                        for (var _z2 = 0; _z2 < _as.length; _z2++) {
+                            var _hm2 = (_as[_z2].getAttribute('href') || '').match(/^\/([^/?#]+)$/);
+                            if (!_hm2 || rez.indexOf(_hm2[1].toLowerCase()) !== -1) continue;
+                            var _lt = _rtNorm(_as[_z2].textContent);
+                            if (_lt && (_lt === _adN || _lt.indexOf(_adN) === 0 || _adN.indexOf(_lt) === 0)) { rtHandle = _hm2[1]; break; }   // metni ADLA başlayan link = reposter
+                        }
                     }
-                }
-                if (!rtHandle) {   // yedek: eski "hücre-başı ilk çıplak link"
-                    for (var _z = 0; _z < _as.length; _z++) {
-                        if (_as[_z].closest('article') !== null && _as[_z].closest('article') === card) continue;   // iç tweet yazarını DEĞİL, RT-eden üst linki al
-                        var hm = (_as[_z].getAttribute('href') || '').match(/^\/([^/?#]+)$/);   // çıplak profil linki (status/foto değil)
-                        if (hm && hm[1] && rez.indexOf(hm[1].toLowerCase()) === -1) { rtHandle = hm[1]; break; }
+                    if (!rtHandle) {   // yedek: banner ilk sırada -> RT'lenen yazar (permalink handle) HARİÇ ilk çıplak link
+                        for (var _z = 0; _z < _as.length; _z++) {
+                            var hm = (_as[_z].getAttribute('href') || '').match(/^\/([^/?#]+)$/);
+                            if (!hm || rez.indexOf(hm[1].toLowerCase()) !== -1) continue;
+                            if (_hLow && hm[1].toLowerCase() === _hLow) continue;   // RT'lenen yazarı ATLA (reposter değil)
+                            rtHandle = hm[1]; break;
+                        }
                     }
+                } else {   // ESKİ davranış (bayrak '0'): article-dışı ilk çıplak link -> son çare yazar/profil sahibi
+                    for (var _z0 = 0; _z0 < _as.length; _z0++) {
+                        if (_as[_z0].closest('article') !== null && _as[_z0].closest('article') === card) continue;
+                        var hm0 = (_as[_z0].getAttribute('href') || '').match(/^\/([^/?#]+)$/);
+                        if (hm0 && hm0[1] && rez.indexOf(hm0[1].toLowerCase()) === -1) { rtHandle = hm0[1]; break; }
+                    }
+                    if (!rtHandle) rtHandle = handle;
                 }
-                if (!rtHandle) rtHandle = handle;   // bulunamadıysa profil taramasında RT-eden = profil sahibi
                 if (rtHandle) {
                     groupOverride = rtHandle.toLowerCase();
                     baslik = rtAd ? (rtAd + ' (@' + rtHandle + ')') : ('@' + rtHandle);
                     if (tid) link = 'rt:' + rtHandle.toLowerCase() + ':' + tid;   // sentetik benzersiz anahtar (çakışma önler)
+                } else if (_rtFix && rtAd) {   // handle hiç çıkmadı (çok nadir) -> YANLIŞ handle (RT'lenen yazar) EKLEME; yalnız ad, adla grupla
+                    baslik = rtAd;
+                    groupOverride = 'rtad:' + _adN;
                 }
             }
         } catch (e) {}
