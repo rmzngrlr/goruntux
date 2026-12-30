@@ -8170,7 +8170,21 @@
             }
         }
         if (username && username.charAt(0) !== '@') username = '@' + username;
-        var baslik = (username && accountName && username.replace(/^@+/, '').toLowerCase() !== accountName.toLowerCase()) ? (accountName + ' (' + username + ')') : (accountName || username || ('@' + handle));
+        // [HANDLE KASASI] username küçük-harf (inject küçültür) ama X DOM href ORİJİNAL kasada (/WorldWarWatch) ->
+        // başlıkta orijinal kasayı göster. ⚠Yalnız GÖSTERİM; grup anahtarı/link (sahip/username) küçük harf KALIR
+        // (aynı hesap kasa farkıyla AYRI gruplanmasın).
+        var _dispUser = username;
+        try {
+            var _uhl = (username || '').replace(/^@/, '').toLowerCase();
+            if (_uhl) {
+                var _dps = card.querySelectorAll('a[href^="/"]');
+                for (var _dq = 0; _dq < _dps.length; _dq++) {
+                    var _dhm = (_dps[_dq].getAttribute('href') || '').match(/^\/([^/?#]+)$/);
+                    if (_dhm && _dhm[1].toLowerCase() === _uhl) { _dispUser = '@' + _dhm[1]; break; }   // href = orijinal kasa
+                }
+            }
+        } catch (e) {}
+        var baslik = (username && accountName && username.replace(/^@+/, '').toLowerCase() !== accountName.toLowerCase()) ? (accountName + ' (' + _dispUser + ')') : (accountName || _dispUser || ('@' + handle));
         // tid: /status/ sayfasında ODAKLI id (alıntı linkini DEĞİL); aksi halde ilk status linki.
         var tid = '';
         if (_fid) tid = _fid;
