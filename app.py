@@ -84,6 +84,112 @@ def _teshis_ekle(lvl, msg):
     except Exception:
         pass
 
+# ----------------- [X-DOM SAGLIK / KANARYA] -----------------
+# X, tweet DOM'unu/veri katmanini habersiz degistirince eklenti sessizce bozuluyor (Ara 2026'da 19 olay, 2 dalga:
+# 10 Ara testid temizligi + 25 Ara Relay maskeleme). ERKEN UYARI 3 katman: eklenti X sayfalarindan yollar ->
+#   (1) PASIF sinyal: gercek yakalamada bos/supheli alan (bos-yazar/ad/id, rt-fail, case-mismatch, kadraj-anomali, video-veri-yok)
+#   (2) AKTIF kanarya: temel DOM varsayimlarini dener (article/odak/handle/ad/id/rt/nested/fiber/video)
+#   (3) YAPISAL imza: testid/<time>/role/href-kasasi/fiber/permalink -> degisince admin uyarilir
+# Hepsi RAM (restart'ta sifir, _teshis_log gibi; canli izleme icin yeterli -> eklenti sonraki X ziyaretinde yeniden yollar).
+_DOM_SIGNAL_KINDS = ("bos-yazar", "bos-ad", "bos-id", "rt-fail", "case-mismatch", "kadraj-anomali", "video-veri-yok")
+_DOM_FAIL_ESIK = 5       # son 1 saatte bir fail-turu bu kadardan COK ise -> degraded
+_DOM_MAX = 600
+_dom_lock = threading.Lock()
+_dom_health = {
+    "events": [],         # [{t, kind, detail, url, user}]
+    "last_fp": None,      # {testid,time,role,nest,hrefcase,fiber,fperma}
+    "last_fp_str": "",
+    "last_fp_ts": 0.0,
+    "fp_changes": [],     # [{t, prev, cur}]
+    "last_canary": None,  # {t, url, fails:[...], user}
+    "total": 0,
+}
+
+def _dom_fp_str(fp):
+    try:
+        if not isinstance(fp, dict):
+            return ""
+        return "|".join(str(fp.get(k, "")) for k in ("testid", "time", "role", "nest", "hrefcase", "fiber", "fperma"))
+    except Exception:
+        return ""
+
+def _dom_kaydet(payload):
+    """Eklentiden gelen batch: pasif sinyaller + yapisal imza + kanarya. Thread-safe, best-effort."""
+    try:
+        now = time.time()
+        user = str((payload.get("user") or ""))[:64]
+        with _dom_lock:
+            sigs = payload.get("signals")
+            if isinstance(sigs, list):
+                for s in sigs[:50]:
+                    if not isinstance(s, dict):
+                        continue
+                    kind = str(s.get("kind") or "")[:24]
+                    if kind not in _DOM_SIGNAL_KINDS:
+                        continue
+                    _dom_health["events"].append({"t": now, "kind": kind,
+                                                  "detail": str(s.get("detail") or "")[:240],
+                                                  "url": str(s.get("url") or "")[:40], "user": user})
+                    _dom_health["total"] += 1
+                if len(_dom_health["events"]) > _DOM_MAX:
+                    del _dom_health["events"][:len(_dom_health["events"]) - _DOM_MAX]
+            fp = payload.get("fp")
+            if isinstance(fp, dict):
+                fps = _dom_fp_str(fp)
+                if fps:
+                    if _dom_health["last_fp_str"] and fps != _dom_health["last_fp_str"]:
+                        _dom_health["fp_changes"].append({"t": now, "prev": _dom_health["last_fp"], "cur": fp})
+                        if len(_dom_health["fp_changes"]) > 50:
+                            del _dom_health["fp_changes"][:len(_dom_health["fp_changes"]) - 50]
+                        _teshis_ekle("warning", "[X-DOM] YAPISAL IMZA DEGISTI: " + _dom_health["last_fp_str"] + " -> " + fps)
+                    _dom_health["last_fp"] = fp
+                    _dom_health["last_fp_str"] = fps
+                    _dom_health["last_fp_ts"] = now
+            can = payload.get("canary")
+            if isinstance(can, dict):
+                fails = can.get("fails") or []
+                fails = [str(x)[:40] for x in fails][:20] if isinstance(fails, list) else []
+                _dom_health["last_canary"] = {"t": now, "url": str(can.get("url") or "")[:40], "fails": fails, "user": user}
+                if fails:
+                    _teshis_ekle("warning", "[X-DOM] KANARYA FAIL (" + (str(can.get("url") or "")[:40]) + "): " + ", ".join(fails))
+    except Exception:
+        pass
+
+def _dom_ozet():
+    """Admin /teshis icin ozet + degraded hesabi."""
+    try:
+        now = time.time()
+        with _dom_lock:
+            evs = list(_dom_health["events"])
+            last_fp = _dom_health["last_fp"]
+            last_fp_ts = _dom_health["last_fp_ts"]
+            last_canary = _dom_health["last_canary"]
+            fp_changes = list(_dom_health["fp_changes"])
+            total = _dom_health["total"]
+        c24, c1h = {}, {}
+        for e in evs:
+            age = now - e["t"]
+            if age <= 86400:
+                c24[e["kind"]] = c24.get(e["kind"], 0) + 1
+            if age <= 3600:
+                c1h[e["kind"]] = c1h.get(e["kind"], 0) + 1
+        reasons = []
+        for k, n in c1h.items():
+            if n >= _DOM_FAIL_ESIK:
+                reasons.append("son 1s " + k + ": " + str(n))
+        if last_canary and last_canary.get("fails"):
+            reasons.append("kanarya: " + ", ".join(last_canary["fails"]))
+        fp_changed_recent = bool(fp_changes and (now - fp_changes[-1]["t"]) <= 172800)
+        if fp_changed_recent:
+            reasons.append("yapisal imza degisti")
+        return {"degraded": bool(reasons), "reasons": reasons,
+                "fp": last_fp, "fp_ts": last_fp_ts, "fp_changed_recent": fp_changed_recent,
+                "fp_changes": fp_changes[-5:][::-1], "canary": last_canary,
+                "counts24h": c24, "counts1h": c1h,
+                "recent": [dict(e) for e in evs[-50:]][::-1], "total": total}
+    except Exception:
+        return {"degraded": False, "reasons": [], "fp": None, "recent": [], "counts24h": {}, "counts1h": {}, "total": 0}
+
 # --- B (havuz birlesmesi): editor "+" ile eklenen manuel bolumler ARTIK gercek sunucu
 # havuzu ogesi olur (link alaninda sentetik "xmanual://<uid>" anahtariyla). Bu bayrak kapaliyken
 # tum birlesme davranisi devre disi kalir (auto_start eski kosulsuz temizlige doner, detect_platform
@@ -989,6 +1095,8 @@ _AUTH_PUBLIC_TAM = {
     "/api/x-video", "/gizlilik",
     "/api/extension/latest_version",   # [CY] eklenti son surumu — public+CORS; CY (capraz-origin) 3-durum gostergesi okur
     "/api/teshis/log",   # YALNIZ log YAZMA public; /teshis + data/clear admin-only (_auth_gate)
+    "/api/teshis/dom-signal",   # [X-DOM KANARYA] eklenti X sayfasindan yollar (oturumsuz olabilir); okuma /data admin
+
     "/sw.js", "/manifest.webmanifest", "/icon-512.png", "/favicon.ico",
 }
 
@@ -3238,13 +3346,24 @@ def teshis_log_ekle():
         pass
     return jsonify({"ok": True})
 
+@app.route('/api/teshis/dom-signal', methods=['POST'])
+def teshis_dom_signal():
+    # [X-DOM KANARYA] Eklentinin X sayfalarindan yolladigi pasif sinyal + yapisal imza + kanarya batch'i.
+    #   PUBLIC yazma (eklenti panel oturumsuz da olabilir, /api/teshis/log gibi); okuma /api/teshis/data = admin.
+    try:
+        _dom_kaydet(request.json or {})
+    except Exception:
+        pass
+    return jsonify({"ok": True})
+
 @app.route('/api/teshis/data', methods=['POST'])
 def teshis_data():
     # [YALNIZ ADMIN] _auth_gate admin kapisi korur; ayri TESHIS_SIFRE yok.
     # [DB-MOD] Aktif kullanici deposu: GX_MERKEZI_DB bayragi -> MySQL (merkezi/panel+CY ortak) mi, yerel SQLite mi.
     #   Flip (panel merkezi-DB gecisi) yapildiysa db_merkezi=true gorunur; sadece-admin teshis sayfasinda gosterilir.
     return jsonify({"ok": True, "logs": _teshis_log[-400:], "app_build": UYGULAMA_SURUMU, "now": time.time(),
-                    "db_merkezi": bool(GX_MERKEZI_DB), "db_ad": (GX_MYSQL_DB if GX_MERKEZI_DB else "SQLite (yerel)")})
+                    "db_merkezi": bool(GX_MERKEZI_DB), "db_ad": (GX_MYSQL_DB if GX_MERKEZI_DB else "SQLite (yerel)"),
+                    "dom": _dom_ozet()})
 
 @app.route('/api/teshis/clear', methods=['POST'])
 def teshis_clear():

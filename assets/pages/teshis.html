@@ -36,6 +36,20 @@
  #giris input{width:100%;background:#0e141f;border:1px solid #22304a;color:#e7e9ea;border-radius:6px;padding:9px 11px;font:inherit;margin-bottom:10px;}
  #giris .hata{color:#ff8a8a;font-size:12px;margin-top:8px;display:none;}
  .kopya-ok{background:#113a22 !important;color:#7ee6a8 !important;}
+ /* [X-DOM SAGLIK] kanarya paneli */
+ #domsaglik{border-bottom:1px solid #182236;}
+ #domsaglik .dom-head{padding:8px 14px;font-weight:700;display:flex;align-items:center;gap:8px;}
+ #domsaglik .dom-head.yesil{background:#0d2016;color:#54e39b;}
+ #domsaglik .dom-head.kirmizi{background:#2a0f12;color:#ff8a8a;}
+ #domsaglik .dom-body{padding:6px 14px 10px;font-size:12px;color:#aeb9c7;display:flex;flex-direction:column;gap:4px;}
+ #domsaglik .dom-reason{color:#ffb4b4;}
+ #domsaglik .dom-fp{color:#cdd6e2;font-family:ui-monospace,Menlo,Consolas,monospace;}
+ #domsaglik .dom-fp b{color:#1d9bf0;}
+ #domsaglik .dom-sub{color:#6b7a90;}
+ #domsaglik .yesil{color:#54e39b;} #domsaglik .kirmizi{color:#ff8a8a;}
+ #domsaglik .dom-rec{margin-top:3px;border-top:1px dashed #22304a;padding-top:4px;display:flex;flex-direction:column;gap:2px;max-height:180px;overflow:auto;}
+ #domsaglik .dom-r{white-space:pre-wrap;word-break:break-all;}
+ #domsaglik .dom-r .t{color:#5a6b85;margin-right:8px;}
 </style></head>
 <body>
 <!-- [YALNIZ ADMIN] Eski teshis sifre kutusu kaldirildi; sayfaya yalniz admin ulasir (sunucu _auth_gate korur). -->
@@ -52,6 +66,7 @@
   <!-- [DB-MOD] Aktif kullanici deposu rozeti: MySQL(merkezi)=flip yapildi / SQLite(yerel)=yapilmadi -->
   <span id="dbmod" style="margin-left:auto;font-size:12px;padding:2px 8px;border-radius:6px;background:#22304a;color:#9fb2cc;white-space:nowrap;">DB: …</span>
  </header>
+ <div id="domsaglik"></div>
  <div class="ozet" id="ozet"></div>
  <div id="raporlar"></div>
  <div id="havuz" style="display:none;padding:4px 14px 10px;border-bottom:1px solid #182236;"></div>
@@ -128,7 +143,28 @@ async function kopyala(){
 }
 function indir(){ try{ var txt=metinUret(); var b=new Blob([txt],{type:'text/plain'}); var u=URL.createObjectURL(b); var a=document.createElement('a'); a.href=u; a.download='goruntux-teshis-'+Date.now()+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },1500); }catch(e){} }
 function dbModGoster(d){ try{ var b=$('dbmod'); if(!b) return; if(d && d.db_merkezi){ b.textContent='DB: MySQL (merkezi: '+(d.db_ad||'')+')'; b.style.background='#13351f'; b.style.color='#54e39b'; b.title='Panel+Canlı Yayın ile ortak merkezi kullanıcı deposu (flip YAPILDI).'; } else { b.textContent='DB: SQLite (yerel)'; b.style.background='#3a2e12'; b.style.color='#f0c14b'; b.title='GörüntüX kendi yerel SQLite deposunu kullanıyor (merkezi-DB flip YAPILMADI).'; } }catch(e){} }
-async function tur(){ var d=await veri(); if(d&&d.ok){ sonVeri=d; renderLog(d.logs); dbModGoster(d); $('durum').textContent=(d.logs?d.logs.length:0)+' satır — '+new Date().toLocaleTimeString('tr-TR'); } else if(d&&!d.ok){ if(_poll) clearInterval(_poll); $('durum').textContent='oturum/yetki sona erdi — sayfayı yenileyin'; } }
+function domCiz(dom){
+  var el=$('domsaglik'); if(!el){ return; }
+  if(!dom){ el.innerHTML=''; return; }
+  var deg=!!dom.degraded, h='';
+  h+='<div class="dom-head '+(deg?'kirmizi':'yesil')+'">'+(deg?'⚠ X-DOM: BOZULMA ŞÜPHESİ':'✓ X-DOM Sağlık: normal')+'</div>';
+  h+='<div class="dom-body">';
+  if(deg && dom.reasons && dom.reasons.length){ h+='<div class="dom-reason">Sebep: '+dom.reasons.map(esc).join(' · ')+'</div>'; }
+  var fp=dom.fp;
+  if(fp){ h+='<div class="dom-fp">İmza — <b>testid</b>='+esc(fp.testid)+' <b>time</b>='+esc(fp.time)+' <b>role</b>='+esc(fp.role)+' <b>nest</b>='+esc(fp.nest)+' <b>hrefKasa</b>='+esc(fp.hrefcase)+' <b>fiber</b>='+esc(fp.fiber)+' <b>perma</b>='+esc(fp.fperma)+' <span class="dom-sub">('+esc(fmtT(dom.fp_ts))+')</span></div>'; }
+  else { h+='<div class="dom-sub">Henüz yapısal imza alınmadı (eklenti bir X sayfasında gezinince gelir).</div>'; }
+  var c=dom.canary;
+  if(c){ h+='<div class="dom-can">Kanarya <span class="dom-sub">('+esc(c.url||'?')+', '+esc(fmtT(c.t))+')</span>: '+((c.fails&&c.fails.length)?('<span class="kirmizi">FAIL → '+c.fails.map(esc).join(', ')+'</span>'):'<span class="yesil">geçti</span>')+'</div>'; }
+  else { h+='<div class="dom-sub">Henüz kanarya testi çalışmadı.</div>'; }
+  var c1=dom.counts1h||{}, c24=dom.counts24h||{}, ks=Object.keys(c24).sort();
+  if(ks.length){ h+='<div>Boş/şüpheli alan <span class="dom-sub">(1s / 24s)</span>: '+ks.map(function(k){ var n1=c1[k]||0; return (n1>=5?'<span class="kirmizi">':'<span>')+esc(k)+' '+n1+'/'+(c24[k]||0)+'</span>'; }).join(' · ')+'</div>'; }
+  else { h+='<div class="dom-sub">Son 24 saatte boş-alan sinyali yok.</div>'; }
+  if(dom.fp_changes && dom.fp_changes.length){ h+='<div class="dom-sub">Son imza değişimleri: '+dom.fp_changes.length+' (en son '+esc(fmtT(dom.fp_changes[0].t))+')</div>'; }
+  var rec=dom.recent||[];
+  if(rec.length){ h+='<div class="dom-rec">'+rec.slice(0,15).map(function(e){ return '<div class="dom-r"><span class="t">'+esc(fmtT(e.t))+'</span>'+esc(e.kind)+' <span class="dom-sub">'+esc(e.url||'')+(e.user?(' · '+esc(e.user)):'')+'</span> '+esc(e.detail||'')+'</div>'; }).join('')+'</div>'; }
+  el.innerHTML=h;
+}
+async function tur(){ var d=await veri(); if(d&&d.ok){ sonVeri=d; renderLog(d.logs); dbModGoster(d); domCiz(d.dom); $('durum').textContent=(d.logs?d.logs.length:0)+' satır — '+new Date().toLocaleTimeString('tr-TR'); } else if(d&&!d.ok){ if(_poll) clearInterval(_poll); $('durum').textContent='oturum/yetki sona erdi — sayfayı yenileyin'; } }
 async function basla(){ await depolama(); sonMetas=await idbMetas(); ozetCiz(); await tur(); if(_poll) clearInterval(_poll); _poll=setInterval(tur,1500); }
 // [HAVUZ TEŞHİS] Bu tarayıcının havuz öğelerini göster (webshot gruplama + link teşhisi).
 // client_id localStorage'tan (panel ile aynı origin) -> /api/status manuel_list. AYNI sayfadan
