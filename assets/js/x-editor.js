@@ -4549,6 +4549,11 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         if(srcler && srcler.indexOf(cur)>=0 && typeof window.__xEdLightboxKapat==='function') window.__xEdLightboxKapat();
       }catch(_){}
     }
+    // [RAF LB RAPOR SENK] Rafa dayalı RAPOR yolları (Rapor Oluştur / Bu Rapora Ekle / Başka Rapora Ekle / sürükle-bırak)
+    // da öğeyi raftan DÜŞÜRÜR -> açık tam-ekran (lightbox) öksüz kalmasın diye kapat. YENİ bayrak x_raf_lb_rapor_kapat
+    // ('0' -> yalnız bu kapsam kapalı; silme yolları + master x_raf_lb_oto_kapat'tan AYRI, cerrahi geri-alma). Kapatmanın
+    // kendisi yine _rafLbKapatEger (master bayrağı + src eşleşmesi orada). srcler = TÜKETİLEN öğelerin _ogeSrc'leri.
+    function _rafLbRaporKapat(srcler){ try{ if(localStorage.getItem('x_raf_lb_rapor_kapat')==='0') return; }catch(_){} _rafLbKapatEger(srcler); }
     function _cizAna(bas,govde,alt){
       var arr=window.__xPdfYakTepsi||[];
       var t=document.createElement('span'); t.textContent='Raftakiler'; bas.appendChild(t);
@@ -4662,7 +4667,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       var filename=(typeof window.xRaporDosyaAdi==='function') ? window.xRaporDosyaAdi(name) : (name+'.docx');
       var style=(typeof window.xBuildStyleOpts==='function') ? window.xBuildStyleOpts() : {};
       Promise.resolve(window.XSavedReports.whenReady ? window.XSavedReports.whenReady() : null).then(function(){ return window.XSavedReports.save({ name:name, items:its, images:images, blob:null, filename:filename, editorStyle:style, manualClusters:[] }); }).then(function(meta){
+        var _tuketilen=arr.map(_ogeSrc);   // [RAF LB RAPOR SENK] rapora giren seçili öğelerin src'leri (filter ÖNCESİ referanslar)
         window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec===false; }); _ciz();
+        _rafLbRaporKapat(_tuketilen);   // [RAF LB RAPOR SENK] tüketilen öğe tam-ekranda açıksa kapat (öksüz kalmasın)
         try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(_){}   // [TEPSİ] yeni rapor panelde ANINDA görünsün (yenilemeden)
         if(window.showToast) window.showToast('Yeni rapor oluşturuldu: '+name+' — Raporlarım’da (açılmadı).','success');
       }).catch(function(err){ if(window.showToast) window.showToast('Rapor oluşturulamadı: '+((err&&err.message)||err),'danger'); });
@@ -4706,6 +4713,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         try{ if(typeof window.refreshStatus==='function') window.refreshStatus(); }catch(_){}
         try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(_){}
         window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return arr.indexOf(x)<0; }); _ciz();   // [TEKRAR UYARI] SADECE eklenenleri raftan düşür (atlanan tekrarlar + seçilmeyenler kalır)
+        _rafLbRaporKapat(arr.map(_ogeSrc));   // [RAF LB RAPOR SENK] eklenen öğe tam-ekranda açıksa kapat (öksüz kalmasın)
         try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(_){}   // [TEPSİ] liste anında tazelensin
         try{ var _em=document.getElementById('editorModal'); if(_em && _em.classList.contains('active') && window.XEditor && window.XEditor.ac && typeof window.xForceTrayMi==='function' && window.xForceTrayMi()){ Promise.resolve(window.XEditor.ac({})).catch(function(){}); } }catch(_){}   // [FORCE-TRAY CASE 3] poll re-plan force-tray'de KAPALI -> "Bu Rapora Ekle" eklenenleri editörde göstermek için AÇIKÇA yeniden kur
         if(window.showToast) window.showToast(items.length+' görsel “'+ad+'” raporuna eklendi.','success');
@@ -4761,6 +4769,7 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
         });
       }).then(function(){
         window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return ogeler.indexOf(x)<0; });   // bırakılan GERÇEK nesneleri tepsiden düşür
+        _rafLbRaporKapat(ogeler.map(_ogeSrc));   // [RAF LB RAPOR SENK] sürükle-bırakla düşen öğe tam-ekranda açıksa kapat (öksüz kalmasın)
         try{ window.__xPoolDirty=true; }catch(_){}
         try{ if(typeof window.refreshStatus==='function') window.refreshStatus(); }catch(_){}
         try{ if(typeof window.xOtoKayitPlanla==='function') window.xOtoKayitPlanla(); }catch(_){}
@@ -4780,7 +4789,9 @@ html.x-mobile.x-dik.x-ed-yaz #editorModal.ed-tek-oge{top:var(--vv-top,0px)!impor
       for(var i=0;i<arr.length;i++){ var uid=(window.generateUUID?window.generateUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2))); var mime=arr[i].mime||'image/png'; var _bl=(arr[i].link&&String(arr[i].link).trim())?String(arr[i].link).trim():('xmanual://pdfyak-'+uid); var _bt=(arr[i].title!=null)?String(arr[i].title):''; yeni.push(_ogeItem(arr[i],_bl,mime)); var _ib=_ogeImgB64(arr[i]); images[nk(_bl)]={ dataUrl:'data:'+mime+';base64,'+_ib, mime:mime }; }   // [YAKALAMA TEPSİSİ] oge varsa TAM bölüm (parcalar); yoksa başlık+link
       var ins=Math.max(0, Math.min(pos, items.length)); var yeniItems=items.slice(0,ins).concat(yeni, items.slice(ins));
       Promise.resolve(window.XSavedReports.whenReady?window.XSavedReports.whenReady():null).then(function(){ return window.XSavedReports.save({ id:id, name:null, items:yeniItems, images:images, blob:null, filename:(rec.filename||''), editorStyle:(rec.editorStyle||null), manualClusters:(rec.manualClusters||[]), pdfs:(rec.pdfs||{}) }); }).then(function(){
+        var _tuketilenE=arr.map(_ogeSrc);   // [RAF LB RAPOR SENK] başka rapora giren seçili öğelerin src'leri
         window.__xPdfYakTepsi=(window.__xPdfYakTepsi||[]).filter(function(x){ return x && x.sec===false; }); _view='ana'; _ciz(); _daralt();
+        _rafLbRaporKapat(_tuketilenE);   // [RAF LB RAPOR SENK] tüketilen öğe tam-ekranda açıksa kapat (öksüz kalmasın)
         try{ if(window.renderSavedReports) window.renderSavedReports(); }catch(_){}   // [TEPSİ] liste anında tazelensin (bölüm sayısı güncellensin)
         if(window.showToast) window.showToast(arr.length+' görsel “'+(ad||'rapor')+'” raporuna eklendi (açılmadı).','success');
       }).catch(function(err){ if(window.showToast) window.showToast('Eklenemedi: '+((err&&err.message)||err),'danger'); });
