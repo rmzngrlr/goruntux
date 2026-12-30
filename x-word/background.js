@@ -815,13 +815,18 @@ function flushPendingLocalImages(origin) {
 // [GX LINK RAPORU] Capture'SIZ sadece-link raporu: panel kapaliyken queue'da (gx_pending_linkrapor) bekler,
 // panel acilip KAYDOLUNCA (registerPanel -> flush) teslim edilir (yerel-gorsel akisinin AYNISI). Teslim olunca
 // panel ONE getirilir (admin raporu hemen gorsun) ve kuyruktan silinir. Bayat (>5 dk) -> birak.
+var _gxLinkRaporTeslimTs = 0;   // [GX LINK RAPORU] cift-teslim kilidi: o an teslim edilen/edilmekte olan yukun ts'i. registerPanel/finalizeAsPanel
+                                // BIRDEN COK kez tetiklenebilir (flushPendingLocalImages de bu yuzden idempotent) -> iki flush AYNI yuku teslim etmesin.
 function flushPendingLinkRapor(origin) {
   chrome.storage.local.get(['gx_pending_linkrapor', 'panel_tab_id', 'server_origin'], (r) => {
     const p = r && r.gx_pending_linkrapor;
     if (!p) return;
     if (p.ts && (Date.now() - p.ts) > 300000) { chrome.storage.local.remove('gx_pending_linkrapor'); return; }
+    const _ts = p.ts || 0;
     const gxOrigin = origin || r.server_origin;
     const teslim = (tid) => {
+      if (_ts && _gxLinkRaporTeslimTs === _ts) return;   // ATOMIK cift-teslim engeli (sendMessage'tan HEMEN once; tek is-parcacigi -> ikinci teslim buradan doner)
+      _gxLinkRaporTeslimTs = _ts;                         // CLAIM
       try {
         chrome.tabs.sendMessage(tid, { action: "gxProfilLinkRaporPanel", urls: p.urls || [], items: p.items || [], handle: p.handle || "", ad: p.ad || "" }, () => {
           const err = chrome.runtime.lastError;
@@ -829,10 +834,11 @@ function flushPendingLinkRapor(origin) {
             chrome.storage.local.remove('gx_pending_linkrapor');   // teslim -> kuyruktan sil
             try { chrome.tabs.update(tid, { active: true }); } catch (_) {}
             try { chrome.tabs.get(tid, (t) => { try { if (t && t.windowId != null) chrome.windows.update(t.windowId, { focused: true }); } catch (_) {} }); } catch (_) {}
+          } else {
+            _gxLinkRaporTeslimTs = 0;   // teslim OLMADI -> claim'i birak, sonraki register/flush tekrar denesin (yuk kuyrukta kalir)
           }
-          // err -> kuyrukta kalsin (sonraki register/flush'ta tekrar denenir)
         });
-      } catch (e) {}
+      } catch (e) { _gxLinkRaporTeslimTs = 0; }
     };
     const panelTabId = r.panel_tab_id;
     if (panelTabId) {
