@@ -7932,6 +7932,10 @@
         var origin = '';
         try { origin = await new Promise(function (r) { chrome.storage.local.get({ server_origin: 'https://goruntux.rgmedya.tr' }, function (x) { r(x.server_origin || 'https://goruntux.rgmedya.tr'); }); }); } catch (e) {}
         var addPool = function (item) { return new Promise(function (resolve) { try { chrome.runtime.sendMessage(Object.assign({ action: 'addToPool', origin: origin }, item), function (res) { resolve(res || {}); }); } catch (e) { resolve({ status: 'error' }); } }); };
+        // [RT AD↔HANDLE] Profil görünen adını (document.title "Ad (@handle)") tarama BAŞINDA (/all'dayken) türet;
+        // detay yolundaki RT'leri (banner yok) profil sahibine başlıklamak için (Site 3). Loop detaya gidince
+        // document.title tweet'inki olur -> burada bir kez okunmalı.
+        var _profAd = ''; try { var _ptt = (document.title || '').replace(/^\(\d+\)\s*/, ''); var _pmm = _ptt.match(/^(.+?)\s*\(@[^)]+\)/); _profAd = (_pmm && _pmm[1]) ? _pmm[1].trim() : ''; } catch (e) {}
         // [HEMEN YAZ reorder] Hemen-yazma capture sırası (YENİ->ESKİ) verir; sonda order_links (ESKİ->YENİ) ile havuzu kronolojik diz.
         var reorderPool = function (links) { return new Promise(function (resolve) { try { chrome.runtime.sendMessage({ action: 'reorderPool', origin: origin, order_links: links }, function (res) { resolve(res || {}); }); } catch (e) { resolve({ status: 'error' }); } }); };
         // Reorder GÜVENLİĞİ: tarama başındaki MEVCUT havuz linkleri -> order_links başına konur ki açık rapora
@@ -8026,7 +8030,13 @@
                             var meta = xProfilKartMeta(detArt, handle);
                             // [X TESTID GÖÇÜ] detay sayfasında RT "yeniden gönderdi" etiketi yok -> RT grubunu
                             // secInfo'dan kur: profil taramasında RT-eden = profil sahibi (handle). Benzersiz rt: anahtarı.
-                            if (secInfo && secInfo.tip === 'rt' && !meta.groupOverride) { meta.groupOverride = handle.toLowerCase(); if (secId) meta.link = 'rt:' + handle.toLowerCase() + ':' + secId; }
+                            if (secInfo && secInfo.tip === 'rt' && !meta.groupOverride) {
+                                meta.groupOverride = handle.toLowerCase(); if (secId) meta.link = 'rt:' + handle.toLowerCase() + ':' + secId;
+                                // [RT AD↔HANDLE] Detay sayfasında RT banner'ı yok -> meta.baslik = RT'LENEN yazar (yanlış).
+                                // Profil taramasında RT-eden = profil sahibi -> başlığı profil sahibine çevir.
+                                var _rtFix3 = true; try { _rtFix3 = (localStorage.getItem('x_rt_handle_fix') !== '0'); } catch (e) {}
+                                if (_rtFix3) { meta.baslik = _profAd ? (_profAd + ' (@' + handle + ')') : ('@' + handle); }
+                            }
                             detArt.scrollIntoView({ block: 'start', behavior: 'instant' }); await sleep(260);
                             // [ALINTI/UZUN METİN FIX] "Daha fazla göster"i detArt İLE aç. ⚠ Eskiden window.xTweetMetniAc()
                             // ARGÜMANSIZ çağrılıyordu (satır 369 !article -> no-op) -> tarama alıntı(quote)/uzun metni KESİK
@@ -8169,16 +8179,33 @@
             var _scTxt = (_scHost.innerText || '');
             var _scLead = _scTxt.replace(/\s+/g, ' ').slice(0, 80);
             if (/yeniden\s+(yayınla|gönder)|reposted|retweeted/i.test(_scLead)) {
+                var rtAd = _scLead.replace(/\s*(gönderiyi\s+)?(yeniden\s+(yayınladı|gönderdi)|reposted|retweeted).*$/i, '').trim();
                 var rtHandle = '', _as = _scHost.querySelectorAll('a[href^="/"]');
                 var rez = ["i", "home", "search", "notifications", "messages", "explore", "settings"];
-                for (var _z = 0; _z < _as.length; _z++) {
-                    if (_as[_z].closest('article') !== null && _as[_z].closest('article') === card) continue;   // iç tweet yazarını DEĞİL, RT-eden üst linki al
-                    var hm = (_as[_z].getAttribute('href') || '').match(/^\/([^/?#]+)$/);   // çıplak profil linki (status/foto değil)
-                    if (hm && hm[1] && rez.indexOf(hm[1].toLowerCase()) === -1) { rtHandle = hm[1]; break; }
+                // [RT AD↔HANDLE AYNI LİNK] Bayrak x_rt_handle_fix (vars.'1'): handle'ı, METNİ RT-eden ADIYLA (rtAd)
+                // eşleşen çıplak profil linkinden al -> ad ve handle DAİMA aynı hesap (RT'lenen yazar sızmaz). Eşleşme
+                // yoksa eski "hücre-başı ilk çıplak link" yedeği; o da yoksa profil sahibi. ('0' -> yalnız eski yedek.)
+                var _rtFix = true; try { _rtFix = (localStorage.getItem('x_rt_handle_fix') !== '0'); } catch (e) {}
+                var _rtNorm = function (s) { return (s || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+                if (_rtFix && rtAd) {
+                    var _adN = _rtNorm(rtAd);
+                    for (var _z2 = 0; _z2 < _as.length; _z2++) {
+                        if (_as[_z2].closest('article') === card) continue;   // iç tweet linki DEĞİL
+                        var _hm2 = (_as[_z2].getAttribute('href') || '').match(/^\/([^/?#]+)$/);
+                        if (!_hm2 || rez.indexOf(_hm2[1].toLowerCase()) !== -1) continue;
+                        var _lt = _rtNorm(_as[_z2].textContent);
+                        if (_lt && _adN && (_lt === _adN || _lt.indexOf(_adN) === 0 || _adN.indexOf(_lt) === 0)) { rtHandle = _hm2[1]; break; }   // metni ADLA eşleşen link = RT-eden
+                    }
+                }
+                if (!rtHandle) {   // yedek: eski "hücre-başı ilk çıplak link"
+                    for (var _z = 0; _z < _as.length; _z++) {
+                        if (_as[_z].closest('article') !== null && _as[_z].closest('article') === card) continue;   // iç tweet yazarını DEĞİL, RT-eden üst linki al
+                        var hm = (_as[_z].getAttribute('href') || '').match(/^\/([^/?#]+)$/);   // çıplak profil linki (status/foto değil)
+                        if (hm && hm[1] && rez.indexOf(hm[1].toLowerCase()) === -1) { rtHandle = hm[1]; break; }
+                    }
                 }
                 if (!rtHandle) rtHandle = handle;   // bulunamadıysa profil taramasında RT-eden = profil sahibi
                 if (rtHandle) {
-                    var rtAd = _scLead.replace(/\s*(gönderiyi\s+)?(yeniden\s+(yayınladı|gönderdi)|reposted|retweeted).*$/i, '').trim();
                     groupOverride = rtHandle.toLowerCase();
                     baslik = rtAd ? (rtAd + ' (@' + rtHandle + ')') : ('@' + rtHandle);
                     if (tid) link = 'rt:' + rtHandle.toLowerCase() + ':' + tid;   // sentetik benzersiz anahtar (çakışma önler)
