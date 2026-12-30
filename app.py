@@ -1855,6 +1855,14 @@ def api_auth_me():
         "xvid_dev_limit": _xvid_limit_from_row(r),
         "xvid_devices": _xvid_device_list(r["username"]),     # [KESTIRME CIHAZ] sahibine kendi cihaz listesi (modal: listele+sil)
     })
+    # [X-DOM KANARYA] Admin'e X-DOM sağlık özeti -> ana panelde proaktif uyarı bandı (admin /teshis açmadan haberdar).
+    # YALNIZ admin (başkası görmez/aksiyon alamaz); non-admin poll'ü _dom_ozet'i hiç çağırmaz.
+    if bool(r["is_admin"]):
+        try:
+            _ds = _dom_ozet()
+            out["dom_saglik"] = {"degraded": bool(_ds.get("degraded")), "ozet": (" · ".join(_ds.get("reasons") or []))[:200]}
+        except Exception:
+            pass
     return jsonify(out)
 
 @app.route('/api/auth/change-password', methods=['POST'])
