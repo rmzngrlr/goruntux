@@ -8265,6 +8265,7 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                     // BURADA da görünüp işlenebilmeli (kullanıcı isteği).
                     // [HAVUZ/SEKME] İSTİSNA: mobilde Rapor'matik (tab-auto) sekmesinde gizli (tarama ekranını iter, anlamsız).
                     window.__xHavuzDolu = true;
+                    try { xKronNormDene(data.manuel_list, data.status); } catch (e) {}   // [KRONOLOJİK] capture profil raporu -> havuzu zamana göre TEK-SEFERLİK diz (reorder .then -> yeniden render)
                     if (manualListSec) manualListSec.style.display = (_rafaGider || _havuzSekmedeGizle()) ? 'none' : 'block';   // [AMATÖR FIX] rafa gidecekse havuz bölümünü GİZLE
 
                     // İSTEK 2: havuzu hesap-bloklarına gruplayıp sürükle-bırakla sıralanabilir çiz.
@@ -9076,6 +9077,41 @@ Böylece GörüntüX uygulama gibi tam ekran açılır.`, { title: "Ana Ekrana E
                 '.pool-badge{font-size:9px;background:var(--accent-glow);color:var(--accent-color);padding:1px 5px;border-radius:4px;font-weight:600;margin-left:4px;}';
             document.head.appendChild(s);
         }
+        // [KRONOLOJİK NORMALIZE] Görsel/capture profil taraması raporu: tarama havuzu TÜRE göre diziyor
+        // (gönderi→RT→yorum; widget.js _tipGrupAktif). Kullanıcı kararı (30 Ara): görsel profil raporu
+        // ZAMANA göre (eski→yeni, profil kartı başta) sıralı olsun -> havuz+editör+çıktı aynı. TEK-SEFERLİK:
+        // havuz sırasını kronolojiğe çevirip geri yazarız (reorder) -> sonraki elle sürükleme KORUNUR
+        // (per-rapor bayrak x_kron_norm_<rid>=<öğe sayısı>). Yalnız profil kartı VAR + 2+ tür + link-raporu
+        // DEĞİL. Tarama sürerken (status='running') DOKUNMA (reorderPool yarışı). Bayrak x_kron_norm='0' -> kapalı.
+        function xKronNormDene(list, status) {
+            try {
+                if (status === 'running') return;
+                if (window.__xKronNormBusy) return;
+                var _acik = true; try { _acik = (localStorage.getItem('x_kron_norm') !== '0'); } catch (e) {}
+                if (!_acik || !list || !list.length) return;
+                var hasProf = false, tipSet = {}, lrCount = 0, n = list.length;
+                for (var i = 0; i < n; i++) { var it = list[i]; if (!it) continue; if (it.is_profile) hasProf = true; if (it.tip) tipSet[it.tip] = 1; if (it.lr) lrCount++; }
+                if (!hasProf || Object.keys(tipSet).length < 2 || lrCount === n) return;   // capture profil taraması (2+ tür) değil -> dokunma
+                var rid = ''; try { rid = (typeof xAktifRaporId === 'function' ? xAktifRaporId() : '') || ''; } catch (e) {}
+                if (!rid) { rid = '_pool:' + ((list[0] && list[0].link) || ''); }
+                var _key = 'x_kron_norm_' + rid, _done = ''; try { _done = localStorage.getItem(_key) || ''; } catch (e) {}
+                if (_done === String(n)) return;   // bu öğe sayısında zaten normalize edildi -> elle sıralama korunur
+                // kronolojik order_links: profil kartları başta (mevcut sıra), geri kalan ts(tarih) ARTAN (kararlı)
+                var profs = [], rest = [];
+                for (var j = 0; j < n; j++) { var x = list[j]; if (!x) continue; (x.is_profile ? profs : rest).push(x); }
+                var _oi = {}; for (var r = 0; r < rest.length; r++) { if (rest[r]) _oi[rest[r].link] = r; }
+                rest.sort(function (a, b) { var ta = +(a && a.ts) || 0, tb = +(b && b.ts) || 0; return ta !== tb ? ta - tb : ((_oi[a && a.link] || 0) - (_oi[b && b.link] || 0)); });
+                var orderLinks = profs.map(function (p) { return p.link; }).concat(rest.map(function (x) { return x.link; }));
+                var same = true; for (var k = 0; k < n; k++) { if ((list[k] && list[k].link) !== orderLinks[k]) { same = false; break; } }
+                if (same) { try { localStorage.setItem(_key, String(n)); } catch (e) {} return; }   // zaten kronolojik -> yalnız işaretle
+                window.__xKronNormBusy = true;
+                fetch('/api/manual/reorder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_links: orderLinks }) })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) { if (res && res.status === 'success') { try { localStorage.setItem(_key, String(n)); } catch (e) {} } window.__xKronNormBusy = false; window.lastManuelListJson = null; try { refreshStatus(); } catch (e) {} })
+                    .catch(function () { window.__xKronNormBusy = false; });
+            } catch (e) {}
+        }
+
         function renderPoolGrouped(container, list) {
             ensurePoolStyles();
             // [bitişik-dizi] Manuel öğe VARSA bloklar ARDIŞIK diziyle kurulur -> aynı hesabın havuzda yan
