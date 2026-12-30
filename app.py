@@ -106,10 +106,11 @@ _dom_health = {
 }
 
 def _dom_fp_str(fp):
+    # Generic: fp sozlugunun TUM anahtarlarini sirali birlestir -> imza semasi degisince sunucu dokunmaz.
     try:
-        if not isinstance(fp, dict):
+        if not isinstance(fp, dict) or not fp:
             return ""
-        return "|".join(str(fp.get(k, "")) for k in ("testid", "time", "role", "nest", "hrefcase", "fiber", "fperma"))
+        return "|".join(k + "=" + str(fp[k]) for k in sorted(fp.keys()))
     except Exception:
         return ""
 

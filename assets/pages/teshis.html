@@ -151,7 +151,7 @@ function domCiz(dom){
   h+='<div class="dom-body">';
   if(deg && dom.reasons && dom.reasons.length){ h+='<div class="dom-reason">Sebep: '+dom.reasons.map(esc).join(' · ')+'</div>'; }
   var fp=dom.fp;
-  if(fp){ h+='<div class="dom-fp">İmza — <b>testid</b>='+esc(fp.testid)+' <b>time</b>='+esc(fp.time)+' <b>role</b>='+esc(fp.role)+' <b>nest</b>='+esc(fp.nest)+' <b>hrefKasa</b>='+esc(fp.hrefcase)+' <b>fiber</b>='+esc(fp.fiber)+' <b>perma</b>='+esc(fp.fperma)+' <span class="dom-sub">('+esc(fmtT(dom.fp_ts))+')</span></div>'; }
+  if(fp && typeof fp==='object'){ var fpk=Object.keys(fp).sort(); h+='<div class="dom-fp">İmza — '+fpk.map(function(k){ return '<b>'+esc(k)+'</b>='+esc(fp[k]); }).join('  ')+' <span class="dom-sub">('+esc(fmtT(dom.fp_ts))+')</span></div>'; }
   else { h+='<div class="dom-sub">Henüz yapısal imza alınmadı (eklenti bir X sayfasında gezinince gelir).</div>'; }
   var c=dom.canary;
   if(c){ h+='<div class="dom-can">Kanarya <span class="dom-sub">('+esc(c.url||'?')+', '+esc(fmtT(c.t))+')</span>: '+((c.fails&&c.fails.length)?('<span class="kirmizi">FAIL → '+c.fails.map(esc).join(', ')+'</span>'):'<span class="yesil">geçti</span>')+'</div>'; }
