@@ -4993,6 +4993,7 @@
         try { xIgButonKur(); } catch (e) {}
         try { xIgVideoIndirButonKur(); } catch (e) {}   // [IG VIDEO INDIR]
         try { xIgReelsVideoButonKur(); } catch (e) {}   // [IG REELS VIDEO INDIR] ayri /reels/ yuzeyi
+        try { _xIgReelsReaktifKur(); } catch (e) {}     // reels: kaydirma + harvest depo degisimine ANINDA tepki (700ms poll gecikmesini kaldir)
         setInterval(function () { try { xIgButonKur(); } catch (e) {} try { xIgVideoIndirButonKur(); } catch (e) {} try { xIgReelsVideoButonKur(); } catch (e) {} }, 700);
     }
 
@@ -5194,6 +5195,29 @@
             btn.setAttribute('data-gx-ad', (rec.user ? (rec.user + '_') : '') + (code || 'instagram_reel'));
             if (btn.__tip) btn.__tip.textContent = (rec.urls.length > 1) ? (rec.urls.length + ' videoyu indir') : 'Videoyu indir';
         } catch (e) {}
+    }
+    // [IG REELS HIZ] buton yalniz 700ms poll ile eklenince reel'e kaydirinca ~1sn gecikiyordu.
+    // Kaydirma (yeni reel) ve harvest deposu (#gx-ig-vstore) degisimine throttle'li ANINDA tepki.
+    var _igReelsThrottle = null, _igReelsReaktifKuruldu = false;
+    function _igReelsTetik() {
+        if (_igReelsThrottle) return;
+        _igReelsThrottle = setTimeout(function () { _igReelsThrottle = null; try { xIgReelsVideoButonKur(); } catch (e) {} }, 90);
+    }
+    function _xIgReelsReaktifKur() {
+        if (_igReelsReaktifKuruldu) return;
+        _igReelsReaktifKuruldu = true;
+        // kaydirma -> yeni reel hemen (capture: reels ic-kapsayici scroll'u da yakalar; scroll bubble etmez)
+        try { window.addEventListener('scroll', function () { if (_xIgReelsYuzeyi()) _igReelsTetik(); }, { passive: true, capture: true }); } catch (e) {}
+        // harvest deposu degisince (yeni video geldi) ANINDA dene; depo gec olusabilir -> olusunca observer bagla
+        var obsBagli = false;
+        var obsDene = function () {
+            if (obsBagli) return;
+            var st = document.getElementById('gx-ig-vstore'); if (!st) return;
+            obsBagli = true;
+            try { new MutationObserver(function () { if (_xIgReelsYuzeyi()) _igReelsTetik(); }).observe(st, { childList: true, subtree: true, attributes: true }); } catch (e) {}
+        };
+        obsDene();
+        if (!obsBagli) { var iv = setInterval(function () { obsDene(); if (obsBagli) clearInterval(iv); }, 300); }
     }
 
     // ============================================================================
