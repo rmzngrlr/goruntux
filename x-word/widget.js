@@ -4912,7 +4912,7 @@
                 // degil (captureVisibleTab yalniz on sekme; debugger=banner). Temiz cozum gelene dek feed kapali.
                 if (!(save.closest('[role="dialog"]') || !save.closest('article'))) continue;
                 var cell = _xIgSaveCell(save);
-                if (!cell || cell.querySelector('.x-gx-ig-btn')) continue;
+                if (!cell || cell.querySelector('.x-gx-ig-btn:not(.x-gx-ig-vdl)')) continue;   // indirme butonu (.x-gx-ig-vdl) "+" sanilmasin -> "+" yine eklensin (iki buton birbirini gizlemez)
                 try { cell.style.setProperty('display', 'flex'); cell.style.setProperty('align-items', 'center'); cell.style.setProperty('gap', '4px'); } catch (e) {}
                 var btn = document.createElement('div');
                 btn.className = 'x-gx-ig-btn x-gx-ssbtn'; btn.setAttribute('role', 'button'); btn.setAttribute('tabindex', '0');
