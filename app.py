@@ -446,6 +446,22 @@ def _merkezi_sema_garanti(raw):
         "ADD COLUMN kvkk_kapsam TEXT NULL",   # [KVKK] onay kapsami "<surum>|<apps>"; GX "gx" uyeligini OKUR
     ]
     with raw.cursor() as cur:
+        # [KILIT-ASILMA FIX 2 Oca 2027] Acilis DDL'leri metadata lock'ta SONSUZA DEK asili kalmasin: bir idle
+        # transaction users'i tutarsa (ornegin havuzda commit'lenmemis bir SELECT) bu ALTER'lar kilidi bekler ve
+        # GX import'unu KOMPLE kilitler -> worker hic hazir olmaz -> Cloudflare 524 (2 Oca olayinin koku). Oturum
+        # lock_wait_timeout'unu KISA tut: kilitliyse ALTER ~12sn'de 1205 ile DUSER (asagidaki except'ler tolere
+        # eder; kolonlar zaten idempotent) ve GX YINE DE acilir. DDL'ler bitince eski deger geri alinir (normal
+        # sorgular kisa timeout'tan etkilenmesin). raw DictCursor -> 'AS lwt' ile oku.
+        _eski_lwt = None
+        try:
+            cur.execute("SELECT @@session.lock_wait_timeout AS lwt")
+            _lr = cur.fetchone()
+            if _lr is not None:
+                _eski_lwt = _lr.get("lwt") if hasattr(_lr, "get") else _lr[0]
+            cur.execute("SET SESSION lock_wait_timeout = 12")
+        except Exception as _lwe:
+            try: print("[gx merkezi-sema] lock_wait_timeout ayarlanamadi (devam): " + str(_lwe), flush=True)
+            except Exception: pass
         for a in eklemeler:
             try:
                 cur.execute("ALTER TABLE users " + a)
@@ -465,7 +481,9 @@ def _merkezi_sema_garanti(raw):
         try:
             cur.execute("CREATE INDEX idx_users_xvid_key ON users (xvid_key)")
         except pymysql.err.OperationalError as e:
-            if not (e.args and e.args[0] == 1061):  # ER_DUP_KEYNAME
+            # 1061=ER_DUP_KEYNAME (index zaten var). 1205=ER_LOCK_WAIT_TIMEOUT (lock_wait_timeout doldu ->
+            # kilitli; index'i bu acilista kurma, GX'i DUSURME). Ikisini de tolere et, digerlerini yukselt.
+            if not (e.args and e.args[0] in (1061, 1205)):
                 raise
         cur.execute("""CREATE TABLE IF NOT EXISTS xvid_devices (
             username VARCHAR(255) NOT NULL, dev VARCHAR(255) NOT NULL,
@@ -481,6 +499,13 @@ def _merkezi_sema_garanti(raw):
         # TANIMLANMADAN once calisir -> damga o an bos olurdu. Yazma, damga tanimli iken
         # _ext_latest_merkeze_yaz() ile yapilir (EKLENTI_SURUMU tanimindan hemen sonra).
         cur.execute("CREATE TABLE IF NOT EXISTS app_meta (k VARCHAR(64) PRIMARY KEY, v TEXT)")
+        # [KILIT-ASILMA FIX] DDL'ler bitti -> kalici auth baglantisinin lock_wait_timeout'unu ESKI degerine al
+        # (normal sorgular kisa timeout'tan etkilenmesin). Okunamadiysa/hata olursa dokunma.
+        if _eski_lwt is not None:
+            try:
+                cur.execute("SET SESSION lock_wait_timeout = " + str(int(_eski_lwt)))
+            except Exception:
+                pass
     raw.commit()
 
 
