@@ -4992,7 +4992,8 @@
         try { xGxIgStilEkle(); } catch (e) {}
         try { xIgButonKur(); } catch (e) {}
         try { xIgVideoIndirButonKur(); } catch (e) {}   // [IG VIDEO INDIR]
-        setInterval(function () { try { xIgButonKur(); } catch (e) {} try { xIgVideoIndirButonKur(); } catch (e) {} }, 700);
+        try { xIgReelsVideoButonKur(); } catch (e) {}   // [IG REELS VIDEO INDIR] ayri /reels/ yuzeyi
+        setInterval(function () { try { xIgButonKur(); } catch (e) {} try { xIgVideoIndirButonKur(); } catch (e) {} try { xIgReelsVideoButonKur(); } catch (e) {} }, 700);
     }
 
     // ============================================================================
@@ -5102,6 +5103,88 @@
                 btn.setAttribute('data-gx-ad', (rec.user ? (rec.user + '_') : '') + (code || 'instagram_video'));
                 if (btn.__tip) btn.__tip.textContent = (rec.urls.length > 1) ? (rec.urls.length + ' videoyu indir') : 'Videoyu indir';
             }
+        } catch (e) {}
+    }
+
+    // ============================================================================
+    // [IG REELS VIDEO INDIR] /reels/ yuzeyi AYRI: aksiyon butonlari dikey kolonda (section yok ->
+    // _xIgSaveCell eslesmez, feed/post handler'i burada no-op). GORUNUR reel'in Kaydet ogesinin
+    // USTUNE, ayni kolona indirme butonu ekle. shortcode = URL (/reels/<code>/). Sanallastirma:
+    // yalniz gorunur reel'e TEK buton; gorunmeyen kolonlardaki eski butonlar temizlenir.
+    // (Yakalama "+" reels'te ayri bir is = video karesi; simdilik yalniz indirme.)
+    // ============================================================================
+    function _xIgReelsYuzeyi() {
+        try { return /^\/reels(\/|$)/.test(location.pathname); } catch (e) { return false; }
+    }
+    function _xIgReelsKolon(save) {
+        // save'in, Begen'i de iceren en yakin atasi = dikey aksiyon kolonu
+        try {
+            var el = save.parentElement, g = 0;
+            while (el && g < 16) {
+                if (el.querySelector('svg[aria-label="Beğen"]') || el.querySelector('svg[aria-label="Beğenildi"]') || el.querySelector('svg[aria-label="Like"]')) return el;
+                el = el.parentElement; g++;
+            }
+        } catch (e) {}
+        return null;
+    }
+    function _xIgReelsKod() {
+        try { var m = location.pathname.match(/\/reels\/([^/?#]+)/); if (m && m[1] && m[1] !== 'audio') return m[1]; } catch (e) {}
+        return '';
+    }
+    function _xIgReelsStilEkle() {
+        if (document.getElementById('x-gx-ig-reel-style')) return;
+        var s = document.createElement('style'); s.id = 'x-gx-ig-reel-style';
+        s.textContent = [
+            '.x-gx-ig-reel{ width:40px !important; height:40px !important; margin:2px auto 12px auto !important; color:#fff !important; }',
+            '.x-gx-ig-reel .x-gx-ig-ic{ width:100%; height:100%; }',
+            '.x-gx-ig-reel .x-gx-ig-ic svg{ width:28px; height:28px; display:block; }',
+            '.x-gx-ig-reel .x-gx-ig-tip{ bottom:auto; top:50%; right:calc(100% + 10px); left:auto; transform:translateY(-50%) translateX(4px); }',
+            '.x-gx-ig-reel:hover .x-gx-ig-tip{ transform:translateY(-50%) translateX(0); }'
+        ].join('\n');
+        (document.head || document.documentElement).appendChild(s);
+    }
+    function xIgReelsVideoButonKur() {
+        try {
+            if (xPlatform() !== 'ig') return;
+            if (!_xIgReelsYuzeyi()) return;
+            if (window.__xGxCaptureAktif) return;   // yakalama sirasinda DOM'a dokunma
+            try { xXVidStilEkle(); } catch (e) {}
+            try { xGxIgStilEkle(); } catch (e) {}
+            _xIgVdlStilEkle(); _xIgReelsStilEkle();
+            // GORUNUR reel'in Kaydet'i (viewport icinde)
+            var saves = document.querySelectorAll('svg[aria-label="Kaydet"], svg[aria-label="Save"]');
+            var vh = window.innerHeight || 0, save = null;
+            for (var i = 0; i < saves.length; i++) {
+                var r = saves[i].getBoundingClientRect();
+                if (r.width > 0 && r.top > 0 && r.bottom < vh) { save = saves[i]; break; }
+            }
+            var col = save ? _xIgReelsKolon(save) : null;
+            // sanallastirma: gorunur kolon DISINDAKI eski reels butonlarini temizle (bayat kod tasimasin)
+            try {
+                var hepsi = document.querySelectorAll('.x-gx-ig-vdl.x-gx-ig-reel');
+                for (var q = 0; q < hepsi.length; q++) { if (!col || !col.contains(hepsi[q])) { if (hepsi[q].parentNode) hepsi[q].parentNode.removeChild(hepsi[q]); } }
+            } catch (e) {}
+            if (!save || !col) return;
+            var saveBtn = save.closest('[role="button"]') || save.closest('button'); if (!saveBtn) return;
+            var saveItem = saveBtn; while (saveItem && saveItem.parentElement !== col) saveItem = saveItem.parentElement;
+            if (!saveItem || saveItem.parentElement !== col) return;
+            var code = _xIgReelsKod();
+            var rec = code ? _xIgVideoRec(code) : null;
+            var btn = col.querySelector('.x-gx-ig-vdl.x-gx-ig-reel');
+            if (!rec || !rec.urls || !rec.urls.length) { if (btn && btn.parentNode) btn.parentNode.removeChild(btn); return; }
+            if (!btn) {
+                btn = document.createElement('div');
+                btn.className = 'x-gx-ig-btn x-gx-ig-vdl x-gx-ig-reel x-gx-ssbtn';
+                btn.setAttribute('role', 'button'); btn.setAttribute('tabindex', '0'); btn.setAttribute('aria-label', 'Videoyu indir');
+                var ic = document.createElement('span'); ic.className = 'x-gx-ig-ic'; ic.appendChild(_xIgVdlIkon());
+                var tip = document.createElement('span'); tip.className = 'x-gx-ig-tip'; tip.textContent = 'Videoyu indir';
+                btn.appendChild(ic); btn.appendChild(tip); btn.__tip = tip;
+                (function (b) { b.addEventListener('click', function (ev) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} try { _xIgVideoTikla(b); } catch (e) {} }); })(btn);
+                col.insertBefore(btn, saveItem);   // Kaydet'in USTUNE
+            }
+            btn.setAttribute('data-gx-vlist', rec.urls.join('\n'));
+            btn.setAttribute('data-gx-ad', (rec.user ? (rec.user + '_') : '') + (code || 'instagram_reel'));
+            if (btn.__tip) btn.__tip.textContent = (rec.urls.length > 1) ? (rec.urls.length + ' videoyu indir') : 'Videoyu indir';
         } catch (e) {}
     }
 
