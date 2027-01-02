@@ -8231,29 +8231,25 @@
                 if (!rtOk) fails.push('rt-reposter-cozulemiyor');
             }
             if (document.documentElement.getAttribute('data-gx-fperma') === 'n') fails.push('fiber-permalink-yok');
-            // [SURUM KANALI] Tik + video kanaryasi YENI sistem ozelligi -> yalniz yeni_sistem'li kullanicida calisir
-            // (admin DAIMA; kanal 'genel' -> herkes). __gxAuth SW'den (/api/auth/me). Cozulmeden (null/false) -> atla.
-            if (window.__gxAuth && window.__gxAuth.yeni_sistem) {
-                // [TİK KANARYA] Feed yüzeyinde (home/profil/arama) tik stili kurulu + tweetler etiketlenmiş (data-gx-tagged)
-                // ama hiç .x-gx-tik yoksa -> tik'in oturduğu sağ-üst caret çıpası (button[aria-haspopup=menu]) bozuldu.
-                // Eşik 2 (tekil/geçici durumda yanma). Okuma zaten kırıksa genel kanarya (id/handle) ayrıca yanar.
-                if ((url === 'home' || url === 'profile' || url === 'search') && document.getElementById('x-gx-tik-style')) {
-                    if (document.querySelectorAll('article[data-gx-tagged]').length >= 2 && !document.querySelector('.x-gx-tik')) fails.push('tik-enjekte-yok');
+            // [TİK KANARYA] Feed yüzeyinde (home/profil/arama) tik stili kurulu + tweetler etiketlenmiş (data-gx-tagged)
+            // ama hiç .x-gx-tik yoksa -> tik'in oturduğu sağ-üst caret çıpası (button[aria-haspopup=menu]) bozuldu.
+            // Eşik 2 (tekil/geçici durumda yanma). Okuma zaten kırıksa genel kanarya (id/handle) ayrıca yanar.
+            if ((url === 'home' || url === 'profile' || url === 'search') && document.getElementById('x-gx-tik-style')) {
+                if (document.querySelectorAll('article[data-gx-tagged]').length >= 2 && !document.querySelector('.x-gx-tik')) fails.push('tik-enjekte-yok');
+            }
+            // [VİDEO KANARYA] ANA-tweet videosu (nested alıntı article'ı HARİÇ) olup data-gx-video/vlist almayan
+            // article sayısı >=2 VE hiç eşlenen yoksa -> GraphQL video hook'u / _gxVideoMap bozuk (hamle D kör noktası).
+            // widget izole dünyada __gxVideoMap'i okuyamaz -> yalnız DOM: <video>/poster + data-gx-video. Eşik 2 + eşleşen=0.
+            if (url !== 'other') {
+                var _vA = document.getElementsByTagName('article'), _vMiss = 0, _vHas = 0;
+                for (var _vi = 0; _vi < _vA.length; _vi++) {
+                    var _va = _vA[_vi], _vc = _va.querySelectorAll('video, img[src*="video_thumb"]'), _vel = null;
+                    for (var _vj = 0; _vj < _vc.length; _vj++) { if (_vc[_vj].closest('article') === _va) { _vel = _vc[_vj]; break; } }
+                    if (!_vel) continue;
+                    if (_va.hasAttribute('data-gx-video') || _va.hasAttribute('data-gx-vlist')) _vHas++;
+                    else if (_va.hasAttribute('data-gx-tagged')) _vMiss++;
                 }
-                // [VİDEO KANARYA] ANA-tweet videosu (nested alıntı article'ı HARİÇ) olup data-gx-video/vlist almayan
-                // article sayısı >=2 VE hiç eşlenen yoksa -> GraphQL video hook'u / _gxVideoMap bozuk (hamle D kör noktası).
-                // widget izole dünyada __gxVideoMap'i okuyamaz -> yalnız DOM: <video>/poster + data-gx-video. Eşik 2 + eşleşen=0.
-                if (url !== 'other') {
-                    var _vA = document.getElementsByTagName('article'), _vMiss = 0, _vHas = 0;
-                    for (var _vi = 0; _vi < _vA.length; _vi++) {
-                        var _va = _vA[_vi], _vc = _va.querySelectorAll('video, img[src*="video_thumb"]'), _vel = null;
-                        for (var _vj = 0; _vj < _vc.length; _vj++) { if (_vc[_vj].closest('article') === _va) { _vel = _vc[_vj]; break; } }
-                        if (!_vel) continue;
-                        if (_va.hasAttribute('data-gx-video') || _va.hasAttribute('data-gx-vlist')) _vHas++;
-                        else if (_va.hasAttribute('data-gx-tagged')) _vMiss++;
-                    }
-                    if (_vMiss >= 2 && _vHas === 0) fails.push('video-harita-bos');
-                }
+                if (_vMiss >= 2 && _vHas === 0) fails.push('video-harita-bos');
             }
         } catch (e) { fails.push('kanarya-hata'); }
         return { url: url, fails: fails };

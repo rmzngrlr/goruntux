@@ -582,8 +582,6 @@ def _auth_db_init():
         db.execute("""CREATE TABLE IF NOT EXISTS xvid_devices(
             username TEXT, dev TEXT, first_seen REAL, last_seen REAL, cnt INTEGER DEFAULT 0,
             PRIMARY KEY(username, dev))""")
-        # [SURUM KANALI] Global KV (merkezi semada da var, ~satir 483). Dev SQLite'ta da OLSUN ki _meta_get calissin.
-        db.execute("CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT)")
         db.commit()
 
 def _row_locked(row):
@@ -624,16 +622,6 @@ def _row_val(row, key, default=None):
     try:
         v = row[key]
         return default if v is None else v
-    except Exception:
-        return default
-
-def _meta_get(k, default=""):
-    # [SURUM KANALI] app_meta global KV okuyucu (best-effort). Tablo yok / okunamaz / NULL -> default.
-    # (_auth_db'nin ? -> %s cevirisi _MyConn'da; kilit reentrant DEGIL -> cagiran _AUTH_LOCK TUTMAMALI.)
-    try:
-        with _AUTH_LOCK:
-            row = _auth_db().execute("SELECT v FROM app_meta WHERE k=?", (k,)).fetchone()
-        return _row_val(row, "v", default) if row is not None else default
     except Exception:
         return default
 
@@ -1859,7 +1847,6 @@ def api_auth_me():
             "xvid": bool(int(_row_val(r, "req_xvid", 0) or 0)),
         }),
         "cokProgram": _cok_program(r),   # [PANEL BUTONU] pill canli: >=2 program -> panel kisayolu goster
-        "yeni_sistem": (str(_meta_get("surum_kanal", "admin")).strip().lower() == "genel") or bool(r["is_admin"]),   # [SURUM KANALI] iki-katmanli yayin: admin DAIMA yeni sistem; kanal 'genel' -> herkes. Eklenti bunu okuyup yeni ozellikleri (tik/video kanaryasi) aktive eder.
         "sec_q": _row_val(r, "sec_q", "") or "",             # [GUVENLIK SORUSU] sahibine soru metni (duzenleme formu icin)
         "has_sec": bool(_row_val(r, "sec_a_hash", "")),       # cevap hash'i var mi (cevap ASLA donmez)
         "xvid_key": _row_val(r, "xvid_key", "") or "",        # [KESTIRME ANAHTARI] sahibine kendi anahtari (panelde goster/kopyala)
