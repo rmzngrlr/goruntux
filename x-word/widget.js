@@ -5135,9 +5135,11 @@
         if (document.getElementById('x-gx-ig-reel-style')) return;
         var s = document.createElement('style'); s.id = 'x-gx-ig-reel-style';
         s.textContent = [
-            '.x-gx-ig-reel{ width:40px !important; height:40px !important; margin:2px auto 12px auto !important; color:#fff !important; }',
+            // renk: native reels ikonlari kolondan currentColor MIRAS alir (acik tema=koyu, koyu tema=beyaz).
+            // Sabit beyaz verince acik temada beyaz-zemin-beyaz = gorunmez oluyordu -> inherit ile temaya uy.
+            '.x-gx-ig-reel{ width:40px !important; height:40px !important; margin:0 auto 20px auto !important; color:inherit !important; }',
             '.x-gx-ig-reel .x-gx-ig-ic{ width:100%; height:100%; }',
-            '.x-gx-ig-reel .x-gx-ig-ic svg{ width:28px; height:28px; display:block; }',
+            '.x-gx-ig-reel .x-gx-ig-ic svg{ width:24px; height:24px; display:block; }',
             '.x-gx-ig-reel .x-gx-ig-tip{ bottom:auto; top:50%; right:calc(100% + 10px); left:auto; transform:translateY(-50%) translateX(4px); }',
             '.x-gx-ig-reel:hover .x-gx-ig-tip{ transform:translateY(-50%) translateX(0); }'
         ].join('\n');
@@ -5165,9 +5167,13 @@
                 for (var q = 0; q < hepsi.length; q++) { if (!col || !col.contains(hepsi[q])) { if (hepsi[q].parentNode) hepsi[q].parentNode.removeChild(hepsi[q]); } }
             } catch (e) {}
             if (!save || !col) return;
-            var saveBtn = save.closest('[role="button"]') || save.closest('button'); if (!saveBtn) return;
-            var saveItem = saveBtn; while (saveItem && saveItem.parentElement !== col) saveItem = saveItem.parentElement;
-            if (!saveItem || saveItem.parentElement !== col) return;
+            // Begen (like) ogesi = kolonun ilk aksiyonu; indirme butonu onun USTUNE (kolon basi)
+            var likeItem = null;
+            for (var k = 0; k < col.children.length; k++) {
+                var ch = col.children[k];
+                if (ch.querySelector && ch.querySelector('svg[aria-label="Beğen"], svg[aria-label="Beğenildi"], svg[aria-label="Like"]')) { likeItem = ch; break; }
+            }
+            if (!likeItem) return;   // gercek aksiyon kolonu degil -> dokunma
             var code = _xIgReelsKod();
             var rec = code ? _xIgVideoRec(code) : null;
             var btn = col.querySelector('.x-gx-ig-vdl.x-gx-ig-reel');
@@ -5180,7 +5186,9 @@
                 var tip = document.createElement('span'); tip.className = 'x-gx-ig-tip'; tip.textContent = 'Videoyu indir';
                 btn.appendChild(ic); btn.appendChild(tip); btn.__tip = tip;
                 (function (b) { b.addEventListener('click', function (ev) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} try { _xIgVideoTikla(b); } catch (e) {} }); })(btn);
-                col.insertBefore(btn, saveItem);   // Kaydet'in USTUNE
+                col.insertBefore(btn, likeItem);   // Begen'in USTUNE (kolon basi)
+            } else if (col.firstElementChild !== btn) {
+                try { col.insertBefore(btn, likeItem); } catch (e) {}   // IG re-render sonrasi kolon basina geri pinle
             }
             btn.setAttribute('data-gx-vlist', rec.urls.join('\n'));
             btn.setAttribute('data-gx-ad', (rec.user ? (rec.user + '_') : '') + (code || 'instagram_reel'));
