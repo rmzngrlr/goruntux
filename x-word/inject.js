@@ -260,4 +260,26 @@
     } catch (e) {}
   }
   setInterval(_gxTagByMap, 600);
+  // [GECIKME KOKU FIX] Video butonu gec geliyordu: inject yalniz GraphQL yaniti + 600ms poll'da etiketliyordu;
+  // makale DOM'a RENDER olunca etiketlemiyordu. widget render aninda butonu kurmaya calisir ama data-gx-video
+  // henuz yazilmamis -> ~600ms poll beklenir (tik ise saf DOM oldugu icin aninda gelir). Cozum: yeni <article>
+  // eklenince _gxTagSoon() -> ayni karede etiketle (map'te id zaten varsa buton da aninda gelir). widget'in
+  // xHizliMountBaslat observer'iyle AYNI desen. documentElement: document_start'ta body henuz olmayabilir.
+  // 600ms poll + 0/220ms coalesce YEDEK kalir (regresyon yok).
+  try {
+    if (window.MutationObserver) {
+      var _gxArtMo = new MutationObserver(function (muts) {
+        try {
+          for (var i = 0; i < muts.length; i++) {
+            var ad = muts[i].addedNodes; if (!ad) continue;
+            for (var j = 0; j < ad.length; j++) {
+              var n = ad[j];
+              if (n && n.nodeType === 1 && (n.tagName === 'ARTICLE' || (n.querySelector && n.querySelector('article')))) { _gxTagSoon(); return; }
+            }
+          }
+        } catch (e) {}
+      });
+      _gxArtMo.observe(document.documentElement, { subtree: true, childList: true });
+    }
+  } catch (e) {}
 })();

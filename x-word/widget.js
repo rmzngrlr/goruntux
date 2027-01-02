@@ -4593,15 +4593,31 @@
             if (!id) return;
             window.__xXVidResolved = window.__xXVidResolved || {};
             window.__xXVidPending = window.__xXVidPending || {};
+            window.__xXVidFail = window.__xXVidFail || {};   // [HIC GELMEME FIX] GECICI hatalar (kalici degil)
             if (Object.prototype.hasOwnProperty.call(window.__xXVidResolved, id) || window.__xXVidPending[id]) return;
+            // [HIC GELMEME FIX] Eskiden ilk basarisizlik __xXVidResolved[id]=[] yaziyordu -> hasOwnProperty kalici
+            // 'tekrar isteme' -> gecici bir syndication/SW hatasinda buton YENILEYENE kadar gelmiyordu. Artik GECICI
+            // hata kalici birakmaz: en cok 4 deneme, artan bekleme (1.5s/3s/4.5s); kendini toparlarsa buton yenilemesiz gelir.
+            var _f = window.__xXVidFail[id];
+            if (_f) {
+                if (_f.tries >= 4) return;                                   // cozulemedi (kalici) -> surekli istek yok
+                if ((Date.now() - _f.ts) < (1500 * _f.tries)) return;       // backoff penceresi -> henuz tekrar deneme
+            }
             window.__xXVidPending[id] = true;
             chrome.runtime.sendMessage({ action: 'tweetVideoResolve', id: id }, function (res) {
                 try {
                     var le = chrome.runtime.lastError;
                     window.__xXVidPending[id] = false;
                     var _ok = (!le && res && res.status === 'success');
-                    window.__xXVidResolved[id] = _ok ? ((res.urls && res.urls.length) ? res.urls : (res.url ? [res.url] : [])) : [];   // [] = cozulemedi, tekrar isteme (hasOwnProperty)
-                    if (window.__xXVidResolved[id].length) { try { xXVideoIndirButonKur(); } catch (e) {} }   // ANINDA buton kur (700ms tick bekleme)
+                    if (_ok) {
+                        // KESIN yanit (video VAR ya da YOK) -> kalici yaz; bossa 'tekrar isteme' DOGRU (gercekten video yok).
+                        window.__xXVidResolved[id] = (res.urls && res.urls.length) ? res.urls : (res.url ? [res.url] : []);
+                        delete window.__xXVidFail[id];
+                        if (window.__xXVidResolved[id].length) { try { xXVideoIndirButonKur(); } catch (e) {} }   // ANINDA buton kur (700ms tick bekleme)
+                    } else {
+                        // GECICI hata (SW lastError / ag) -> kalici birakma; sinirli backoff'la tekrar et (yenilemeye gerek yok).
+                        var _p = window.__xXVidFail[id] || { tries: 0 }; _p.tries++; _p.ts = Date.now(); window.__xXVidFail[id] = _p;
+                    }
                 } catch (e) {}
             });
         } catch (e) {}
@@ -4633,8 +4649,11 @@
                     var url = list[0] || '';
                     var mevcut = kume.querySelector('.x-gx-xvid');
                     if (!url) {
-                        // GraphQL'den gelmedi; video VAR ama map bos (tweet-detay) -> syndication ile coz (bir kez; sonraki tick buton gelir).
-                        if (mainId && a.querySelector('video')) _xXVidResolve(mainId);
+                        // GraphQL'den gelmedi; video VAR ama map bos -> syndication ile coz (sonraki tick buton gelir).
+                        // [HIC GELMEME FIX] Feed'de video cogu kez POSTER <img> ile render olur (<video> yok) -> eski
+                        // 'a.querySelector("video")' kapisi feed map-miss'inde tetiklenmiyordu = buton hic gelmiyordu.
+                        // video_thumb poster markeri = kanaryanin kendi markeri ([[teshis-sayfasi]]); video'ya ozgu (foto degil).
+                        if (mainId && a.querySelector('video, img[src*="video_thumb"]')) _xXVidResolve(mainId);
                         // Buton varsa TRANSIENT (React re-render) olabilir -> HEMEN silme, birkac tick teyit et (git-gel onleme).
                         if (mevcut) { mevcut.__gxMiss = (mevcut.__gxMiss || 0) + 1; if (mevcut.__gxMiss >= 4 && mevcut.parentNode) mevcut.parentNode.removeChild(mevcut); }
                         continue;
