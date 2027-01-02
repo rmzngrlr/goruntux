@@ -4991,7 +4991,118 @@
         if (xPlatform() !== 'ig') return;
         try { xGxIgStilEkle(); } catch (e) {}
         try { xIgButonKur(); } catch (e) {}
-        setInterval(function () { try { xIgButonKur(); } catch (e) {} }, 700);
+        try { xIgVideoIndirButonKur(); } catch (e) {}   // [IG VIDEO INDIR]
+        setInterval(function () { try { xIgButonKur(); } catch (e) {} try { xIgVideoIndirButonKur(); } catch (e) {} }, 700);
+    }
+
+    // ============================================================================
+    // [INSTAGRAM VIDEO INDIR] ig-inject.js (MAIN world) video_versions'tan en iyi mp4'u shortcode'a
+    // gore #gx-ig-vstore'a yazar; burada (ISOLATED) o depodan okuyup, "+" butonuyla AYNI aksiyon-cubugu
+    // hucresine bir indirme butonu koyariz. Tik -> 'videoIndir' -> chrome.downloads (SUNUCUSUZ, X ile
+    // ayni handler). Karusel (>1 video) -> X'in secim menusu (Video 1/2/Tumu) yeniden kullanilir.
+    // Yuzey politikasi "+" ile AYNI: modal ([role=dialog]) VEYA gönderinin kendi sayfasi (/p/,/reel/).
+    // Izin: ext kapali -> global kesici (.x-gx-ssbtn) ext modali; indirme izni yok -> CSS gizler + tik modali.
+    // ============================================================================
+    function _xIgVdlStilEkle() {
+        if (document.getElementById('x-gx-ig-vdl-style')) return;
+        var s = document.createElement('style'); s.id = 'x-gx-ig-vdl-style';
+        s.textContent = [
+            '.x-gx-ig-vdl .x-gx-ig-ic svg{ display:block; }',
+            'html.x-gx-dl-yok .x-gx-ig-vdl{ display:none !important; }'   // indirme izni yok -> gizle (X ile ayni politika)
+        ].join('\n');
+        (document.head || document.documentElement).appendChild(s);
+    }
+    // Indirme ikonu (IG outline stili, currentColor -> tema-duyarli): tepsiye inen ok.
+    function _xIgVdlIkon() {
+        var NS = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('width', '24'); svg.setAttribute('height', '24'); svg.setAttribute('viewBox', '0 0 24 24');
+        var g = document.createElementNS(NS, 'g');
+        g.setAttribute('fill', 'none'); g.setAttribute('stroke', 'currentColor'); g.setAttribute('stroke-width', '2.1');
+        g.setAttribute('stroke-linecap', 'round'); g.setAttribute('stroke-linejoin', 'round');
+        ['M12 4v10', 'M8 11l4 4 4-4', 'M5 19h14'].forEach(function (d) { var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); g.appendChild(p); });
+        svg.appendChild(g); return svg;
+    }
+    // #gx-ig-vstore'dan shortcode kaydi (ig-inject.js yazdi). {urls:[...], user:''} ya da null.
+    function _xIgVideoRec(code) {
+        try {
+            if (!code) return null;
+            var st = document.getElementById('gx-ig-vstore'); if (!st) return null;
+            var recs = st.children;
+            for (var i = 0; i < recs.length; i++) {
+                if (recs[i].getAttribute('data-code') === code) {
+                    var vl = (recs[i].getAttribute('data-vlist') || '').split('\n').filter(Boolean);
+                    if (vl.length) return { urls: vl, user: recs[i].getAttribute('data-user') || '' };
+                    return null;
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+    function _xIgVideoTikla(btn) {
+        try {
+            // [SILIK] ext izni yok -> global kesici zaten durdurur; burada da ext modali (savunma-derinligi).
+            if (window.__gxSilik) { try { xGxIzinModal('ext'); } catch (e) {} return; }
+            // [IZIN] indirme izni yok -> buton CSS ile gizli; yine de tik indirme YAPMAZ, modalda uyari.
+            if (document.documentElement.classList.contains('x-gx-dl-yok')) { try { xGxIzinModal('download'); } catch (e) {} return; }
+            if (btn.__busy) return;
+            var list = (btn.getAttribute('data-gx-vlist') || '').split('\n').filter(Boolean);
+            if (!list.length) { xXVidNotice('Video bulunamadı (sayfayı yenileyin)', 'err'); return; }
+            var ad = btn.getAttribute('data-gx-ad') || 'instagram_video';
+            if (list.length > 1) { xXVidMenuAc(btn, list, ad); return; }   // karusel -> Video 1/2/Tumu menusu (X ile ortak)
+            btn.__busy = true;
+            chrome.runtime.sendMessage({ action: 'videoIndir', url: list[0], filename: ad }, function (res) {
+                var le = chrome.runtime.lastError;
+                btn.__busy = false;
+                var ok = !le && res && res.status === 'success';
+                try { if (ok) xXVidNotice('Video indirildi'); else xXVidNotice('Video inmedi: ' + ((le && le.message) || (res && res.message) || 'hata'), 'err'); } catch (e) {}
+            });
+        } catch (e) { try { btn.__busy = false; } catch (e2) {} }
+    }
+    function xIgVideoIndirButonKur() {
+        try {
+            if (xPlatform() !== 'ig') return;
+            if (window.__xGxCaptureAktif) return;   // yakalama sirasinda DOM'a dokunma (buton SS'e girmesin)
+            xGxIgStilEkle();
+            try { xXVidStilEkle(); } catch (e) {}   // >1 video secim menusu stilleri
+            _xIgVdlStilEkle();
+            var saves = document.querySelectorAll('svg[aria-label="Kaydet"], svg[aria-label="Save"]');
+            for (var i = 0; i < saves.length; i++) {
+                var save = saves[i];
+                // [YUZEY] "+"nin feed-kisiti UYGULANMAZ: video indirme SS yakalamaz (messy-capture gerekcesi yok)
+                // -> video olan HER gonderide goster (feed/reels/modal/post sayfasi). Her save kendi article/dialog'una
+                // baglanir -> shortcode per-gonderi dogru cozulur; video olmayan gonderide rec=null -> buton gelmez.
+                var cell = _xIgSaveCell(save);
+                if (!cell) continue;
+                var post = null; try { post = save.closest('[role="dialog"]') || save.closest('article') || null; } catch (e) {}
+                var link = _xIgPostLink(post || undefined);
+                var code = ''; try { var m = String(link).match(/\/p\/([^/?#]+)/); if (m) code = m[1]; } catch (e) {}
+                var rec = _xIgVideoRec(code);
+                var mevcut = cell.querySelector('.x-gx-ig-vdl');
+                if (!rec || !rec.urls.length) {
+                    // video yok / henuz hasatlanmadi -> varsa butonu birkac tick teyitten sonra kaldir (git-gel onleme)
+                    if (mevcut) { mevcut.__gxMiss = (mevcut.__gxMiss || 0) + 1; if (mevcut.__gxMiss >= 4 && mevcut.parentNode) mevcut.parentNode.removeChild(mevcut); }
+                    continue;
+                }
+                try { cell.style.setProperty('display', 'flex'); cell.style.setProperty('align-items', 'center'); cell.style.setProperty('gap', '4px'); } catch (e) {}
+                var btn = mevcut;
+                if (!btn) {
+                    btn = document.createElement('div');
+                    btn.className = 'x-gx-ig-btn x-gx-ig-vdl x-gx-ssbtn';   // x-gx-ssbtn -> ext-silik global kesici kapsar
+                    btn.setAttribute('role', 'button'); btn.setAttribute('tabindex', '0');
+                    btn.setAttribute('aria-label', 'Videoyu indir');
+                    var ic = document.createElement('span'); ic.className = 'x-gx-ig-ic'; ic.appendChild(_xIgVdlIkon());
+                    var tip = document.createElement('span'); tip.className = 'x-gx-ig-tip'; tip.textContent = 'Videoyu indir';
+                    btn.appendChild(ic); btn.appendChild(tip); btn.__tip = tip;
+                    (function (b) { b.addEventListener('click', function (ev) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} _xIgVideoTikla(b); }); })(btn);
+                    cell.insertBefore(btn, cell.firstChild);
+                }
+                btn.__gxMiss = 0;
+                btn.setAttribute('data-gx-vlist', rec.urls.join('\n'));
+                btn.setAttribute('data-gx-ad', (rec.user ? (rec.user + '_') : '') + (code || 'instagram_video'));
+                if (btn.__tip) btn.__tip.textContent = (rec.urls.length > 1) ? (rec.urls.length + ' videoyu indir') : 'Videoyu indir';
+            }
+        } catch (e) {}
     }
 
     // ============================================================================

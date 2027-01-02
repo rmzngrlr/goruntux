@@ -53,6 +53,17 @@
       ],
       "world": "MAIN",
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://instagram.com/*",
+        "https://*.instagram.com/*"
+      ],
+      "js": [
+        "ig-inject.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
     }
   ],
   "browser_specific_settings": {
